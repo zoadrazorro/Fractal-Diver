@@ -82,7 +82,7 @@ Three visual layers, each with its own mathematical language. Together they keep
 | Abyssal Navy | `#060b1f` | Background, open water |
 | Deep Navy | `#0d1636` | Dither midtone |
 | Deep Violet | `#24123f` | Reef shadow |
-| Bruised Violet | `#3b1f5c` | Reef body (tinted per depth band) |
+| Bruised Violet | `#3b1f5c` | Reef body (tinted per biome, §4.7) |
 | Phosphor Teal | `#2de2c4` | Reef rims, currents, sub hull, friendly UI |
 | Warning Amber | `#ffb000` | Enemy cores, weak points, the pilot, danger UI |
 | Foam White | `#d8fff6` | Highlights, bubbles, crits |
@@ -146,7 +146,7 @@ Three visual layers, each with its own mathematical language. Together they keep
 
 ## 4. World Structure: The Oceanic Fractal Abyss
 
-The main world. **Depth = zoom level**: diving zooms the fractal inward, and the zoom never runs out of precision (see §22). The Abyss has **the most variety** of any zone. All 20 bestiary entries can appear here, and new biome bands roll over every 600 m.
+The main world. **Depth = zoom level**: diving zooms the fractal inward, and the zoom never runs out of precision (see §22). The Abyss has **the most variety** of any zone. All 20 bestiary entries can appear here. Each tier is split into **sublevels** (High / Mid / Low), and **depth defines the biome**: its reef shapes, currents and colour palette (§4.7).
 
 **The seed:** each save file generates one unique Abyss seed. It is fixed for that save and that NG+ cycle, so players learn routes, deposit fields and danger zones over time. Sonar-charted areas persist in the **Abyss Atlas** (the in-game map).
 
@@ -168,7 +168,7 @@ Going deeper gives more than harder enemies:
 - **Mineral ladder:** each tier introduces its signature mineral (§8). Shallower minerals still appear but thin out.
 - **Artifact frequency:** artifact spawns per km² rise ×1.4 per tier, and rarer artifacts appear only at their tier depth or deeper.
 - **Data Crystal quality:** crystals found at Tier N give Tier-N blueprints.
-- **Biome bands:** every 600 m the reef shape, current turbulence, fractal pattern and colour tint change (built in M1 as `Depth` bands). Some bands are **landmark bands** with fixed set pieces (wrecks, Leviathan bones, Voidwhale graveyards).
+- **Biomes:** depth defines the biome (§4.7). Each biome changes the reef shape, current turbulence, fractal pattern and colour palette, and spans one, two or three sublevels. Some sublevels hold **landmark set pieces** (wrecks, Leviathan bones, Voidwhale graveyards).
 - **Clearance:** reaching a tier's Benthic Station raises your **Clearance Tier**. That unlocks the next row of every skill tree and the next hull class.
 
 ### 4.3 Pressure
@@ -184,7 +184,7 @@ Every hull and module has a **Pressure Rating** equal to its Tier. This is why "
 **Pressure Bulkhead** low-slot modules and **Deep Keel** grafts add +1 rating headroom (§13).
 
 ### 4.4 Navigation in the Abyss
-- **Two dimensions of travel:** move *across* each depth's 3,000 m disc (§4.5), and dive or ascend *through* the zoom. **Diving is only possible inside Dive Shafts** (§4.6): finding the way down is itself lateral exploration.
+- **Two dimensions of travel:** move *across* each depth's 3,000 m disc (§4.5), and dive or ascend *through* the zoom. **Diving is only possible inside Dive Trenches** (§4.6): finding the way down is itself lateral exploration, and the way down is a fight.
 - **Currents** (vector flow field) push the sub and carry projectiles, bubbles and debris. Strong currents are highways *and* hazards.
 - **Sonar** reveals reef edges, hidden ledges, deposits and artifacts, and fills in the Abyss Atlas.
 - **Warp Home:** once you've found your first Benthic Station, you can warp to the Benthic Station of the tier you're currently in, from anywhere in the Abyss. It has a 10 s spool and is interrupted by damage.
@@ -206,19 +206,19 @@ Every depth of the Abyss is a **disc 3,000 m in diameter that loops in on itself
   - *Hook [PROPOSED]:* some secrets, Cryptic Figures and Lore chips only respond to a mirrored (`R`) pilot.
 - **The seam is invisible but charted:** the reef is blended so opposite rim points match exactly, and a faint dotted ring marks the rim on sonar.
 - **Slack water:** currents die away in the last ~60 m before the rim, because a current can't keep its direction across a mirrored seam. That makes the rim a calm but exposed travel lane.
-- **The Eye:** the map centre. It holds each disc's **Great Shaft** (§4.6), the main route to the next tier.
-- **The Bloom:** while you dive, the world flows outward from the **shaft you're diving in** (each shaft anchors its own zoom). The shaft walls rush past and open water blooms away from you. Because diving only happens in shafts, the Bloom is a set piece, not a constant background effect.
+- **The Eye:** the map centre. On a tier's deepest sublevel it holds the **Great Trench** (§4.6), the route to the next tier.
+- **The Bloom:** during a Descent the world flows outward from the trench you're diving in (each trench anchors its own zoom). The trench walls rush past and open water blooms away from you. Because diving only happens in trenches, the Bloom is a set piece, not a constant background effect.
 - **Scale:** the screen shows about 60 m vertically. A Diver hull is about 10 m long, and crossing the disc takes about 1.5–2 minutes at cruise speed.
 - **Artifact topologies [PROPOSED]:** artifacts can use other self-gluing shapes, for example a **torus** (Koch Trench), a **Klein bottle** (Menger Catacomb), a **Möbius strip** (Dragon Trench) or a **sphere** (Apollonian Shoals). The topology becomes part of each artifact's identity.
 
-### 4.6 Channels & Dive Shafts: balancing 2D and 3D exploration
+### 4.6 Channels & Dive Trenches: balancing 2D and 3D exploration
 
 The Abyss has two exploration axes: **across** a depth (2D: the disc) and **down** through depths (3D: the zoom). Neither should swallow the other. Free diving anywhere would make the map meaningless (why learn a disc you can leave at any moment?) and would wreck legibility: every creature on screen would swell and shrink with the zoom, independent of anything the player did. So the two axes are separated:
 
 - **Across:** guaranteed **navigation channels** let you always cross a disc.
-- **Down:** a few **Dive Shafts** per disc are the *only* places you can dive.
+- **Down:** a few wide **Dive Trenches** per disc are the *only* places you can dive. Diving through one is a **Descent**, a shoot-'em-up with real consequences (below).
 
-Finding the shaft is the lateral exploration; riding it is the vertical exploration.
+Finding the trench is the lateral exploration; surviving the Descent is the vertical exploration.
 
 #### Navigation channels (built in M2)
 Every disc carries a seeded **channel network**: a web of open water that **the reef can never fill**. It's a hard limit on reef growth, not a tendency.
@@ -230,45 +230,122 @@ Every disc carries a seeded **channel network**: a web of open water that **the 
 | Connectivity | a **spanning tree** over a jittered node grid (~270 m spacing) guarantees every region joins every other |
 | Few dead ends | +35% extra short edges turn the tree into a mesh with loops |
 | Rim | a **ring channel** just inside the rim, plus spokes to it, keeps the projective seam crossable in every direction |
-| Required nodes | the station, the Eye, every Dive Shaft and its landing basin |
+| Required nodes | the station, the Eye, every Dive Trench mouth and every landing basin |
 | Deposits | placed on channel banks, so every vein is reachable |
 
-**Acceptance test (run for every seed and Tide):** a flood fill from the station must reach every deposit, every shaft and all 36 rim directions with sub-sized clearance. Enclosed lagoons off the network are allowed; unreachable objectives are not. Measured in M2: 8/8 deposits and 36/36 rim directions reached at every Tide tested, with reef coverage ~16%.
+**Acceptance test (run for every seed and Tide):** a flood fill from the station must reach every deposit, every trench mouth, every landing basin and all 36 rim directions with sub-sized clearance. Enclosed lagoons off the network are allowed; unreachable objectives are not. Measured in M2: 8/8 deposits and 36/36 rim directions reached at every Tide tested, with reef coverage ~16%.
 
 **Implementation:** the network is baked once into a distance-field texture. The shader and the CPU collision code sample it with an identical manual bilinear filter, so the channel you see is exactly the channel you can fly through.
 
 **Later [PROPOSED]:** caves, deliberate dead ends and static biomes (wreck fields, kelp-lattice mazes) are layered on top as authored exceptions. Each must still pass the acceptance test for its objectives.
 
-#### Dive Shafts
-The **only** places where Q/E (dive/ascend) works. Everywhere else the dive input is locked, and the HUD shows `DIVE LOCKED: NO SHAFT` with a pointer to the nearest known shaft.
+#### Dive Trenches
+Dive Trenches are the **only** places where diving works. Everywhere else the dive input is locked, and the HUD shows `DIVE LOCKED: NO TRENCH` with a pointer to the nearest charted trench.
 
-| Shaft | Per disc | Where | Leads to |
+A trench is a **distinct wide channel**: ~120 m wide and 400–600 m long, a straight-ish cut in the reef that reads as *down*. It sits on the channel network (§4.6 rules apply) and is marked three ways:
+- current ribbons pour along it toward a dark vanishing point;
+- its walls carry the next sublevel's biome colours bleeding up from below (§4.7), so you can see where it goes;
+- it has a distinctive sonar return (a descending chord).
+
+| Trench | Per disc | Where | Leads to |
 |---|---|---|---|
-| **Great Shaft** | 1 | the Eye | the next **tier's** disc. Gated: needs this tier's **Clearance** (reach the tier's Benthic Station) and a hull Pressure Rating ≥ the next tier |
-| **Band Shafts** | 2–4 | on the channel network, ≥ 600 m from each other and from the Great Shaft | the next **600 m biome band** within the same tier. Always open |
-| **Up-currents** | 2–3 | near the rim | one band **up**. Ascending also works in any shaft you can dive in, and Warp Home (§4.4) always works |
-| **Sinkholes** [PROPOSED] | 0–1 | hidden, sonar-only signature | a **pocket depth**: a small sealed band with an elite deposit, a cache or a Cryptic Figure, and one Up-current home |
+| **Dive Trench** | 2–3 | on the channel network, ≥ 600 m apart | the **next sublevel** down (High → Mid → Low). Always open |
+| **Great Trench** | 1, on the tier's deepest sublevel | the Eye | the **next tier's High** sublevel. Gated: this tier's **Clearance** (reach its Benthic Station) and a hull Pressure Rating ≥ the next tier. Ends in a **Depth Warden** fight |
+| **Up-current** | 2–3 | near the rim | one sublevel **up**. A calm ascent with no combat. **Warp Home** (§4.4) always works too |
+| **Sinkhole** [PROPOSED] | 0–1 | hidden, sonar-only signature | a **pocket depth**: a small sealed disc with an elite deposit, a cache or a Cryptic Figure, and one Up-current home |
 
-- **Reading a shaft:** a shaft is a circular basin of open water ~60 m across. A slow amber whirl of current ribbons marks it, and it has a distinctive sonar return (a descending chord). It's charted in the Atlas once pinged. Amber is reserved for interactables, so a shaft never blends into the reef.
-- **The dive sequence:**
-  1. Enter the basin and hold **Q**. The zoom anchors on the shaft centre, and the shaft walls (a ring of carved reef) rush outward: the Bloom.
-  2. **Creatures outside the shaft fade out** during the sequence instead of scaling. Only shaft fauna (designed to be seen mid-zoom) are present, so nothing grows or shrinks for no reason.
-  3. Diving one full band takes ~15–25 s. You can stop partway and hang in the shaft (a good place to fight shaft fauna), or ascend back out.
-  4. You arrive in the next disc's **landing basin**, a fixed, seeded spot on that disc's channel network.
-- **Shafts are fixed by the world seed,** like the macro reef and the landmark deposits. The Tide never moves them. Over many runs, players learn a disc as a map of routes to its shafts.
-- **Legibility rule:** creatures have **one scale per band**. A creature's on-screen size changes only during a shaft dive sequence, never during ordinary play. This keeps threat reading honest: a big shape is a big enemy.
+Trenches are **fixed by the world seed**, like the macro reef and the landmark deposits. The Tide never moves them. Over many runs, players learn a disc as a map of routes to its trenches.
+
+#### The Descent (diving as a shoot-'em-up)
+Diving has a **3D consequence**: it isn't a loading screen, it's a fight in depth.
+
+```
+   depth fog ░░░  ✶ (faint, translucent: far below)
+        ░░  ✶  shelf ring, dim ── gap ──►  ░░
+      ▒▒   ✶ (clearer: rising toward you)  ▒▒
+     ▓▓  ✶  ✶  (solid, fully lit: at your plane)   ▓▓
+        @═══>  your plane
+      ··  ✶ (fading: you've plunged past it; lost to the dark above) ··
+```
+
+1. **Enter the trench mouth and hold Q.** The view locks to looking *down the trench*. The zoom anchors on the trench, and depth starts rushing up at you.
+2. **Depth reads as light, not size.** Nothing changes scale, ever. Cryptids, debris and **shelves** (reef rings with gaps) start **far below**: dim, translucent and washed toward the water colour by depth fog. As they rise toward your plane they **sharpen, brighten and turn opaque**, and they're fully lit and solid when they reach it. Anything you **plunge past** drops into the dark water above and behind you and **fades to invisible**, the way a diver loses things that are left behind in deep water.
+3. **You steer across the trench cross-section** (move), **aim and shoot** (twin-stick as usual), and **set your dive speed**: hold **Q** to plunge faster, or **E** to brake or climb. **Sonar** reveals the gaps in the next two shelves.
+4. **Shelves** must be threaded through their gaps. Clipping one deals impact damage and knocks you upward, which costs time and depth.
+5. **Cryptids** swim up the trench at you (§16.3). Kill them before they reach your plane. If they reach it, they bite and **drag**, slowing your Descent.
+6. **One sublevel takes ~30–60 s** at normal speed. Great Trench Descents run ~2 min and end at a **Depth Warden** blocking the vanishing point.
+
+**Consequences (why the Descent matters):**
+
+| You did… | So… |
+|---|---|
+| Steered to the left, centre or right of the trench as you hit bottom | You arrive at **one of three landing basins** on the disc below. Learning the trench lets you **choose where you arrive** |
+| Plunged fast (held Q) | Shorter Descent, more Cryptids per second, a bigger **depth bonus** (Qbits and Data Crystal rolls). Risk for reward |
+| Took heavy hits | Damage carries over to the disc below, and big impacts **knock ore loose** (some cargo floats up and is lost) |
+| Let Cryptids through | **Survivors follow you down** and arrive with you in the landing basin as ordinary disc enemies |
+| Made a clean Descent (no hits) | **Clean Descent** bonus: a guaranteed Data Crystal roll and a Qbits multiplier |
+| Dropped below 25% structure | You can brake and **climb back out** (E) to the trench mouth. Retreating is always allowed |
+
+- **Legibility rule:** a creature's on-screen **size never changes**: not on a disc, not in a Descent. Distance in depth is shown only by **light and transparency** (depth fog). Translucent and dim means far; solid and bright means at your plane and able to hit you. Threat reading stays honest everywhere: a big shape is always a big enemy.
+- **Depth-fog rendering:** each Descent object has a depth `z` relative to your plane. Opacity and brightness follow `exp(−|z| / fog_len)`, and colour lerps toward the biome's deep-water colour. Things below you use a longer `fog_len`, so you get warning. Things above use a short one, so passed objects vanish quickly. The biome sets `fog_len`: clear water in Tier I, murky water in the Voidwhale Commons.
+- **Up-currents** are the counterweight: a slow, calm ascent with no shelves and no Cryptids. Going up is safe; going down is earned.
 
 #### Pacing: the 2D ↔ 3D balance
 | Target | Value |
 |---|---|
-| Time to find the next Band Shaft on a new disc (sonar used well) | 3–6 min |
+| Time to find the next Dive Trench on a new disc (sonar used well) | 3–6 min |
 | Time to cross a disc rim to rim through channels | ~2 min |
-| Band shaft dive (one band) | 15–25 s |
-| Share of a typical Abyss expedition spent moving across vs diving | ~85% across / ~15% diving |
+| Descent, one sublevel | 30–60 s |
+| Great Trench Descent (with Depth Warden) | ~2 min |
+| Share of a typical Abyss expedition spent moving across vs descending | ~75% across / ~25% descending |
 
 - **Lateral rewards:** deposits, Substations, NPC Divers, artifacts and secrets live on discs.
-- **Vertical rewards:** new tiers, biome changes, Clearance and better mineral ladders (§4.2).
-- A good expedition mixes both: cross a disc to reach a shaft, mining on the way; drop a band; cross again.
+- **Vertical rewards:** Descent bonuses, new sublevels and biomes, Clearance and better mineral ladders (§4.2).
+- A good expedition mixes both: cross a disc to reach a trench, mining on the way; fight down a sublevel; cross again.
+
+### 4.7 Sublevels & Biomes
+
+#### Sublevels
+Each tier is split into **sublevels**. Each sublevel is its own seeded 3,000 m disc (§4.5) with its own channel network and trenches.
+
+| Tier | Sublevels | Depths |
+|---|---|---|
+| **I** | High · Mid · Low | 0–333 · 333–667 · 667–1,000 m |
+| **II** | High · Mid · Low | 1,000–1,500 · 1,500–2,000 · 2,000–2,500 m |
+| **III** | High · Mid · Low | 2,500–3,167 · 3,167–3,833 · 3,833–4,500 m |
+| **IV** | High I · High II · Mid I · Mid II · Low I · Low II | 4,500–7,000 m in six ~417 m steps |
+| **V** | High I · High II · Mid I · Mid II · Low I · Low II | 7,000–10,000 m in six 500 m steps |
+
+That's **21 mainline discs**: 3 each in Tiers I–III and 6 each in Tiers IV–V.
+- **Stations:** each tier's **Benthic Station sits on its (first) Mid sublevel**: Primus ~400 m, Fibonacci ~1,600 m, Euler ~3,300 m, Mandel ~5,600 m, Riemann ~8,200 m. The game starts at Primus in Tier I Mid. High is the sunlit shelf above, reached by Up-current.
+- **The Great Trench** to the next tier is on each tier's deepest sublevel (Low, or Low II).
+- **Why six in IV–V:** the endgame tiers are bigger worlds. Their artifact runs are the longest (60–90 min), and the extra sublevels give room for Barracuda bands, Voidwhale pods and recursive artifacts without crowding.
+
+#### Biomes: depth defines the look
+**Depth defines the biome.** A biome sets the reef morphology (fractal family, warp, ridging, density, shelf shapes), the currents, and a **colour shift** for the water, reefs, shelves and deposits. Biomes span **one, two or all three** of a tier's sublevel groups:
+
+| Tier | Biome | Spans | Palette shift | Morphology |
+|---|---|---|---|---|
+| I | **Sunlit Lattice Shelf** | High + Mid | lightest navy-teal water, pale violet reef, foam rims | broad flat lattice plates, gentle currents |
+| I | **Cantor Drop** | Low | darker navy, cold teal rims | reef broken into Cantor-dust islands, first strong currents |
+| II | **Twilight Spiral Reefs** | High + Mid + Low | indigo water, magenta-violet reef, gold-flecked rims (Fibonite) | spiral reefs that tighten with depth |
+| III | **Midnight Julia Gardens** | High + Mid | near-black water, violet reef, bright teal bioluminescent filigree | Julia-bloom gardens, dark between the glows |
+| III | **Leviathan Rift** | Low | rust-violet walls, black water | long canyons and Leviathan bones |
+| IV | **Menger Halls** | High I + High II + Mid I | steel-blue water, cold grey-violet reef | cavernous square voids (Menger sponge) |
+| IV | **Koch Glacier** | Mid II | pale ice-blue reef, white marine snow | snowflake-edged shelves |
+| IV | **Hilbert Labyrinth** | Low I + Low II | green-teal water, deep teal reef | space-filling corridors (the channel guarantee still holds), Barracuda bands |
+| V | **Hadal Void** | High I + High II | almost-black water, starfield snow | sparse reef islands in huge open dark |
+| V | **Voidwhale Commons** | Mid I + Mid II + Low I | violet-black water, zeta-violet reef, pale Voidic glow | vast pods' grazing grounds, Voidic storms |
+| V | **The Seedbed** | Low II | monochrome foam on navy | reef converging on the Eye and The Seed (§18) |
+
+**Colour-shift rules:**
+- **One palette system.** Each biome defines a 6-step ramp (water, deep water, reef shadow, reef, rim, highlight), plus a deposit glow tint and a marine snow colour. All are derived from the core palette (§2), so the look stays unified.
+- **Depth within a biome:** each deeper sublevel of the same biome darkens the water ~8% and cools the reef slightly. It's the same place in deeper water.
+- **Transitions happen in the Descent.** The palette crossfades over the trench's length, so arriving in a new biome feels like sinking into it. Trench walls show the next biome's colours ahead of time.
+- **Readability is non-negotiable:**
+  - **Amber stays reserved** for interactables: deposit cores, stations, trench markers and pickups.
+  - Every biome ramp must keep a **reef-vs-water luminance contrast ≥ 1.8:1**, and a deposit's glow must contrast with *both*. This is checked by test.
+  - Deposits may shift their glow tint per biome, but always keep an amber core.
 
 ---
 
@@ -1076,6 +1153,21 @@ Every enemy follows the art rule: **vector body + amber fractal core (weak point
 
 **20. The Diver Below** (Final Boss). See §18.
 
+### 16.3 Cryptids (Descent fauna)
+Cryptids live only in Dive Trenches and are met only during a Descent (§4.6). They aren't part of the 20-entry bestiary, and they never appear on a disc. Like all creatures they are **thin vector lines with amber cores**, and they **never change size**. Their depth shows as depth fog: translucent and dim far below, solid and fully lit at your plane, then lost to the dark once you plunge past.
+
+| Cryptid | First tier | Behaviour | Counter |
+|---|---|---|---|
+| **Recursor Fry** | I | Small schools rising in tight formation; each one splits into two smaller fry once before dying | Sweep fire; kill the formation leader to scatter it |
+| **Fold Ray** | I | A wide ray that sweeps across the trench, closing off a third of the cross-section | Only its amber core is vulnerable; slip under the fold |
+| **Lacuna Eel** | II | Spirals up along the trench wall, then lunges inward; chirps on sonar before the lunge | Ping, then dodge across the trench and shoot it as it overextends |
+| **Mirror Mites** | III | Always come in mirrored pairs (the chirality theme); kill one and the survivor splits in two | Kill both within 1 s |
+| **Null Moth** | IV | Lit only by your lamp: invisible in depth fog until it's close | Sonar outlines it; buy fog-piercing lamp modules |
+| **Abyssal Lamprey** | V | Latches onto your hull and drags the Descent hard | Shake it off with boost; shoot it off with allies or drones |
+| **Depth Warden** (miniboss) | I–V | A ring of rotating segments blocking the vanishing point at the end of every **Great Trench**; scales by tier (§20) | Break segments to open a gap, then dive through before it reseals |
+
+Density and speed follow the spawn-budget law (§20) by tier. Plunging faster raises Cryptids per second.
+
 ---
 
 ## 17. NPC Divers
@@ -1399,6 +1491,8 @@ k  = tier-in-cycle = T − 5c            (1..5)
 | Blueprint crystal cost | `[1,3,8,20,50][k] · (1 + 0.5c)` | |
 | Phase-Lock difficulty | **f(k) only** | Never scales with c |
 | Artifact run length / depth | **f(k) only** | 15 / 25 / 40 / 60 / 90 min |
+| Sublevels per tier | **f(k) only**: k = I–III → 3 (High / Mid / Low); k = IV–V → 6 (High I … Low II) | NG+ tiers repeat the pattern by tier-in-cycle: VI–VIII → 3, IX–X → 6 … [PROPOSED] |
+| Descent Cryptid density | spawn-budget law × (dive speed ÷ normal) | Plunging is risk for reward |
 | Mindvirus frequency | `max(0, 3% · (k − 2 + c))`, capped at 20% | Starts at Tier III in cycle 0 |
 
 ### 20.3 Parity check (enemy HP ÷ player damage, before mastery)
@@ -1433,7 +1527,7 @@ Gear from a previous cycle keeps working, but its Pressure Rating falls behind (
 | Fire secondary group | — | RB |
 | Sonar ping | Space / RMB | LB |
 | Boost / active propulsion | Shift | L3 |
-| Dive / ascend (**only inside a Dive Shaft**, §4.6) | Q / E | Triggers (mining context: hold A) |
+| Dive / ascend (**only in a Dive Trench**; during a Descent: plunge / brake, §4.6) | Q / E | Triggers (mining context: hold A) |
 | Mid-slot module hotkeys | 1–5 | D-pad + face buttons |
 | Overdrive toggle | Ctrl + slot key | Hold Y + slot |
 | Phase-Lock (hold) | LMB / Space | A |
@@ -1472,7 +1566,7 @@ VOID [··········]   CARGO 212/450 m³   ⚠ MINDVIRUS SIGNATURE 380 m
 ### 22.2 Planned architecture
 - **Data-driven content:** `Resource` classes (`.tres`) for `HullDef`, `ModuleDef`, `WeaponDef`, `EnemyDef`, `MineralDef`, `ModifierDef`. Base Tier I values come from this GDD, and scaling is applied at runtime by a single `Scaling.gd` (§20), never baked into the data.
 - **Fitting:** `Fitting.gd` validates PG / Logic / slot / size and computes stacked stats (stacking penalties, skills, mastery, Recursion bonus).
-- **World coordinates:** ✅ done. World px with the origin at the Eye (18 px = 1 m), a camera that follows the sub, and the shader sampling the disc at camera position. The Abyss seed sets octave offsets (computed on the CPU, uploaded as a uniform), the integer-hashed reef noise, landmark placement and the **channel network** distance field (§4.6). The CPU and GPU reef are bit-identical. **Next:** per-band channel networks plus Dive Shafts with landing basins. Artifacts use the same shader with a different seed, fractal family and modifier set.
+- **World coordinates:** ✅ done. World px with the origin at the Eye (18 px = 1 m), a camera that follows the sub, and the shader sampling the disc at camera position. The Abyss seed sets octave offsets (computed on the CPU, uploaded as a uniform), the integer-hashed reef noise, landmark placement and the **channel network** distance field (§4.6). The CPU and GPU reef are bit-identical. **Next:** per-sublevel discs (channel network + Dive Trenches + landing basins) and biome palettes driven by depth. Artifacts use the same shader with a different seed, fractal family and modifier set.
 - **Saves:** autosave at stations. Artifact runs snapshot on entry and at Restore Beacons (no save-scumming outside them).
 - **Depth tiers:** ✅ `tier()` now uses the §4.1 depth table.
 
@@ -1486,7 +1580,7 @@ VOID [··········]   CARGO 212/450 m³   ⚠ MINDVIRUS SIGNATURE 380 m
 |---|---|
 | **M1: Look & Feel** ✅ | Three-layer render, endless zoom, Abyss Disc (projective wrap), ASCII sub, currents, sonar, Nautilus, title card, CRT |
 | **M2: First Expedition** (vertical slice) | One short loop across every core system (spec below). **Gate:** the playtest questions pass. |
-| **M3: Widen the loop** | 5 minerals + Data Crystals, full fitting (PG / Logic / Engine Charge, Desperation Curve), Light weapons, enemies 1–6, the loot generator (rarity, affixes), pilot stats, **first Band Shaft** (Primus disc → band 2) with the dive sequence and landing basin (§4.6) |
+| **M3: Widen the loop** | 5 minerals + Data Crystals, full fitting (PG / Logic / Engine Charge, Desperation Curve), Light weapons, enemies 1–6, the loot generator (rarity, affixes), pilot stats, **first Dive Trench** (Tier I Mid → Low) with the Descent shoot-'em-up (shelves + 2 Cryptids), three landing basins, and the Cantor Drop biome palette (§4.6–4.7) |
 | **M4: Artifact Dives** | Tier I artifact runs (strata, run modifiers, Substations, Jump Gate extraction, Restore Beacons), Tier I Drifters |
 | **M5: Depth & Mastery** | Tiers II–V, the other hulls, skill trees and mastery, Mindvirus, NPC pirates / Warbands / Grudges / alignment, enemies 7–17, Leviathan |
 | **M6: Endgame** | Voidwhales + Voidic Gas, Tier V, QAD / Wormhole, recursive artifacts, bosses, NG+, Lore chips, Cryptic Figures, ALEPH-NULL, Singularity Drive |
