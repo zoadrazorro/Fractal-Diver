@@ -41,9 +41,16 @@ static func _mul32(a: int, b: int) -> int:
 
 
 ## Integer lattice hash: bit-identical twin of fd_ihash in the shader.
+## The 32-bit multiplies are written out (split into 16-bit halves so they
+## never overflow int64) because function calls are slow in GDScript.
 static func ihash(x: int, y: int) -> float:
-	var h := _mul32(x & _M32, 0x8da6b343) ^ _mul32(y & _M32, 0xd8163841)
-	h = _mul32(h ^ (h >> 13), 0x85ebca6b)
+	x &= _M32
+	y &= _M32
+	var hx := (x * 0xb343 + (((x * 0x8da6) & 0xFFFF) << 16)) & _M32
+	var hy := (y * 0x3841 + (((y * 0xd816) & 0xFFFF) << 16)) & _M32
+	var h := hx ^ hy
+	h ^= h >> 13
+	h = (h * 0xca6b + (((h * 0x85eb) & 0xFFFF) << 16)) & _M32
 	h ^= h >> 16
 	return float(h >> 8) / 16777215.0
 

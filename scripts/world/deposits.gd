@@ -9,7 +9,7 @@ signal deposit_mined(dep: Dictionary)
 const PX := AbyssField.PX_PER_M
 const LANDMARK_NAMES := ["PRIME SPIRE α", "PRIME SPIRE β", "PRIME SPIRE γ"]
 const REVEAL_S := 20.0
-const NEAR_SEE_PX := 260.0
+const NEAR_SEE_PX := 30.0 * PX   # you notice a vein yourself within 30 m
 const FONT_SIZE := 18
 
 var sonar: Node2D
@@ -130,30 +130,55 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	var font := Palette.mono_font
 	var t := Depth.time
+	var view := Depth.view_rect()
 	for d in deposits:
 		if d.mined:
 			continue
-		var vis: float = 0.18   # faint glint even when unrevealed
+		var known: bool = d.known or d.reveal > 0.0
+		# Unrevealed veins still glint (so sharp eyes can find them without
+		# sonar); revealed ones blaze.
+		var vis: float = 0.45 + 0.25 * maxf(0.0, sin(t * 1.7 + d.phase)) ** 6.0
 		if d.reveal > 0.0:
-			vis = 0.55 + 0.45 * minf(d.reveal / 2.0, 1.0)
+			vis = 0.85 + 0.15 * sin(t * 4.0 + d.phase)
 		elif d.known:
-			vis = 0.4
-		var pulse := 0.85 + 0.15 * sin(t * 3.0 + d.phase)
-		var size := 16.0 if d.landmark else 10.0
-		var col := Palette.FOAM.lerp(Palette.TEAL, 0.35)
-		col.a = vis * pulse
-		# Cubic Primeite crystal cluster: prime-faceted squares (vector layer).
+			vis = 0.75
+		var size := 30.0 if d.landmark else 22.0
+		var col := (Palette.AMBER if d.landmark else Palette.FOAM.lerp(Palette.TEAL, 0.3)) if known \
+				else Palette.TEAL.lerp(Palette.FOAM, 0.3)
+		# Soft glow disc behind the crystal so it reads against reef and water.
+		for g in 3:
+			draw_circle(d.pos, size * (1.6 - g * 0.35), Color(col, 0.05 * vis * (g + 1)))
+		# Primeite cluster: square, triangle and pentagon facets (primes 2,3,5).
 		for k in [2, 3, 5]:
-			var r: float = size * (0.5 + k * 0.18)
-			var a: float = t * 0.2 * (1 if k % 2 == 0 else -1) + d.phase + k
+			var r: float = size * (0.45 + k * 0.14)
+			var a: float = t * 0.25 * (1 if k % 2 == 0 else -1) + d.phase + k
 			var pts := PackedVector2Array()
-			for j in k + 1:
-				pts.append(d.pos + Vector2.RIGHT.rotated(a + TAU * j / k) * r)
-			if k == 2:
-				pts = PackedVector2Array([d.pos + Vector2(-r, -r).rotated(a), d.pos + Vector2(r, -r).rotated(a),
-						d.pos + Vector2(r, r).rotated(a), d.pos + Vector2(-r, r).rotated(a), d.pos + Vector2(-r, -r).rotated(a)])
-			draw_polyline(pts, col, 1.5, true)
-		if d.reveal > 0.0 or d.known:
-			var label: String = "%s  [%d]" % [d.name, d.amount]
-			draw_string(font, d.pos + Vector2(-size, -size - 14), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14,
+			var sides: int = 4 if k == 2 else k
+			for j in sides + 1:
+				pts.append(d.pos + Vector2.RIGHT.rotated(a + TAU * j / sides) * r)
+			draw_polyline(pts, Color(col, vis), 2.0, true)
+		draw_circle(d.pos, 3.5, Color(Palette.AMBER, vis))
+		# Sonar reveal: a short expanding ping ring.
+		var since: float = REVEAL_S - d.reveal
+		if d.reveal > 0.0 and since < 1.2:
+			var k2 := since / 1.2
+			draw_arc(d.pos, size * (1.0 + k2 * 4.0), 0.0, TAU, 40, Color(col, 1.0 - k2), 2.5, true)
+		if known:
+			var label: String = "%s  [%d ore]" % [d.name, d.amount]
+			draw_string(font, d.pos + Vector2(-size, -size - 16), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16,
 					Color(Palette.AMBER if d.landmark else Palette.TEAL, vis))
+			# Off-screen: an arrow at the screen edge pointing to it, with distance.
+			var inner := view.grow(-70.0)
+			if not view.has_point(d.pos) and sub:
+				var c := view.get_center()
+				var dir: Vector2 = (d.pos - c).normalized()
+				var tx := INF if absf(dir.x) < 1e-4 else (inner.size.x * 0.5) / absf(dir.x)
+				var ty := INF if absf(dir.y) < 1e-4 else (inner.size.y * 0.5) / absf(dir.y)
+				var edge := c + dir * minf(tx, ty)
+				var acol := Color(Palette.AMBER if d.landmark else Palette.TEAL, 0.9)
+				var tip := edge + dir * 18.0
+				var side := dir.orthogonal() * 10.0
+				draw_colored_polygon(PackedVector2Array([tip, edge - dir * 6.0 + side, edge - dir * 6.0 - side]), acol)
+				var dist_m := int(sub.position.distance_to(d.pos) / PX)
+				draw_string(font, edge - dir * 40.0 + Vector2(-24, 6), "%d m" % dist_m,
+						HORIZONTAL_ALIGNMENT_LEFT, -1, 16, acol)

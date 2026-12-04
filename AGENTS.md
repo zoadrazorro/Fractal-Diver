@@ -73,6 +73,10 @@ There is no unit-test framework. Verify with headless `SceneTree` scripts and re
 3. **Per-octave offsets are computed on the CPU** (`AbyssField.octave_offsets`) and uploaded each frame as the `fd_oct_off` uniform. Don't hash them in the shader.
 4. **Seed and Tide reach the field only as small keys** (`Game.seed_key()` / `Game.tide_key()`, range 0–10), never as raw large numbers.
 5. **Collision threshold equals the drawn edge** (`Depth.reef_threshold`). Hull probes (`ascii_sub.gd` `HULL_PROBES`) must match the silhouette drawn in `_draw_backing`.
+   - Collision follows a **no-deeper rule**. A move or turn is accepted only if it doesn't increase total probe overlap; blocked moves slide along the wall.
+   - Always measure overlap fresh each frame. The reef breathes, so a cached overlap goes stale and traps the sub.
+   - The **squeeze assist** shrinks the collision hull while the player pushes without moving, so the sub can never be wedged.
+   - Don't replace this with a push-out-only solver. That is what caused wedging.
 6. **Reef interiors render in the violet ramp and open water in navy.** Never let a reef interior dither down to navy.
 7. **Coves** (`Game.coves` → `clear_pts` uniforms, plus `Game.cove_clearing` on the CPU) must be applied identically on both sides.
 8. **The zoom is log-periodic octave sliding,** indexed by the absolute octave `n = z_floor + i`. Keep it seamless: anything per-octave must be a function of `n` and `k`, not of screen position.

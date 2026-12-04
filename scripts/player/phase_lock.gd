@@ -7,8 +7,8 @@ extends Control
 signal lock_started
 signal lock_ended(result: String)   # "completed", "timed_out", "abandoned"
 
-const RANGE_PX := 9.0 * AbyssField.PX_PER_M
-const BREAK_PX := 16.0 * AbyssField.PX_PER_M
+const RANGE_PX := 15.0 * AbyssField.PX_PER_M
+const BREAK_PX := 24.0 * AbyssField.PX_PER_M
 const TIMER_S := 12.0
 const BASE_BAND := 0.30
 const FILL := 0.13

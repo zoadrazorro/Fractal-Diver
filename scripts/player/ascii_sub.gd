@@ -46,11 +46,14 @@ var structure := MAX_STRUCT
 var _since_hit := 99.0
 var _hit_flash := 0.0
 var _contact_t := 0.0
+var _squeeze := 1.0      # collision hull scale; shrinks while wedged so you can always escape
+var _stuck_t := 0.0
+var _pen_here := -1.0   # cached overlap at the current pose (-1 = unknown)
 ## Collision probes in hull-local space (bow toward +x), matching _draw_backing.
 const HULL_PROBES := [
 	Vector2(0, 0), Vector2(86, 0), Vector2(-86, 0),
-	Vector2(55, -11), Vector2(55, 11), Vector2(10, -16), Vector2(10, 16),
-	Vector2(-45, -15), Vector2(-45, 15), Vector2(-15, -32), Vector2(-15, 32),
+	Vector2(45, -13), Vector2(45, 13), Vector2(-45, -15), Vector2(-45, 15),
+	Vector2(-15, -32), Vector2(-15, 32),
 ]
 var _contact_dir := Vector2.RIGHT
 ## +1 = original handedness, -1 = mirror image (after crossing the rim).
@@ -128,6 +131,7 @@ func repair_full() -> void:
 func respawn_at(pos: Vector2) -> void:
 	position = pos
 	velocity = Vector2.ZERO
+	_pen_here = -1.0
 	repair_full()
 
 
@@ -153,39 +157,59 @@ func _handle_movement(delta: float) -> void:
 	thrust = clampf(velocity.length() / max_speed, 0.0, 2.0)
 
 	var current := Depth.flow_at(position) * current_push
-	position += (velocity + current) * delta
-
-	# Reef collision: probes around the drawn hull silhouette (not just the
-	# centre), each pushed out along the local density gradient.
 	_scrape_cooldown -= delta
-	var thr := Depth.reef_threshold   # exactly the drawn reef edge
-	var rot := tilt * facing
-	var push := Vector2.ZERO
-	var deepest := 0.0
-	for lp in HULL_PROBES:
-		var wp := position + Vector2(lp.x * signf(facing), lp.y * chirality).rotated(rot)
-		var d := Depth.density_at(wp)
-		if d <= thr:
-			continue
-		var e := 6.0
-		var grad := Vector2(Depth.density_at(wp + Vector2(e, 0)) - d, Depth.density_at(wp + Vector2(0, e)) - d)
-		if grad.length_squared() < 1e-10:
-			grad = wp - position   # flat interior: push straight back toward the hull centre
-			grad = grad if grad.length_squared() > 0.0 else Vector2.UP
-		var out := -grad.normalized()
-		push += out * (d - thr)
-		deepest = maxf(deepest, d - thr)
-	if push != Vector2.ZERO:
-		var out := push.normalized()
-		_contact_t = 0.25
-		_contact_dir = -out
-		position += out * minf(deepest * 6000.0 + 80.0, 900.0) * delta
-		var into := velocity.dot(-out)
-		if into > 0.0:
-			velocity += out * into * 1.4
-			if into > 260.0 and _scrape_cooldown <= 0.0:
-				take_damage(10.0, "reef")
-				_scrape_cooldown = 0.5
+
+	# Reef collision. Rule: a step may never increase how deep the hull sits
+	# in the reef. Free moves are taken whole; blocked moves slide along the
+	# wall; anything that reduces overlap is always allowed, so the sub can't
+	# get wedged. (Rotation obeys the same rule in _handle_aim.)
+	var step := (velocity + current) * delta
+	var start_pos := position
+	_pen_here = -1.0   # reef breathes over time: always measure fresh
+	var pen0 := _pen_at_pose()
+	if step.length_squared() > 1e-4:
+		var p_full := _penetration(position + step, facing, tilt)
+		if p_full <= pen0 + 1e-5:
+			position += step
+			_pen_here = p_full
+		else:
+			var n := _pen_normal(position + step * 0.5)
+			if n != Vector2.ZERO:
+				var slide := step - n * step.dot(n)
+				if slide.length_squared() > 0.01:
+					var p_slide := _penetration(position + slide, facing, tilt)
+					if p_slide <= pen0 + 1e-5:
+						position += slide
+						_pen_here = p_slide
+			_touch(n)
+
+	# Escape assist: pushing but barely moving -> shrink the collision hull
+	# toward its centre; regrow when free (only as far as it stays clear).
+	var wants := Input.get_vector("move_left", "move_right", "move_up", "move_down").length() > 0.3
+	var progress := position.distance_to(start_pos)
+	if wants and progress < max_speed * delta * 0.15:
+		_stuck_t += delta
+	else:
+		_stuck_t = maxf(0.0, _stuck_t - delta * 2.0)
+	if _stuck_t > 0.4:
+		_squeeze = move_toward(_squeeze, 0.35, delta * 1.5)
+		_pen_here = -1.0
+	elif _squeeze < 1.0:
+		var grown := move_toward(_squeeze, 1.0, delta * 0.8)
+		var keep := _squeeze
+		_squeeze = grown
+		if _penetration(position, facing, tilt) > 1e-5:
+			_squeeze = keep
+		_pen_here = -1.0
+
+	# Already inside (the reef breathes with the current and the Tide):
+	# ease out along the overlap gradient.
+	if _pen_here > 0.0:
+		var n := _pen_normal(position)
+		if n != Vector2.ZERO:
+			position -= n * minf(_pen_here * 9000.0 + 40.0, 600.0) * delta
+			_touch(n)
+		_pen_here = -1.0
 
 	# The rim of the Abyss Disc is glued to its antipode (real projective
 	# plane): cross it and you re-emerge opposite, mirrored.
@@ -195,6 +219,45 @@ func _handle_movement(delta: float) -> void:
 		velocity = AbyssField.mirror_velocity(velocity, at_rim)
 		chirality = -chirality
 		rim_crossed.emit(chirality)
+
+
+func _pen_at_pose() -> float:
+	if _pen_here < 0.0:
+		_pen_here = _penetration(position, facing, tilt)
+	return _pen_here
+
+
+## Total reef overlap of the hull probes at a given pose (0 = clear).
+func _penetration(pos: Vector2, fac: float, tl: float) -> float:
+	var thr := Depth.reef_threshold
+	var rot := tl * fac
+	var total := 0.0
+	for lp in HULL_PROBES:
+		var wp := pos + Vector2(lp.x * signf(fac), lp.y * chirality).rotated(rot) * _squeeze
+		total += maxf(0.0, Depth.density_at(wp) - thr)
+	return total
+
+
+## Unit direction in which overlap increases fastest (points INTO the reef).
+func _pen_normal(pos: Vector2) -> Vector2:
+	var e := 8.0
+	var g := Vector2(_penetration(pos + Vector2(e, 0), facing, tilt) - _penetration(pos - Vector2(e, 0), facing, tilt),
+			_penetration(pos + Vector2(0, e), facing, tilt) - _penetration(pos - Vector2(0, e), facing, tilt))
+	return g.normalized() if g.length_squared() > 1e-12 else Vector2.ZERO
+
+
+## Reef contact: kill velocity into the wall, scrape damage on hard hits, flare.
+func _touch(n: Vector2) -> void:
+	if n == Vector2.ZERO:
+		return
+	_contact_t = 0.25
+	_contact_dir = n
+	var into := velocity.dot(n)
+	if into > 0.0:
+		if into > 260.0 and _scrape_cooldown <= 0.0:
+			take_damage(10.0, "reef")
+			_scrape_cooldown = 0.5
+		velocity -= n * into * 1.15   # stop, with a slight bounce
 
 
 func _handle_aim(delta: float) -> void:
@@ -208,10 +271,28 @@ func _handle_aim(delta: float) -> void:
 		var to := aim_point - position
 		if to.length() > 4.0:
 			aim_dir = to.normalized()
+	# Turning obeys the collision rule too: never swing the hull deeper into reef.
+	var new_facing := facing
 	if absf(aim_dir.x) > 0.15:
-		facing = signf(aim_dir.x)
+		new_facing = signf(aim_dir.x)
 	var target_tilt := clampf(atan2(aim_dir.y, absf(aim_dir.x)), -0.45, 0.45)
-	tilt = lerpf(tilt, target_tilt, 1.0 - exp(-10.0 * delta))
+	var new_tilt := lerpf(tilt, target_tilt, 1.0 - exp(-10.0 * delta))
+	if new_facing == facing and absf(new_tilt - tilt) < 0.0005:
+		tilt = new_tilt   # settled: no turn worth testing
+	else:
+		var pen_now := _pen_at_pose()
+		var p_new := _penetration(position, new_facing, new_tilt)
+		if p_new <= pen_now + 1e-5:
+			facing = new_facing
+			tilt = new_tilt
+			_pen_here = p_new
+		elif new_facing == facing:
+			# Partial turn toward the target if the full one is blocked.
+			var half := lerpf(tilt, new_tilt, 0.5)
+			var p_half := _penetration(position, facing, half)
+			if p_half <= pen_now + 1e-5:
+				tilt = half
+				_pen_here = p_half
 
 
 func _tick_corruption(delta: float) -> void:

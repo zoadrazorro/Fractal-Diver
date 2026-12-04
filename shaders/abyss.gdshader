@@ -131,10 +131,12 @@ void fragment() {
 	int idx = int(floor(clamp(v, 0.0, 1.0) * 5.0 + b - 0.25));
 	vec3 col = ramp(clamp(idx, 0, 5));
 
-	// Amber "core" sparks: deep Julia interior hugging the reef edge.
-	float spark = smoothstep(0.9, 1.0, jl) * (1.0 - smoothstep(0.0, 0.025, abs(edge))) * 0.8;
+	// Foam "core" sparks: deep Julia interior hugging the reef edge. Kept
+	// sparse and NOT amber: amber is reserved for things you can interact
+	// with (deposits, Primus, pickups), so the abyss never fakes a vein.
+	float spark = smoothstep(0.96, 1.0, jl) * (1.0 - smoothstep(0.0, 0.02, abs(edge))) * 0.5;
 	if (spark > b) {
-		col = C_AMBER;
+		col = C_FOAM;
 	}
 	COLOR = vec4(col, 1.0);
 }
