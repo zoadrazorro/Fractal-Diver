@@ -16,6 +16,8 @@ uniform vec3 tint = vec3(1.0);
 uniform vec2 view_size = vec2(480.0, 270.0);
 uniform vec2 cam = vec2(0.0);         // camera centre, field units (world)
 uniform float map_r = 50.0;           // Abyss Disc radius, field units
+uniform float t_reef = 0.0;           // slow reef clock (Depth.reef_time)
+uniform sampler2D channel_tex : filter_nearest, repeat_disable;   // ChannelNet distance field (m)
 uniform float seed = 0.0;
 uniform float tide = 0.0;
 uniform vec3 clear_pts[16];           // coves: (x, y, radius) in field units
@@ -86,11 +88,39 @@ vec3 ramp(int i) {
 	return C_FOAM;
 }
 
+// Twin of ChannelNet.sample_m / carve_for: manual bilinear on texel centres.
+const float CH_N = 512.0;
+const float CH_CELL = 3000.0 / 512.0;
+float ch_at(ivec2 ij) {
+	return texelFetch(channel_tex, clamp(ij, ivec2(0), ivec2(511)), 0).r;
+}
+float ch_dist(vec2 pm) {
+	vec2 uv = (pm + 1500.0) / CH_CELL - 0.5;
+	vec2 fl = floor(uv);
+	vec2 f = uv - fl;
+	ivec2 ij = ivec2(fl);
+	float a = ch_at(ij);
+	float b = ch_at(ij + ivec2(1, 0));
+	float c = ch_at(ij + ivec2(0, 1));
+	float d = ch_at(ij + ivec2(1, 1));
+	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+float ch_carve(vec2 q) {
+	const float M = 30.0;   // metres per field unit
+	float w = 0.5 * smoothstep(map_r - FD_RIM_BAND, map_r, length(q));
+	float c = 0.65 * (1.0 - smoothstep(13.0, 32.0, ch_dist(q * M)));
+	if (w <= 0.0) {
+		return c;
+	}
+	return mix(c, 0.65 * (1.0 - smoothstep(13.0, 32.0, ch_dist(-q * M))), w);
+}
+
 void fragment() {
 	vec2 px = floor(UV * view_size);
 	vec2 p = cam + (UV - 0.5) * 2.0 * vec2(view_size.x / view_size.y, 1.0);
 	vec2 pw = fd_wrap(p, map_r);
-	float d = fd_density_disc(p, map_r, t, z_floor, z_fract, warp_amt, ridge_mix, seed, tide);
+	float d = fd_density_disc(p, map_r, t_reef, z_floor, z_fract, warp_amt, ridge_mix, seed, tide);
+	d -= ch_carve(pw);
 	for (int ci = 0; ci < 16; ci++) {
 		if (ci >= clear_n) {
 			break;

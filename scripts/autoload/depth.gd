@@ -28,6 +28,12 @@ var last_dz := 0.0
 var dive_input := 0.0   # -1 (ascend) .. 1 (dive); written by the sub
 var dive_enabled := false   # M2 slice: the First Expedition stays at the surface
 var time := 0.0
+## Reef shapes breathe on a much slower clock than the currents, so walls
+## hold still while you navigate. Shader gets the same value as t_reef.
+const REEF_TIME_SCALE := 0.1
+var reef_time: float:
+	get:
+		return time * REEF_TIME_SCALE
 var band := 0
 
 # Variety parameters (blended between bands).
@@ -88,13 +94,16 @@ func to_field(world_pos: Vector2) -> Vector2:
 
 func density_at(world_pos: Vector2) -> float:
 	var p := to_field(world_pos)
-	var d := AbyssField.density_disc(p, time, zoom_log, warp_amt, ridge_mix, Game.seed_key(), Game.tide_key())
-	return d - Game.cove_clearing(AbyssField.wrap_disc(p, AbyssField.R_UNITS))
+	var q := AbyssField.wrap_disc(p, AbyssField.R_UNITS)
+	var d := AbyssField.density_disc(p, reef_time, zoom_log, warp_amt, ridge_mix, Game.seed_key(), Game.tide_key())
+	return d - Game.cove_clearing(q) - Game.channels.carve_field(q)
 
 
 ## Density without coves (used to place deposits on natural reef margins).
 func raw_density_at(world_pos: Vector2) -> float:
-	return AbyssField.density_disc(to_field(world_pos), time, zoom_log, warp_amt, ridge_mix, Game.seed_key(), Game.tide_key())
+	var p := to_field(world_pos)
+	var d := AbyssField.density_disc(p, reef_time, zoom_log, warp_amt, ridge_mix, Game.seed_key(), Game.tide_key())
+	return d - Game.channels.carve_field(AbyssField.wrap_disc(p, AbyssField.R_UNITS))
 
 
 ## Current velocity in field units / s at a world point (slack at the rim).
@@ -113,14 +122,14 @@ func _band_params(b: int) -> Dictionary:
 	var p: Dictionary
 	if b == 0:
 		# Surface waters: calm, open, classic violet.
-		p = {"warp": 0.18, "ridge": 0.35, "thr": 0.555, "julia": JULIA_CS[0], "tint": TINTS[0]}
+		p = {"warp": 0.18, "ridge": 0.35, "thr": 0.57, "julia": JULIA_CS[0], "tint": TINTS[0]}
 	else:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash(b * 7919 + 17)
 		p = {
 			"warp": rng.randf_range(0.15, 0.4) + minf(0.25, b * 0.02),
 			"ridge": rng.randf_range(0.15, 0.9),
-			"thr": rng.randf_range(0.545, 0.572),
+			"thr": rng.randf_range(0.56, 0.585),
 			"julia": JULIA_CS[rng.randi() % JULIA_CS.size()],
 			"tint": TINTS[rng.randi() % TINTS.size()],
 		}

@@ -172,6 +172,9 @@ func _process(_delta: float) -> void:
 	var cu: Array = Game.cove_uniforms()
 	abyss_mat.set_shader_parameter("fd_oct_off", AbyssField.octave_offsets(Depth.zoom_log, Game.seed_key(), Game.tide_key()))
 	abyss_mat.set_shader_parameter("seed", Game.seed_key())
+	abyss_mat.set_shader_parameter("t_reef", Depth.reef_time)
+	if abyss_mat.get_shader_parameter("channel_tex") == null:
+		abyss_mat.set_shader_parameter("channel_tex", Game.channels.texture)
 	abyss_mat.set_shader_parameter("tide", Game.tide_key())
 	abyss_mat.set_shader_parameter("clear_pts", cu[0])
 	abyss_mat.set_shader_parameter("clear_amp", cu[1])

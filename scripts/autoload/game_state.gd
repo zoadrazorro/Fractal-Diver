@@ -46,6 +46,8 @@ var undocked_at_ms := 0
 var coves: Array[Dictionary] = []
 
 var stats: Dictionary = {}
+const ChannelNetScript := preload("res://scripts/world/channel_net.gd")
+var channels := ChannelNetScript.new()
 var route := PackedVector2Array()
 var last_route := PackedVector2Array()
 var last_deaths := PackedVector2Array()
@@ -54,6 +56,10 @@ var _route_t := 0.0
 
 
 func _ready() -> void:
+	var t0 := Time.get_ticks_msec()
+	channels.build(int(world_seed), [STATION_POS / PX, Vector2.ZERO])
+	print("[Game] channel net: %d nodes, %d segments, baked in %d ms" % [
+			channels.nodes.size(), channels.segments.size(), Time.get_ticks_msec() - t0])
 	_begin_expedition()
 
 

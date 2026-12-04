@@ -275,7 +275,7 @@ func _handle_aim(delta: float) -> void:
 	var new_facing := facing
 	if absf(aim_dir.x) > 0.15:
 		new_facing = signf(aim_dir.x)
-	var target_tilt := clampf(atan2(aim_dir.y, absf(aim_dir.x)), -0.45, 0.45)
+	var target_tilt := atan2(aim_dir.y, absf(aim_dir.x))   # full rotation: -PI/2 (up) .. PI/2 (down)
 	var new_tilt := lerpf(tilt, target_tilt, 1.0 - exp(-10.0 * delta))
 	if new_facing == facing and absf(new_tilt - tilt) < 0.0005:
 		tilt = new_tilt   # settled: no turn worth testing

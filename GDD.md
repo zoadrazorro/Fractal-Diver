@@ -184,7 +184,7 @@ Every hull and module has a **Pressure Rating** equal to its Tier. This is why "
 **Pressure Bulkhead** low-slot modules and **Deep Keel** grafts add +1 rating headroom (§13).
 
 ### 4.4 Navigation in the Abyss
-- **Two dimensions of travel:** move *across* each depth's 3,000 m disc (§4.5), and dive or ascend *through* the zoom. Diving zooms the fractal inward and ascending zooms it out.
+- **Two dimensions of travel:** move *across* each depth's 3,000 m disc (§4.5), and dive or ascend *through* the zoom. **Diving is only possible inside Dive Shafts** (§4.6): finding the way down is itself lateral exploration.
 - **Currents** (vector flow field) push the sub and carry projectiles, bubbles and debris. Strong currents are highways *and* hazards.
 - **Sonar** reveals reef edges, hidden ledges, deposits and artifacts, and fills in the Abyss Atlas.
 - **Warp Home:** once you've found your first Benthic Station, you can warp to the Benthic Station of the tier you're currently in, from anywhere in the Abyss. It has a 10 s spool and is interrupted by damage.
@@ -206,10 +206,69 @@ Every depth of the Abyss is a **disc 3,000 m in diameter that loops in on itself
   - *Hook [PROPOSED]:* some secrets, Cryptic Figures and Lore chips only respond to a mirrored (`R`) pilot.
 - **The seam is invisible but charted:** the reef is blended so opposite rim points match exactly, and a faint dotted ring marks the rim on sonar.
 - **Slack water:** currents die away in the last ~60 m before the rim, because a current can't keep its direction across a mirrored seam. That makes the rim a calm but exposed travel lane.
-- **The Eye:** the map centre is the zoom's anchor. **Diving zooms toward the Eye**, so each depth is a persistent, learnable disc and the fixed seed holds.
-- **The Bloom:** while you dive, the world flows outward from the Eye: gently near the centre and fast near the rim (about 60 m/s at the rim at full dive speed). Dives near the Eye are calm; dives near the rim are violent, with reefs rushing past you. Picking *where* to dive is a navigation decision.
+- **The Eye:** the map centre. It holds each disc's **Great Shaft** (§4.6), the main route to the next tier.
+- **The Bloom:** while you dive, the world flows outward from the **shaft you're diving in** (each shaft anchors its own zoom). The shaft walls rush past and open water blooms away from you. Because diving only happens in shafts, the Bloom is a set piece, not a constant background effect.
 - **Scale:** the screen shows about 60 m vertically. A Diver hull is about 10 m long, and crossing the disc takes about 1.5–2 minutes at cruise speed.
 - **Artifact topologies [PROPOSED]:** artifacts can use other self-gluing shapes, for example a **torus** (Koch Trench), a **Klein bottle** (Menger Catacomb), a **Möbius strip** (Dragon Trench) or a **sphere** (Apollonian Shoals). The topology becomes part of each artifact's identity.
+
+### 4.6 Channels & Dive Shafts: balancing 2D and 3D exploration
+
+The Abyss has two exploration axes: **across** a depth (2D: the disc) and **down** through depths (3D: the zoom). Neither should swallow the other. Free diving anywhere would make the map meaningless (why learn a disc you can leave at any moment?) and would wreck legibility: every creature on screen would swell and shrink with the zoom, independent of anything the player did. So the two axes are separated:
+
+- **Across:** guaranteed **navigation channels** let you always cross a disc.
+- **Down:** a few **Dive Shafts** per disc are the *only* places you can dive.
+
+Finding the shaft is the lateral exploration; riding it is the vertical exploration.
+
+#### Navigation channels (built in M2)
+Every disc carries a seeded **channel network**: a web of open water that **the reef can never fill**. It's a hard limit on reef growth, not a tendency.
+
+| Rule | Value |
+|---|---|
+| Guaranteed-open core | 26 m wide (a Diver hull is ~10 m and can rotate freely) |
+| Soft shoulder | reef fades back in from 13 m to 32 m off the centreline, so walls still look fractal, not carved |
+| Connectivity | a **spanning tree** over a jittered node grid (~270 m spacing) guarantees every region joins every other |
+| Few dead ends | +35% extra short edges turn the tree into a mesh with loops |
+| Rim | a **ring channel** just inside the rim, plus spokes to it, keeps the projective seam crossable in every direction |
+| Required nodes | the station, the Eye, every Dive Shaft and its landing basin |
+| Deposits | placed on channel banks, so every vein is reachable |
+
+**Acceptance test (run for every seed and Tide):** a flood fill from the station must reach every deposit, every shaft and all 36 rim directions with sub-sized clearance. Enclosed lagoons off the network are allowed; unreachable objectives are not. Measured in M2: 8/8 deposits and 36/36 rim directions reached at every Tide tested, with reef coverage ~16%.
+
+**Implementation:** the network is baked once into a distance-field texture. The shader and the CPU collision code sample it with an identical manual bilinear filter, so the channel you see is exactly the channel you can fly through.
+
+**Later [PROPOSED]:** caves, deliberate dead ends and static biomes (wreck fields, kelp-lattice mazes) are layered on top as authored exceptions. Each must still pass the acceptance test for its objectives.
+
+#### Dive Shafts
+The **only** places where Q/E (dive/ascend) works. Everywhere else the dive input is locked, and the HUD shows `DIVE LOCKED: NO SHAFT` with a pointer to the nearest known shaft.
+
+| Shaft | Per disc | Where | Leads to |
+|---|---|---|---|
+| **Great Shaft** | 1 | the Eye | the next **tier's** disc. Gated: needs this tier's **Clearance** (reach the tier's Benthic Station) and a hull Pressure Rating ≥ the next tier |
+| **Band Shafts** | 2–4 | on the channel network, ≥ 600 m from each other and from the Great Shaft | the next **600 m biome band** within the same tier. Always open |
+| **Up-currents** | 2–3 | near the rim | one band **up**. Ascending also works in any shaft you can dive in, and Warp Home (§4.4) always works |
+| **Sinkholes** [PROPOSED] | 0–1 | hidden, sonar-only signature | a **pocket depth**: a small sealed band with an elite deposit, a cache or a Cryptic Figure, and one Up-current home |
+
+- **Reading a shaft:** a shaft is a circular basin of open water ~60 m across. A slow amber whirl of current ribbons marks it, and it has a distinctive sonar return (a descending chord). It's charted in the Atlas once pinged. Amber is reserved for interactables, so a shaft never blends into the reef.
+- **The dive sequence:**
+  1. Enter the basin and hold **Q**. The zoom anchors on the shaft centre, and the shaft walls (a ring of carved reef) rush outward: the Bloom.
+  2. **Creatures outside the shaft fade out** during the sequence instead of scaling. Only shaft fauna (designed to be seen mid-zoom) are present, so nothing grows or shrinks for no reason.
+  3. Diving one full band takes ~15–25 s. You can stop partway and hang in the shaft (a good place to fight shaft fauna), or ascend back out.
+  4. You arrive in the next disc's **landing basin**, a fixed, seeded spot on that disc's channel network.
+- **Shafts are fixed by the world seed,** like the macro reef and the landmark deposits. The Tide never moves them. Over many runs, players learn a disc as a map of routes to its shafts.
+- **Legibility rule:** creatures have **one scale per band**. A creature's on-screen size changes only during a shaft dive sequence, never during ordinary play. This keeps threat reading honest: a big shape is a big enemy.
+
+#### Pacing: the 2D ↔ 3D balance
+| Target | Value |
+|---|---|
+| Time to find the next Band Shaft on a new disc (sonar used well) | 3–6 min |
+| Time to cross a disc rim to rim through channels | ~2 min |
+| Band shaft dive (one band) | 15–25 s |
+| Share of a typical Abyss expedition spent moving across vs diving | ~85% across / ~15% diving |
+
+- **Lateral rewards:** deposits, Substations, NPC Divers, artifacts and secrets live on discs.
+- **Vertical rewards:** new tiers, biome changes, Clearance and better mineral ladders (§4.2).
+- A good expedition mixes both: cross a disc to reach a shaft, mining on the way; drop a band; cross again.
 
 ---
 
@@ -1374,7 +1433,7 @@ Gear from a previous cycle keeps working, but its Pressure Rating falls behind (
 | Fire secondary group | — | RB |
 | Sonar ping | Space / RMB | LB |
 | Boost / active propulsion | Shift | L3 |
-| Dive / ascend | Q / E | Triggers (mining context: hold A) |
+| Dive / ascend (**only inside a Dive Shaft**, §4.6) | Q / E | Triggers (mining context: hold A) |
 | Mid-slot module hotkeys | 1–5 | D-pad + face buttons |
 | Overdrive toggle | Ctrl + slot key | Hold Y + slot |
 | Phase-Lock (hold) | LMB / Space | A |
@@ -1413,7 +1472,7 @@ VOID [··········]   CARGO 212/450 m³   ⚠ MINDVIRUS SIGNATURE 380 m
 ### 22.2 Planned architecture
 - **Data-driven content:** `Resource` classes (`.tres`) for `HullDef`, `ModuleDef`, `WeaponDef`, `EnemyDef`, `MineralDef`, `ModifierDef`. Base Tier I values come from this GDD, and scaling is applied at runtime by a single `Scaling.gd` (§20), never baked into the data.
 - **Fitting:** `Fitting.gd` validates PG / Logic / slot / size and computes stacked stats (stacking penalties, skills, mastery, Recursion bonus).
-- **World coordinates:** ✅ done. World px with the origin at the Eye (18 px = 1 m), a camera that follows the sub, and the shader sampling the disc at camera position. Next: the Abyss seed sets octave offsets and landmark placement. Artifacts use the same shader with a different seed, fractal family and modifier set.
+- **World coordinates:** ✅ done. World px with the origin at the Eye (18 px = 1 m), a camera that follows the sub, and the shader sampling the disc at camera position. The Abyss seed sets octave offsets (computed on the CPU, uploaded as a uniform), the integer-hashed reef noise, landmark placement and the **channel network** distance field (§4.6). The CPU and GPU reef are bit-identical. **Next:** per-band channel networks plus Dive Shafts with landing basins. Artifacts use the same shader with a different seed, fractal family and modifier set.
 - **Saves:** autosave at stations. Artifact runs snapshot on entry and at Restore Beacons (no save-scumming outside them).
 - **Depth tiers:** ✅ `tier()` now uses the §4.1 depth table.
 
@@ -1427,7 +1486,7 @@ VOID [··········]   CARGO 212/450 m³   ⚠ MINDVIRUS SIGNATURE 380 m
 |---|---|
 | **M1: Look & Feel** ✅ | Three-layer render, endless zoom, Abyss Disc (projective wrap), ASCII sub, currents, sonar, Nautilus, title card, CRT |
 | **M2: First Expedition** (vertical slice) | One short loop across every core system (spec below). **Gate:** the playtest questions pass. |
-| **M3: Widen the loop** | 5 minerals + Data Crystals, full fitting (PG / Logic / Engine Charge, Desperation Curve), Light weapons, enemies 1–6, the loot generator (rarity, affixes), pilot stats |
+| **M3: Widen the loop** | 5 minerals + Data Crystals, full fitting (PG / Logic / Engine Charge, Desperation Curve), Light weapons, enemies 1–6, the loot generator (rarity, affixes), pilot stats, **first Band Shaft** (Primus disc → band 2) with the dive sequence and landing basin (§4.6) |
 | **M4: Artifact Dives** | Tier I artifact runs (strata, run modifiers, Substations, Jump Gate extraction, Restore Beacons), Tier I Drifters |
 | **M5: Depth & Mastery** | Tiers II–V, the other hulls, skill trees and mastery, Mindvirus, NPC pirates / Warbands / Grudges / alignment, enemies 7–17, Leviathan |
 | **M6: Endgame** | Voidwhales + Voidic Gas, Tier V, QAD / Wormhole, recursive artifacts, bosses, NG+, Lore chips, Cryptic Figures, ALEPH-NULL, Singularity Drive |

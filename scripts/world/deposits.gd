@@ -26,31 +26,29 @@ func _ready() -> void:
 	regenerate()
 
 
-## Find a point on a natural reef margin (open-water side) along random rays.
-func _find_margin(rng: RandomNumberGenerator, center: Vector2, min_m: float, max_m: float, avoid: Array) -> Vector2:
+## A point on a channel bank (always reachable), at a straight-line distance
+## from `center` in [min_m, max_m], away from `avoid` spots.
+func _find_bank(rng: RandomNumberGenerator, center: Vector2, min_m: float, max_m: float, avoid: Array) -> Vector2:
 	var thr := Depth.reef_threshold
-	for attempt in 80:
-		var dir := Vector2.RIGHT.rotated(rng.randf() * TAU)
-		var dist := rng.randf_range(min_m, max_m) * PX
-		var p := center + dir * dist
-		if p.length() > AbyssField.MAP_RADIUS_PX - 200.0 * PX:
+	var fallback := Vector2.ZERO
+	for attempt in 400:
+		var p: Vector2 = Game.channels.random_bank_point(rng, 20.0) * PX
+		var dm := p.distance_to(center) / PX
+		if dm < min_m or dm > max_m:
+			continue
+		if p.length() > AbyssField.MAP_RADIUS_PX - 150.0 * PX:
 			continue
 		var ok := true
 		for a in avoid:
 			if (a as Vector2).distance_to(p) < 90.0 * PX:
 				ok = false
 				break
-		if not ok or Depth.raw_density_at(p) > thr:
+		if not ok:
 			continue
-		# March outward until we touch reef, then step back into open water.
-		var prev := p
-		for step in 40:
-			var q := p + dir * step * 2.0 * PX
-			var d := Depth.raw_density_at(q)
-			if d > thr:
-				return prev
-			prev = q
-	return center + Vector2.RIGHT.rotated(rng.randf() * TAU) * rng.randf_range(min_m, max_m) * PX
+		fallback = p
+		if Depth.raw_density_at(p) < thr - 0.05:
+			return p
+	return fallback
 
 
 func regenerate() -> void:
@@ -60,13 +58,13 @@ func regenerate() -> void:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash(int(Game.world_seed) * 31 + 7)
 		for i in 3:
-			_landmark_spots.append(_find_margin(rng, station, 220.0, 420.0, _landmark_spots))
+			_landmark_spots.append(_find_bank(rng, station, 220.0, 420.0, _landmark_spots))
 	var trng := RandomNumberGenerator.new()
 	trng.seed = hash(int(Game.world_seed) * 97 + Game.tide * 7919 + 1)
 	var spots: Array = _landmark_spots.duplicate()
 	var tide_spots: Array = []
 	for i in 5:
-		var p := _find_margin(trng, station, 120.0, 520.0, spots)
+		var p := _find_bank(trng, station, 120.0, 560.0, spots)
 		spots.append(p)
 		tide_spots.append(p)
 	deposits.clear()
