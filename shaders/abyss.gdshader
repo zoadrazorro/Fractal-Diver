@@ -1,0 +1,140 @@
+// Pixel abyss: domain-warped endless fractal reef, crushed to a dithered palette.
+// Rendered into a 480x270 SubViewport and upscaled with nearest filtering.
+shader_type canvas_item;
+render_mode unshaded;
+
+#include "res://shaders/flow.gdshaderinc"
+
+uniform float t = 0.0;
+uniform float z_floor = 0.0;
+uniform float z_fract = 0.0;
+uniform float warp_amt = 0.25;
+uniform float ridge_mix = 0.5;
+uniform float threshold = 0.565;
+uniform vec2 julia_c = vec2(-0.8, 0.156);
+uniform vec3 tint = vec3(1.0);
+uniform vec2 view_size = vec2(480.0, 270.0);
+uniform vec2 cam = vec2(0.0);         // camera centre, field units (world)
+uniform float map_r = 50.0;           // Abyss Disc radius, field units
+uniform float seed = 0.0;
+uniform float tide = 0.0;
+uniform vec3 clear_pts[16];           // coves: (x, y, radius) in field units
+uniform float clear_amp[16];
+uniform int clear_n = 0;
+uniform vec2 sonar_pos = vec2(0.0);   // field units
+uniform float sonar_r = 0.0;          // field units
+uniform float sonar_a = 0.0;
+
+const vec3 C_NAVY = vec3(0.0235, 0.0431, 0.1216);
+const vec3 C_NAVY_DEEP = vec3(0.051, 0.086, 0.212);
+const vec3 C_VIOLET_DEEP = vec3(0.141, 0.071, 0.247);
+const vec3 C_VIOLET = vec3(0.231, 0.122, 0.361);
+const vec3 C_TEAL = vec3(0.176, 0.886, 0.769);
+const vec3 C_FOAM = vec3(0.847, 1.0, 0.965);
+const vec3 C_AMBER = vec3(1.0, 0.69, 0.0);
+
+float bayer4(vec2 px) {
+	int x = int(mod(px.x, 4.0));
+	int y = int(mod(px.y, 4.0));
+	int i = x + y * 4;
+	float m[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0,
+		3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+	return (m[i] + 0.5) / 16.0;
+}
+
+float julia(vec2 z, vec2 c) {
+	float it = 0.0;
+	for (int i = 0; i < 28; i++) {
+		z = vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + c;
+		if (dot(z, z) > 16.0) {
+			break;
+		}
+		it += 1.0;
+	}
+	return it / 28.0;
+}
+
+// Julia "blooms" scattered across the map: one per 6-unit cell, faded at the
+// cell edge. Two layers half a period apart cross-fade with sin^2 weights so
+// the filigree zooms forever along with the reef.
+float julia_layered(vec2 p) {
+	vec2 cell = floor(p / 6.0);
+	vec2 local = p - (cell + 0.5) * 6.0;
+	float fade = 1.0 - smoothstep(1.4, 2.9, length(local));
+	if (fade <= 0.0) {
+		return 0.0;
+	}
+	vec2 c = julia_c + (vec2(fd_hash12(cell), fd_hash12(cell + 7.7)) - 0.5) * 0.06;
+	float acc = 0.0;
+	for (int j = 0; j < 2; j++) {
+		float g = fract(z_fract + float(j) * 0.5);
+		float s = 0.55 * exp2(1.0 - g);
+		float w = sin(3.14159265 * g);
+		float a = t * 0.02 + float(j) * 1.3 + fd_hash12(cell) * 6.28;
+		mat2 rot = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a)));
+		acc += julia(rot * local * s, c) * w * w;
+	}
+	return acc * fade;
+}
+
+vec3 ramp(int i) {
+	if (i <= 0) return C_NAVY;
+	if (i == 1) return C_NAVY_DEEP;
+	if (i == 2) return C_VIOLET_DEEP * tint;
+	if (i == 3) return C_VIOLET * tint;
+	if (i == 4) return C_TEAL;
+	return C_FOAM;
+}
+
+void fragment() {
+	vec2 px = floor(UV * view_size);
+	vec2 p = cam + (UV - 0.5) * 2.0 * vec2(view_size.x / view_size.y, 1.0);
+	vec2 pw = fd_wrap(p, map_r);
+	float d = fd_density_disc(p, map_r, t, z_floor, z_fract, warp_amt, ridge_mix, seed, tide);
+	for (int ci = 0; ci < 16; ci++) {
+		if (ci >= clear_n) {
+			break;
+		}
+		d -= fd_clearing(pw, clear_pts[ci], clear_amp[ci]);
+	}
+	float edge = d - threshold;
+	float jl = julia_layered(pw);
+
+	float sd = abs(length(p - sonar_pos) - sonar_r);
+	float ring = (1.0 - smoothstep(0.0, 0.05, sd)) * sonar_a;
+	float inside = (1.0 - smoothstep(sonar_r - 0.02, sonar_r + 0.02, length(p - sonar_pos))) * sonar_a;
+
+	float v;
+	if (edge > 0.0) {
+		// Reef body: violet coral, teal-lit rim.
+		float interior = clamp(edge / 0.1, 0.0, 1.0);
+		float rim = 1.0 - smoothstep(0.0, 0.018, edge);
+		float grain = fd_noise(pw * 34.0 + vec2(t * 0.15, z_fract * 7.0));
+		// Interior stays in the violet band (ramp 2-3) at every thickness so a
+		// reef can never dither down to open-water navy (no invisible walls).
+		v = mix(0.64, 0.52, interior) + (grain - 0.5) * 0.08 + rim * (0.33 + inside * 0.25);
+		v += ring * 0.45;
+	} else {
+		// Open water: navy, faint glow near reefs, Julia filigree.
+		float glow = exp(edge * 22.0);
+		float fil = clamp(jl * (1.0 - jl) * 4.0, 0.0, 1.0);
+		float core = step(0.97, jl);
+		v = 0.03 + glow * 0.12 + fil * fil * 0.3 + core * 0.06;   // open water stays ramp 0-1
+		v += ring * 0.22 + inside * glow * 0.15;
+	}
+
+	// The seam: a faint dotted ring where the disc glues to its antipode.
+	float seam = 1.0 - smoothstep(0.0, 0.025, abs(length(p) - map_r));
+	v += seam * 0.25 * step(0.5, fract(atan(p.y, p.x) * map_r * 0.5));
+
+	float b = bayer4(px);
+	int idx = int(floor(clamp(v, 0.0, 1.0) * 5.0 + b - 0.25));
+	vec3 col = ramp(clamp(idx, 0, 5));
+
+	// Amber "core" sparks: deep Julia interior hugging the reef edge.
+	float spark = smoothstep(0.9, 1.0, jl) * (1.0 - smoothstep(0.0, 0.025, abs(edge))) * 0.8;
+	if (spark > b) {
+		col = C_AMBER;
+	}
+	COLOR = vec4(col, 1.0);
+}

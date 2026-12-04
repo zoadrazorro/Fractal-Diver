@@ -1,0 +1,133 @@
+extends Node2D
+## Koch Krill (Bestiary #1): snowflake-outline swarmers. Harmless alone,
+## dangerous in numbers. Drilling makes noise, and noise draws krill.
+
+const MAX_KRILL := 28
+const SPEED := 270.0
+const HP := 6.0
+const BITE := 3.0
+const BITE_CD := 1.1
+const SPAWN_DIST := 1150.0
+const AMBIENT_EVERY := 14.0
+const LOCK_GRACE_S := 1.5          # first krill arrive after this much drilling
+const LOCK_SPAWN_EVERY := 1.6       # then a pair of krill per this many seconds of drilling
+
+var sub: Node2D
+var lock: Control
+var krill: Array[Dictionary] = []
+var _ambient_t := 6.0
+var _lock_t := 0.0
+
+
+func _ready() -> void:
+	var m := CanvasItemMaterial.new()
+	m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	material = m
+	Game.tide_turned.connect(func(_t: int) -> void: krill.clear())
+
+
+func spawn_near(center: Vector2, n: int) -> void:
+	for i in n:
+		if krill.size() >= MAX_KRILL:
+			return
+		var dir := Vector2.RIGHT.rotated(randf() * TAU)
+		krill.append({"pos": center + dir * randf_range(SPAWN_DIST, SPAWN_DIST + 200.0),
+				"vel": Vector2.ZERO, "hp": HP, "bite": 0.0, "phase": randf() * TAU,
+				"spin": randf_range(-3.0, 3.0), "hit": 0.0})
+
+
+## Damage krill within radius of a point; returns kills.
+func damage_area(at: Vector2, radius: float, amount: float) -> int:
+	var kills := 0
+	for k in krill:
+		if k.hp > 0.0 and at.distance_to(k.pos) <= radius:
+			k.hp -= amount
+			k.hit = 0.15
+			if k.hp <= 0.0:
+				kills += 1
+	return kills
+
+
+func nearest(at: Vector2, max_dist: float) -> Dictionary:
+	var best: Dictionary = {}
+	var bd := max_dist
+	for k in krill:
+		if k.hp <= 0.0:
+			continue
+		var d: float = at.distance_to(k.pos)
+		if d < bd:
+			bd = d
+			best = k
+	return best
+
+
+func _process(delta: float) -> void:
+	if not sub or Game.docked:
+		return
+	# Ambient trickle.
+	_ambient_t -= delta
+	if _ambient_t <= 0.0:
+		_ambient_t = AMBIENT_EVERY
+		if krill.size() < 6:
+			spawn_near(sub.position, 3)
+	# Noise from drilling.
+	if lock and lock.get("active"):
+		if float(lock.get("noise_s")) > LOCK_GRACE_S:
+			_lock_t -= delta
+			if _lock_t <= 0.0:
+				_lock_t = LOCK_SPAWN_EVERY
+				spawn_near(sub.position, 2)
+	else:
+		_lock_t = 0.0
+
+	for i in range(krill.size() - 1, -1, -1):
+		var k := krill[i]
+		if k.hp <= 0.0:
+			Game.note("krill_killed")
+			krill.remove_at(i)
+			continue
+		k.bite = maxf(0.0, k.bite - delta)
+		k.hit = maxf(0.0, k.hit - delta)
+		k.phase += delta * k.spin
+		var to: Vector2 = sub.position - k.pos
+		var dist := to.length()
+		if dist > 2600.0:
+			krill.remove_at(i)
+			continue
+		var dir := to / maxf(dist, 0.001)
+		var wobble := dir.orthogonal() * sin(Depth.time * 4.0 + k.phase) * 0.6
+		var desired := (dir + wobble).normalized() * SPEED
+		if k.bite > 0.0:
+			desired = -dir * SPEED * 0.6   # back off after a bite
+		k.vel = (k.vel as Vector2).lerp(desired, 1.0 - exp(-3.0 * delta))
+		k.pos += k.vel * delta + Depth.flow_at(k.pos) * 40.0 * delta
+		if dist < 30.0 and k.bite <= 0.0:
+			k.bite = BITE_CD
+			sub.call("take_damage", BITE, "koch_krill")
+	queue_redraw()
+
+
+func _koch(center: Vector2, r: float, rot: float) -> PackedVector2Array:
+	# Koch snowflake, one iteration: a 12-point star.
+	var pts := PackedVector2Array()
+	var tri: Array[Vector2] = []
+	for j in 3:
+		tri.append(center + Vector2.RIGHT.rotated(rot + TAU * j / 3.0 - PI / 2.0) * r)
+	for j in 3:
+		var a: Vector2 = tri[j]
+		var b: Vector2 = tri[(j + 1) % 3]
+		var p1 := a.lerp(b, 1.0 / 3.0)
+		var p2 := a.lerp(b, 2.0 / 3.0)
+		var peak := p1 + (p2 - p1).rotated(-PI / 3.0)
+		pts.append_array(PackedVector2Array([a, p1, peak, p2]))
+	pts.append(tri[0])
+	return pts
+
+
+func _draw() -> void:
+	for k in krill:
+		var col := Palette.FOAM.lerp(Palette.TEAL, 0.5)
+		if k.hit > 0.0:
+			col = Palette.AMBER
+		draw_polyline(_koch(k.pos, 11.0, k.phase), Color(col, 0.9), 1.4, true)
+		draw_circle(k.pos, 2.2, Color(Palette.AMBER, 0.9))
