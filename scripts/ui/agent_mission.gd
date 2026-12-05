@@ -128,11 +128,9 @@ func skip_mission() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not active or completed:
 		return
-	if event is InputEventKey:
-		var ke := event as InputEventKey
-		if ke.pressed and not ke.echo and ke.keycode == KEY_F1:
-			skip_mission()
-			get_viewport().set_input_as_handled()
+	if event.is_action_pressed("skip_tutorial"):
+		skip_mission()
+		get_viewport().set_input_as_handled()
 
 
 func _process(delta: float) -> void:
@@ -192,7 +190,7 @@ func _tick_step_combat() -> void:
 			krill.call("spawn_near", sub.position + aim.normalized() * 320.0, 2)
 		_krill_spawned_for_step = true
 
-	if str(Game.get("equipped_weapon")) != _start_weapon or Input.is_key_pressed(KEY_V):
+	if str(Game.get("equipped_weapon")) != _start_weapon or Input.is_action_pressed("toggle_weapon"):
 		_weapon_toggled = true
 	if int(Game.stats.get("krill_killed", 0)) > _start_kills:
 		_enemy_killed = true

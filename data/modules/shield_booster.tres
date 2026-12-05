@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/fitting/module_def.gd" id="1_r5xxk"]
+
+[resource]
+script = ExtResource("1_r5xxk")
+id = "shield_booster"
+name = "Cavitation Shield Booster"
+slot = "mid"
+stack_group = "shield_booster"
+pg = 8.0
+logic = 5.0
+charge_cost = 10.0
+rating = 1
+shield_bonus = 0.35
+desc = "+35% Cavitation Shield capacity and regeneration."

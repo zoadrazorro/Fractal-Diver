@@ -148,41 +148,33 @@ func _gui_input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not active:
 		return
-	if event is InputEventKey and event.pressed and not event.echo:
-		var kc := (event as InputEventKey).keycode
-		if kc == KEY_UP or kc == KEY_W:
+	if event.is_pressed() and not event.is_echo():
+		var choice := InputSetup.choice_index(event)
+		if event.is_action_pressed("menu_up"):
 			selected_slot = wrapi(selected_slot - 2, 0, MAX_SLOTS) + 1
 			confirm_delete = false
 			_flash = ""
 			queue_redraw()
-		elif kc == KEY_DOWN or kc == KEY_S:
+		elif event.is_action_pressed("menu_down"):
 			selected_slot = wrapi(selected_slot, 0, MAX_SLOTS) + 1
 			confirm_delete = false
 			_flash = ""
 			queue_redraw()
-		elif kc == KEY_1:
-			selected_slot = 1
+		elif choice >= 0 and choice < MAX_SLOTS:
+			selected_slot = choice + 1
 			confirm_delete = false
 			queue_redraw()
-		elif kc == KEY_2:
-			selected_slot = 2
-			confirm_delete = false
-			queue_redraw()
-		elif kc == KEY_3:
-			selected_slot = 3
-			confirm_delete = false
-			queue_redraw()
-		elif kc == KEY_TAB or kc == KEY_RIGHT or kc == KEY_D:
+		elif event.is_action_pressed("menu_right") or event.is_action_pressed("fitting"):
 			seed_idx = (seed_idx + 1) % SEEDS.size()
 			queue_redraw()
-		elif kc == KEY_LEFT or kc == KEY_A:
+		elif event.is_action_pressed("menu_left"):
 			seed_idx = wrapi(seed_idx - 1, 0, SEEDS.size())
 			queue_redraw()
-		elif kc == KEY_N:
+		elif event.is_action_pressed("menu_new"):
 			start_new_slot(selected_slot)
-		elif kc == KEY_ENTER or kc == KEY_KP_ENTER or kc == KEY_SPACE:
+		elif event.is_action_pressed("menu_confirm"):
 			_activate_selected()
-		elif kc == KEY_BACKSPACE or kc == KEY_DELETE:
+		elif event.is_action_pressed("menu_delete"):
 			var info: Dictionary = Game.slot_summary(selected_slot)
 			if bool(info.get("exists", false)):
 				if confirm_delete:

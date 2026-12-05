@@ -1,61 +1,34 @@
 class_name HullDef
-extends RefCounted
+extends Resource
 ## Submarine hull class definition (GDD §10–11):
 ## power grid, logic, engine charge pool, pressure rating, and slot layout.
+##
+## Data lives in `res://data/hulls/<id>.tres`, one file per hull. Values are the
+## Tier I base; tier scaling is applied at runtime (§20), never baked in here.
+## Script defaults are neutral (0 / ""), so every value lives in the .tres.
+## Defs returned by `get_hull` are copies, so callers may not edit the registry.
 
-const HULL_SPECS := {
-	"diver_mk1": {
-		"name": "Diver Mk I",
-		"hull_class": "diver",
-		"pg": 40.0,
-		"logic": 25.0,
-		"max_charge": 100.0,
-		"charge_regen": 16.0,
-		"rating": 1,
-		"high_slots": 2,
-		"mid_slots": 2,
-		"low_slots": 2,
-		"max_shield": 150.0,
-		"max_armor": 200.0,
-		"max_struct": 200.0,
-		"max_speed": 560.0,
-		"desc": "Nimble scout and miner. Built for Tier I lattice reefs.",
-	},
-	"diver_mk2": {
-		"name": "Diver Mk II",
-		"hull_class": "diver",
-		"pg": 52.0,
-		"logic": 33.0,
-		"max_charge": 130.0,
-		"charge_regen": 20.0,
-		"rating": 2,
-		"high_slots": 2,
-		"mid_slots": 2,
-		"low_slots": 2,
-		"max_shield": 207.0,
-		"max_armor": 276.0,
-		"max_struct": 276.0,
-		"max_speed": 580.0,
-		"desc": "Reinforced Diver hull rated for Tier II Twilight depths.",
-	},
-}
+const DATA_DIR := "res://data/hulls/"
+const DEFAULT_ID := "diver_mk1"
 
-var id: String = "diver_mk1"
-var name: String = "Diver Mk I"
-var hull_class: String = "diver"
-var pg: float = 40.0
-var logic: float = 25.0
-var max_charge: float = 100.0
-var charge_regen: float = 16.0
-var rating: int = 1
-var high_slots: int = 2
-var mid_slots: int = 2
-var low_slots: int = 2
-var max_shield: float = 150.0
-var max_armor: float = 200.0
-var max_struct: float = 200.0
-var max_speed: float = 560.0
-var desc: String = ""
+@export var id: String = ""
+@export var name: String = ""
+@export var hull_class: String = ""
+@export var pg: float = 0.0
+@export var logic: float = 0.0
+@export var max_charge: float = 0.0
+@export var charge_regen: float = 0.0
+@export var rating: int = 0
+@export var high_slots: int = 0
+@export var mid_slots: int = 0
+@export var low_slots: int = 0
+@export var max_shield: float = 0.0
+@export var max_armor: float = 0.0
+@export var max_struct: float = 0.0
+@export var max_speed: float = 0.0
+@export_multiline var desc: String = ""
+
+static var _registry: Dictionary = {}   # id -> HullDef, filled on first lookup
 
 
 ## Return slot capacity for "high", "mid", or "low".
@@ -70,33 +43,34 @@ func slot_count(slot_type: String) -> int:
 	return 0
 
 
-## Construct a HullDef from an id in HULL_SPECS (defaults to diver_mk1).
+## Every hull resource in DATA_DIR, keyed by its `id`.
+static func registry() -> Dictionary:
+	if _registry.is_empty():
+		for f in ResourceLoader.list_directory(DATA_DIR):
+			if f.ends_with(".tres") or f.ends_with(".res"):
+				var h := load(DATA_DIR + f) as HullDef
+				if h != null:
+					_registry[h.id] = h
+	return _registry
+
+
+## A copy of the hull with this id (falls back to DEFAULT_ID).
 static func get_hull(hull_id: String) -> HullDef:
-	var key := hull_id if HULL_SPECS.has(hull_id) else "diver_mk1"
-	var d: Dictionary = HULL_SPECS[key]
-	var h := HullDef.new()
-	h.id = key
-	h.name = d.get("name", key)
-	h.hull_class = d.get("hull_class", "diver")
-	h.pg = float(d.get("pg", 40.0))
-	h.logic = float(d.get("logic", 25.0))
-	h.max_charge = float(d.get("max_charge", 100.0))
-	h.charge_regen = float(d.get("charge_regen", 16.0))
-	h.rating = int(d.get("rating", 1))
-	h.high_slots = int(d.get("high_slots", 2))
-	h.mid_slots = int(d.get("mid_slots", 2))
-	h.low_slots = int(d.get("low_slots", 2))
-	h.max_shield = float(d.get("max_shield", 150.0))
-	h.max_armor = float(d.get("max_armor", 200.0))
-	h.max_struct = float(d.get("max_struct", 200.0))
-	h.max_speed = float(d.get("max_speed", 560.0))
-	h.desc = d.get("desc", "")
-	return h
+	var reg := registry()
+	var key := hull_id if reg.has(hull_id) else DEFAULT_ID
+	return (reg[key] as HullDef).duplicate() as HullDef
 
 
-## Return all registered hull definitions.
+## True if a hull resource exists for this id.
+static func has_hull(hull_id: String) -> bool:
+	return registry().has(hull_id)
+
+
+## Return all registered hull definitions, sorted by id.
 static func all_hulls() -> Array[HullDef]:
+	var ids: Array = registry().keys()
+	ids.sort()
 	var out: Array[HullDef] = []
-	for k in HULL_SPECS:
-		out.append(get_hull(k))
+	for k in ids:
+		out.append(get_hull(str(k)))
 	return out

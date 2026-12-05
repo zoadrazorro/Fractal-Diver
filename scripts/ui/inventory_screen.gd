@@ -143,30 +143,29 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo:
-		var ke := event as InputEventKey
-		var kc := ke.physical_keycode
-		var is_inv := kc == KEY_I or (InputMap.has_action("inventory") and event.is_action_pressed("inventory"))
-		if is_inv:
+	if event.is_pressed() and not event.is_echo():
+		if event.is_action_pressed("inventory"):
 			if visible or not _is_blocked():
 				toggle()
 				get_viewport().set_input_as_handled()
 			return
 		if not visible:
 			return
-		if kc == KEY_TAB:
+		if event.is_action_pressed("fitting"):
 			close()
 			return
-		if kc == KEY_ESCAPE:
+		if event.is_action_pressed("menu_back"):
 			close()
-		elif kc == KEY_UP or kc == KEY_W:
+		elif event.is_action_pressed("menu_up"):
 			_scroll = maxi(0, _scroll - 1)
-		elif kc == KEY_DOWN or kc == KEY_S:
+		elif event.is_action_pressed("menu_down"):
 			_scroll = mini(maxi(0, Game.stored_modules.size() - MAX_ROWS), _scroll + 1)
-		elif kc == KEY_U:
+		elif event.is_action_pressed("identify"):
 			_identify_first_unidentified()
-		elif kc == KEY_C:
+		elif event.is_action_pressed("use_charge_cell"):
 			_use_charge_cell()
+		else:
+			return   # leave unrelated events (mouse motion, sticks) to the rest of the tree
 		queue_redraw()
 		get_viewport().set_input_as_handled()
 

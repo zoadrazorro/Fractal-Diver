@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/fitting/module_def.gd" id="1_q50oa"]
+
+[resource]
+script = ExtResource("1_q50oa")
+id = "pulse_laser"
+name = "Pulse Laser"
+slot = "high"
+stack_group = "energy_weapon"
+pg = 12.0
+logic = 8.0
+charge_cost = 8.0
+rating = 1
+weapon_dmg_bonus = 0.15
+desc = "Energy weapon driven by Engine Charge and the Desperation Curve."

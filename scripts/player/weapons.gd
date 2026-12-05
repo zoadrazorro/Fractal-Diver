@@ -87,17 +87,15 @@ func _show_switch_toast(mode: String) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if Game.docked or not sub or bool(Game.get("descent_active")):
 		return
-	if event is InputEventKey:
-		var ke := event as InputEventKey
-		if ke.pressed and not ke.echo and ke.keycode == KEY_V:
-			var cur := _equipped_weapon()
-			var nxt := "pulse_laser" if cur == "dart" else "dart"
-			_weapon_mode = nxt
-			if Game.get("equipped_weapon") != null:
-				Game.set("equipped_weapon", nxt)
-				_last_game_weapon = nxt
-			_show_switch_toast(nxt)
-			get_viewport().set_input_as_handled()
+	if event.is_action_pressed("toggle_weapon"):
+		var cur := _equipped_weapon()
+		var nxt := "pulse_laser" if cur == "dart" else "dart"
+		_weapon_mode = nxt
+		if Game.get("equipped_weapon") != null:
+			Game.set("equipped_weapon", nxt)
+			_last_game_weapon = nxt
+		_show_switch_toast(nxt)
+		get_viewport().set_input_as_handled()
 
 
 func _fit_damage_mult() -> float:
@@ -247,7 +245,7 @@ func _draw() -> void:
 
 	if _switch_toast_t > 0.0 and sub:
 		var k_t := clampf(_switch_toast_t / 1.4, 0.0, 1.0)
-		draw_string(font, sub.position + Vector2(-56, -54), "[TAB] %s" % _switch_label,
+		draw_string(font, sub.position + Vector2(-56, -54), "[V] %s" % _switch_label,
 				HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(Palette.TEAL, k_t))
 
 

@@ -4,9 +4,11 @@ extends Control
 ##     0: SUMMARY      (Expedition stats, cargo->Qbits, wallet banked, [1]/[2] Utility, [3] Weapon)
 ##     1: AGENTS       (4 Specialists + 2 Generalists 5-step chains, Honor Guard, VIP unlock, M4 Artifact stub)
 ##     2: MARKET       (Ammo, Charge Cells, Analysis Pings, ready modules, Sell/Identify storage)
-##     3: FABRICATOR   (Bind blueprints with Data Crystals, craft bound modules & Diver Mk II cheaper)
-##     4: HANGAR       (Swap owned hulls, Fit/Unfit stored modules with live PG/Logic check)
-##     5: VIP HUB      (Unlocked after 6/6 agent chains: better rates + Tier+1 rare stock)
+##     3: BANK         (Teller: move Qbits between the safe Bank and the carried Wallet)
+##     4: FABRICATOR   (Bind blueprints with Data Crystals, craft bound modules & Diver Mk II cheaper)
+##     5: HANGAR       (Swap owned hulls, Fit/Unfit stored modules with live PG/Logic check)
+##     6: VIP HUB      (Unlocked after 6/6 agent chains: better rates + Tier+1 rare stock)
+## Always compare against the TAB_* constants, never raw indices.
 
 signal undocked
 signal main_menu_requested
@@ -18,8 +20,20 @@ const LootGenScript := preload("res://scripts/economy/loot_gen.gd")
 const ArtifactStubScript := preload("res://scripts/world/artifact_dive_stub.gd")
 
 const FONT_SIZE := 16
-const TABS := ["SUMMARY", "AGENTS", "MARKET", "FABRICATOR", "HANGAR", "VIP HUB"]
+const TABS := ["SUMMARY", "AGENTS", "MARKET", "BANK", "FABRICATOR", "HANGAR", "VIP HUB"]
+const TAB_SUMMARY := 0
+const TAB_AGENTS := 1
+const TAB_MARKET := 2
+const TAB_BANK := 3
+const TAB_FABRICATOR := 4
+const TAB_HANGAR := 5
+const TAB_VIP := 6
 const POD_TABS := ["HANGAR", "POD BAY"]
+const POD_TAB_HANGAR := 0
+const POD_TAB_BAY := 1
+
+## Bank teller transfer sizes, cycled with up/down; -1 means "everything".
+const BANK_STEPS := [10, 50, 100, 500, 1000, -1]
 const MINERAL_ORDER := ["primeite", "fibonite", "eulerium", "mandelbrite", "zetacite"]
 const MINERAL_FALLBACK := {
 	"primeite": {"name": "Primeite", "tier": 1, "price": 4},
@@ -42,6 +56,7 @@ const BLUEPRINT_CATALOG := [
 var summary: Dictionary = {}
 var sub: Node2D
 var active_tab := 0
+var _bank_step_idx := 2   # BANK_STEPS index (100 qb)
 var selected_agent_idx := 0
 var selected_socket_mod := 0
 var selected_lemma_idx := 0
@@ -143,36 +158,38 @@ func _gui_input(event: InputEvent) -> void:
 func _input(event: InputEvent) -> void:
 	if not visible:
 		return
-	if event is InputEventKey and event.pressed and not event.echo:
-		var k := (event as InputEventKey).physical_keycode
+	if event.is_pressed() and not event.is_echo():
+		var k := event
 		var tab_count := POD_TABS.size() if _pod_mode else TABS.size()
-		if k == KEY_RIGHT or k == KEY_D:
+		if k.is_action_pressed("menu_right"):
 			active_tab = (active_tab + 1) % tab_count
 			_flash = ""
-		elif k == KEY_LEFT or k == KEY_A:
+		elif k.is_action_pressed("menu_left"):
 			active_tab = wrapi(active_tab - 1, 0, tab_count)
 			_flash = ""
-		elif k == KEY_M:
+		elif k.is_action_pressed("dock_main_menu"):
 			_go_main_menu()
 		elif _pod_mode:
-			if active_tab == 0:
+			if active_tab == POD_TAB_HANGAR:
 				_handle_hangar_key(k)
-			elif active_tab == 1 and k == KEY_S:
+			elif active_tab == POD_TAB_BAY and k.is_action_pressed("dock_save"):
 				_manual_save()
 		else:
-			if k == KEY_3 and active_tab == 0:
+			if active_tab == TAB_SUMMARY and (k.is_action_pressed("choice_3") or k.is_action_pressed("toggle_weapon")):
 				_toggle_weapon()
-			elif k == KEY_S and active_tab == 0:
+			elif active_tab == TAB_SUMMARY and k.is_action_pressed("dock_save"):
 				_manual_save()
-			elif active_tab == 1:
+			elif active_tab == TAB_AGENTS:
 				_handle_agents_key(k)
-			elif active_tab == 2:
+			elif active_tab == TAB_MARKET:
 				_handle_market_key(k)
-			elif active_tab == 3:
+			elif active_tab == TAB_BANK:
+				_handle_bank_key(k)
+			elif active_tab == TAB_FABRICATOR:
 				_handle_fabricator_key(k)
-			elif active_tab == 4:
+			elif active_tab == TAB_HANGAR:
 				_handle_hangar_key(k)
-			elif active_tab == 5:
+			elif active_tab == TAB_VIP:
 				_handle_vip_key(k)
 		queue_redraw()
 
@@ -182,7 +199,7 @@ func _process(delta: float) -> void:
 		return
 	_open_t += delta
 	_anim_t += delta
-	if not _pod_mode and active_tab == 0:
+	if not _pod_mode and active_tab == TAB_SUMMARY:
 		if Input.is_action_just_pressed("buy_1"):
 			_buy("drill2")
 		elif Input.is_action_just_pressed("buy_2"):
@@ -269,17 +286,17 @@ func _agent_list(tier: int) -> Array[Dictionary]:
 	return list
 
 
-func _handle_agents_key(k: Key) -> void:
+func _handle_agents_key(k: InputEvent) -> void:
 	var list := _agent_list(Depth.current_tier)
 	if list.is_empty():
 		return
-	if k == KEY_DOWN or k == KEY_S:
+	if k.is_action_pressed("menu_down"):
 		selected_agent_idx = (selected_agent_idx + 1) % list.size()
-	elif k == KEY_UP or k == KEY_W:
+	elif k.is_action_pressed("menu_up"):
 		selected_agent_idx = wrapi(selected_agent_idx - 1, 0, list.size())
-	elif k == KEY_SPACE:
+	elif k.is_action_pressed("dock_accept"):
 		_accept_selected_agent()
-	elif k == KEY_T:
+	elif k.is_action_pressed("dock_turn_in"):
 		_turn_in_selected_agent()
 
 
@@ -311,20 +328,17 @@ func _turn_in_selected_agent() -> void:
 		_flash = str(res.reason)
 
 
-func _handle_market_key(k: Key) -> void:
-	if k == KEY_1:
+func _handle_market_key(k: InputEvent) -> void:
+	var c := InputSetup.choice_index(k)
+	if c == 0:
 		_market_buy_darts()
-	elif k == KEY_2:
+	elif c == 1:
 		_market_buy_consumable("charge_cell", 40, "Charge Cell")
-	elif k == KEY_3:
+	elif c == 2:
 		_market_buy_consumable("analysis_ping", 30, "Analysis Ping")
-	elif k == KEY_4 and _market_stock.size() > 0:
-		_market_buy_module(0, false)
-	elif k == KEY_5 and _market_stock.size() > 1:
-		_market_buy_module(1, false)
-	elif k == KEY_6 and _market_stock.size() > 2:
-		_market_buy_module(2, false)
-	elif k == KEY_I:
+	elif c >= 3 and c <= 5 and _market_stock.size() > c - 3:
+		_market_buy_module(c - 3, false)
+	elif k.is_action_pressed("identify"):
 		_identify_all_stored()
 
 
@@ -454,8 +468,49 @@ func _identify_all_stored() -> void:
 	_flash = "Identified %d module(s)." % count if count > 0 else "Nothing unidentified (or need Analysis Ping / 25 qb)."
 
 
-func _handle_fabricator_key(k: Key) -> void:
-	var idx := int(k) - int(KEY_1)
+## Bank teller keys: up/down pick the transfer size, [1]/LB deposit it,
+## [2]/RB withdraw it, [3] deposit everything, [4] withdraw everything.
+func _handle_bank_key(k: InputEvent) -> void:
+	if k.is_action_pressed("menu_up"):
+		_bank_step_idx = wrapi(_bank_step_idx + 1, 0, BANK_STEPS.size())
+		_flash = ""
+	elif k.is_action_pressed("menu_down"):
+		_bank_step_idx = wrapi(_bank_step_idx - 1, 0, BANK_STEPS.size())
+		_flash = ""
+	elif k.is_action_pressed("buy_1"):
+		_bank_deposit(_bank_step())
+	elif k.is_action_pressed("buy_2"):
+		_bank_withdraw(_bank_step())
+	elif k.is_action_pressed("choice_3"):
+		_bank_deposit(-1)
+	elif k.is_action_pressed("choice_4"):
+		_bank_withdraw(-1)
+
+
+func _bank_step() -> int:
+	return int(BANK_STEPS[_bank_step_idx])
+
+
+## Deposit `amount` wallet Qbits (-1 = all) into the Station bank.
+func _bank_deposit(amount: int) -> void:
+	if Game.wallet_qbits <= 0:
+		_flash = "Wallet is empty: nothing to deposit."
+		return
+	var moved := Game.deposit_qbits(Game.wallet_qbits if amount < 0 else amount)
+	_flash = "Deposited %d qb into the Bank (safe on death)." % moved
+
+
+## Withdraw `amount` banked Qbits (-1 = all) into the carried wallet.
+func _bank_withdraw(amount: int) -> void:
+	if Game.qbits <= 0:
+		_flash = "Bank is empty: nothing to withdraw."
+		return
+	var moved := Game.withdraw_qbits(Game.qbits if amount < 0 else amount)
+	_flash = "Withdrew %d qb to your Wallet. It is lost if you die at sea." % moved
+
+
+func _handle_fabricator_key(k: InputEvent) -> void:
+	var idx := InputSetup.choice_index(k)
 	if idx >= 0 and idx < BLUEPRINT_CATALOG.size():
 		_fabricate_or_bind(idx)
 
@@ -492,12 +547,12 @@ func _fabricate_or_bind(idx: int) -> void:
 		_flash = "Crafted %s (2 sockets! -%d qb) -> Hangar / Workbench." % [str(entry.name), qb_cost]
 
 
-func _handle_hangar_key(k: Key) -> void:
-	if k == KEY_H:
+func _handle_hangar_key(k: InputEvent) -> void:
+	if k.is_action_pressed("dock_cycle_hull"):
 		_cycle_hull()
-	elif k == KEY_V:
+	elif k.is_action_pressed("toggle_weapon"):
 		_toggle_weapon()
-	var idx := int(k) - int(KEY_1)
+	var idx := InputSetup.choice_index(k)
 	if idx >= 0 and idx < Game.stored_modules.size():
 		_fit_stored_index(idx)
 
@@ -600,15 +655,12 @@ func _sell_stored_index(idx: int, rate: float) -> void:
 	_flash = "Sold %s for +%d qb." % [LootGenScript.display_name(item), price]
 
 
-func _handle_vip_key(k: Key) -> void:
+func _handle_vip_key(k: InputEvent) -> void:
 	if not AgentSystemScript.is_vip_unlocked(Depth.current_tier):
 		return
-	if k == KEY_1 and _vip_stock.size() > 0:
-		_market_buy_module(0, true)
-	elif k == KEY_2 and _vip_stock.size() > 1:
-		_market_buy_module(1, true)
-	elif k == KEY_3 and _vip_stock.size() > 2:
-		_market_buy_module(2, true)
+	var c := InputSetup.choice_index(k)
+	if c >= 0 and c <= 2 and _vip_stock.size() > c:
+		_market_buy_module(c, true)
 
 
 # ── Rendering Helpers ────────────────────────────────────────────────────────
@@ -715,9 +767,9 @@ func _draw() -> void:
 	var active_tabs: Array = POD_TABS if _pod_mode else TABS
 	for i in active_tabs.size():
 		var tab_name: String = str(active_tabs[i])
-		if not _pod_mode and i == 5 and not vip_open:
+		if not _pod_mode and i == TAB_VIP and not vip_open:
 			tab_name = "VIP [LOCKED]"
-		var tw := 168.0
+		var tw := minf(168.0, (w - 10.0 * float(active_tabs.size() - 1)) / float(active_tabs.size()))
 		var tr := Rect2(tx, ty, tw, 30.0)
 		_tab_rects.append(tr)
 		var sel := (i == active_tab)
@@ -730,23 +782,25 @@ func _draw() -> void:
 	var body_y := ty + 54.0
 	if _pod_mode:
 		match active_tab:
-			0:
+			POD_TAB_HANGAR:
 				_draw_hangar_tab(font, x, body_y, w)
 			_:
 				_draw_pod_bay_tab(font, x, body_y, w, station_title)
 	else:
 		match active_tab:
-			0:
+			TAB_SUMMARY:
 				_draw_summary_tab(font, x, body_y, w, station_title)
-			1:
+			TAB_AGENTS:
 				_draw_agents_tab(font, frame, x, body_y, w)
-			2:
+			TAB_MARKET:
 				_draw_market_tab(font, x, body_y, w)
-			3:
+			TAB_BANK:
+				_draw_bank_tab(font, x, body_y, w)
+			TAB_FABRICATOR:
 				_draw_fabricator_tab(font, x, body_y, w)
-			4:
+			TAB_HANGAR:
 				_draw_hangar_tab(font, x, body_y, w)
-			5:
+			TAB_VIP:
 				_draw_vip_tab(font, x, body_y, w)
 
 	if _flash != "":
@@ -923,8 +977,8 @@ func _draw_market_tab(font: Font, x: float, y: float, _w: float) -> void:
 				Palette.TEAL, func() -> void: _buy_or_craft_lemma(l_ref, 45, false))
 		ry += 30.0
 	y = maxf(left_y, ry) + 10.0
-	y = _line(font, y, x, "STORAGE (%d modules) — Click to Sell (25%%) or [I] Identify:" % Game.stored_modules.size(), Palette.TEAL, 14)
-	_add_button(Rect2(x + 680.0, y - 24.0, 260.0, 26.0), "[I] IDENTIFY ??? ITEMS", Palette.AMBER, _identify_all_stored)
+	y = _line(font, y, x, "STORAGE (%d modules) — Click to Sell (25%%) or [U] Identify:" % Game.stored_modules.size(), Palette.TEAL, 14)
+	_add_button(Rect2(x + 680.0, y - 24.0, 260.0, 26.0), "[U] IDENTIFY ??? ITEMS", Palette.AMBER, _identify_all_stored)
 	for i in mini(4, Game.stored_modules.size()):
 		var sm := Game.stored_modules[i]
 		var idx_ref := i
@@ -1075,6 +1129,44 @@ func _draw_pod_bay_tab(font: Font, x: float, y: float, w: float, station_title: 
 	_add_button(Rect2(x, y + 24.0, 170.0, 32.0), "[S] SAVE SLOT", Palette.TEAL, _manual_save)
 	_add_button(Rect2(x + 190.0, y + 24.0, 190.0, 32.0), "[M] MAIN MENU", Palette.FOAM, _go_main_menu)
 	_add_button(Rect2(x + w - 200.0, y + 24.0, 200.0, 32.0), "[ENTER] UNDOCK POD", Palette.AMBER, _undock_now)
+
+
+func _draw_bank_tab(font: Font, x: float, y: float, w: float) -> void:
+	y = _line(font, y, x, "STATION BANK TELLER  ·  %s" % WorldLawsScript.station_name(Depth.current_tier), Palette.TEAL, 18)
+	y += 6.0
+	y = _line(font, y, x, "BANK    %8d qb    safe: kept on death, spent at Station services" % Game.qbits, Palette.FOAM, 17)
+	y = _line(font, y, x, "WALLET  %8d qb    carried: pays Peddlers & tolls at sea, LOST on death" % Game.wallet_qbits, Palette.AMBER, 17)
+	y += 6.0
+	y = _line(font, y, x, "Docking here banks your whole wallet automatically. Withdraw only what you mean to carry.",
+			Color(Palette.TEAL, 0.8), 14)
+	y += 12.0
+
+	var step := _bank_step()
+	var step_label := "ALL" if step < 0 else "%d qb" % step
+	y = _line(font, y, x, "TRANSFER SIZE  [UP/DOWN]", Palette.TEAL, 15)
+	var bx := x
+	for i in BANK_STEPS.size():
+		var v := int(BANK_STEPS[i])
+		var lbl := "ALL" if v < 0 else str(v)
+		var sel := i == _bank_step_idx
+		var idx_ref := i
+		_add_button(Rect2(bx, y - 6.0, 88.0, 30.0), lbl, Palette.AMBER if sel else Color(Palette.FOAM, 0.6),
+				func() -> void: _bank_step_idx = idx_ref)
+		bx += 98.0
+	y += 44.0
+
+	var dep_amt := Game.wallet_qbits if step < 0 else mini(step, Game.wallet_qbits)
+	var wd_amt := Game.qbits if step < 0 else mini(step, Game.qbits)
+	var half := (w - 20.0) * 0.5
+	_add_button(Rect2(x, y, half, 34.0), "[1 / LB] DEPOSIT %s  ->  Bank (+%d)" % [step_label, dep_amt],
+			Palette.TEAL if dep_amt > 0 else Color(Palette.FOAM, 0.35), func() -> void: _bank_deposit(step))
+	_add_button(Rect2(x + half + 20.0, y, half, 34.0), "[2 / RB] WITHDRAW %s  ->  Wallet (+%d)" % [step_label, wd_amt],
+			Palette.AMBER if wd_amt > 0 else Color(Palette.FOAM, 0.35), func() -> void: _bank_withdraw(step))
+	y += 44.0
+	_add_button(Rect2(x, y, half, 30.0), "[3] DEPOSIT ALL (%d)" % Game.wallet_qbits,
+			Palette.TEAL if Game.wallet_qbits > 0 else Color(Palette.FOAM, 0.35), func() -> void: _bank_deposit(-1))
+	_add_button(Rect2(x + half + 20.0, y, half, 30.0), "[4] WITHDRAW ALL (%d)" % Game.qbits,
+			Palette.AMBER if Game.qbits > 0 else Color(Palette.FOAM, 0.35), func() -> void: _bank_withdraw(-1))
 
 
 func _draw_vip_tab(font: Font, x: float, y: float, _w: float) -> void:

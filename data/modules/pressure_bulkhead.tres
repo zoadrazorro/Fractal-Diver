@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/fitting/module_def.gd" id="1_jkur3"]
+
+[resource]
+script = ExtResource("1_jkur3")
+id = "pressure_bulkhead"
+name = "Pressure Bulkhead"
+slot = "low"
+stack_group = "pressure_bulkhead"
+pg = 6.0
+logic = 2.0
+rating = 1
+pressure_bonus = 1
+desc = "+1 Pressure Rating headroom for deeper sublevels."

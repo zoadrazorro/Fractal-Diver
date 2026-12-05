@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="HullDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/fitting/hull_def.gd" id="1_jwc6y"]
+
+[resource]
+script = ExtResource("1_jwc6y")
+id = "diver_mk1"
+name = "Diver Mk I"
+hull_class = "diver"
+pg = 40.0
+logic = 25.0
+max_charge = 100.0
+charge_regen = 16.0
+rating = 1
+high_slots = 2
+mid_slots = 2
+low_slots = 2
+max_shield = 150.0
+max_armor = 200.0
+max_struct = 200.0
+max_speed = 560.0
+desc = "Nimble scout and miner. Built for Tier I lattice reefs."

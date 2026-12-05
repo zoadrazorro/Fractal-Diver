@@ -305,12 +305,14 @@ func _on_dock() -> void:
 	warp_spool_t = -1.0
 	var s: Dictionary = Game.finish_expedition("docked")
 	sub.call("repair_full")
+	title_card.call("dismiss")
 	dock_screen.call("open", s)
 
 
 func _on_pod_dock(pod: Dictionary) -> void:
 	warp_spool_t = -1.0
 	Game.dock_pod(pod)
+	title_card.call("dismiss")
 	dock_screen.call("open_pod", pod)
 
 
@@ -327,6 +329,7 @@ func _on_died() -> void:
 		loot_drops.call("clear_drops")
 	sub.call("refresh_fitting")
 	sub.call("respawn_at", Game.station_pos + Vector2(0, 14.0 * AbyssField.PX_PER_M))
+	title_card.call("dismiss")
 	dock_screen.call("open", s)
 
 
@@ -393,7 +396,7 @@ func _process(delta: float) -> void:
 				_ascend_up_current()
 
 		# Charge Cell quick refill ([C]).
-		if Input.is_key_pressed(KEY_C) and int(Game.consumables.get("charge_cell", 0)) > 0:
+		if Input.is_action_pressed("use_charge_cell") and int(Game.consumables.get("charge_cell", 0)) > 0:
 			var cur_c := float(sub.get("charge"))
 			var max_c := float(sub.get("max_charge"))
 			if cur_c < max_c - 5.0:
@@ -404,7 +407,7 @@ func _process(delta: float) -> void:
 		# 10 s Warp Home spool ([T]) to current tier's registered Station (§4.4).
 		var has_st := Game.layout == null or Game.layout.has_station
 		if warp_spool_t < 0.0:
-			if Input.is_key_pressed(KEY_T) and has_st and sub.position.distance_to(Game.station_pos) > 360.0:
+			if Input.is_action_pressed("warp_home") and has_st and sub.position.distance_to(Game.station_pos) > 360.0:
 				warp_spool_t = WARP_SPOOL_S
 				_warp_dmg_snap = float(Game.stats.get("damage_taken", 0.0))
 		else:

@@ -306,16 +306,14 @@ func _fit_damage_mult() -> float:
 func _unhandled_input(event: InputEvent) -> void:
 	if not active or Game.docked or sub == null:
 		return
-	if event is InputEventKey:
-		var ke := event as InputEventKey
-		if ke.pressed and not ke.echo and ke.keycode == KEY_V:
-			var cur := _equipped_weapon()
-			var nxt := "pulse_laser" if cur == "dart" else "dart"
-			if "equipped_weapon" in Game:
-				Game.set("equipped_weapon", nxt)
-			_switch_label = "PULSE LASER" if nxt == "pulse_laser" else "DART TUBE"
-			_switch_toast_t = 1.4
-			get_viewport().set_input_as_handled()
+	if event.is_action_pressed("toggle_weapon"):
+		var cur := _equipped_weapon()
+		var nxt := "pulse_laser" if cur == "dart" else "dart"
+		if "equipped_weapon" in Game:
+			Game.set("equipped_weapon", nxt)
+		_switch_label = "PULSE LASER" if nxt == "pulse_laser" else "DART TUBE"
+		_switch_toast_t = 1.4
+		get_viewport().set_input_as_handled()
 
 
 func _step_weapons(delta: float) -> void:
