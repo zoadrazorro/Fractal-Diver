@@ -25,6 +25,7 @@ const JuliaAnglerScript := preload("res://scripts/creatures/julia_angler.gd")
 const CantorJellyScript := preload("res://scripts/creatures/cantor_jelly.gd")
 const HilbertEelScript := preload("res://scripts/creatures/hilbert_eel.gd")
 const ApollonianGrouperScript := preload("res://scripts/creatures/apollonian_grouper.gd")
+const BayesianBarracudaScript := preload("res://scripts/creatures/bayesian_barracuda.gd")
 const NpcDiverScript := preload("res://scripts/creatures/npc_diver.gd")
 const LootDropsScript := preload("res://scripts/world/loot_drops.gd")
 const WeaponsScript := preload("res://scripts/player/weapons.gd")
@@ -131,7 +132,7 @@ func _build_world() -> void:
 	krill = KrillScript.new()
 	add_child(krill)
 	enemy_nodes = [krill]
-	for escript in [CantorJellyScript, SierpinskiRayScript, MengerCubeScript, JuliaAnglerScript, HilbertEelScript, ApollonianGrouperScript]:
+	for escript in [CantorJellyScript, SierpinskiRayScript, MengerCubeScript, JuliaAnglerScript, HilbertEelScript, ApollonianGrouperScript, BayesianBarracudaScript]:
 		var emgr: Node2D = escript.new()
 		add_child(emgr)
 		enemy_nodes.append(emgr)

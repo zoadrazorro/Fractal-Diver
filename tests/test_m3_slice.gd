@@ -56,15 +56,15 @@ func _process(delta: float) -> bool:
 	_main._ascend_up_current()
 	_assert(depth.current_tier == 1 and depth.current_sublevel == 1, "Up-current ascended back to TI Mid")
 
-	# 3. Sprint B: All 7 enemy classes wired into weapons/pilotfish (Krill + 5 Bestiary + Apollonian Grouper)
-	_assert(_main.enemy_nodes.size() == 7, "7 enemy managers wired (Krill + 5 Bestiary + Apollonian Grouper)")
+	# 3. Sprint B: All 8 enemy classes wired into weapons/pilotfish (Krill + 5 Bestiary + Apollonian Grouper + Bayesian Barracuda)
+	_assert(_main.enemy_nodes.size() == 8, "8 enemy managers wired (Krill + 5 Bestiary + Apollonian Grouper + Bayesian Barracuda)")
 	for emgr in _main.enemy_nodes:
 		emgr.spawn_near(_main.sub.position + Vector2(200.0, 0.0), 1)
 	var hit_cnt := 0
 	for emgr in _main.enemy_nodes:
 		if not emgr.nearest(_main.sub.position, 2500.0).is_empty():
 			hit_cnt += 1
-	_assert(hit_cnt == 7, "All 7 enemy classes spawn & respond to nearest()")
+	_assert(hit_cnt == 8, "All 8 enemy classes spawn & respond to nearest()")
 
 	# 4. Sprint C: Charge, Desperation, Pulse Laser, FittingScreen, 5 Minerals & Phase-Lock
 	_main.sub.charge = 10.0

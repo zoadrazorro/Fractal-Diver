@@ -432,7 +432,7 @@ func _begin_expedition() -> void:
 		"expedition": expedition_index, "tide": tide, "upgrade": upgrade,
 		"duration_s": 0.0, "ore_mined": 0, "ore_sold": 0, "qbits_earned": 0,
 		"minerals_sold": {}, "crystals": data_crystals.duplicate(true),
-		"damage_taken": 0.0, "damage_by_source": {}, "krill_killed": 0,
+		"damage_taken": 0.0, "damage_by_source": {}, "krill_killed": 0, "barracuda_killed": 0,
 		"locks_attempted": 0, "locks_completed": 0, "locks_timed_out": 0,
 		"locks_abandoned": 0, "perfect_locks": 0, "sonar_pings": 0,
 		"darts_fired": 0, "deaths": 0, "max_dist_m": 0.0,
