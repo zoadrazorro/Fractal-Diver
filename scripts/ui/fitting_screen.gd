@@ -85,28 +85,27 @@ func close() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo:
-		var kc := (event as InputEventKey).physical_keycode
-		if kc == KEY_TAB or (InputMap.has_action("fitting") and event.is_action_pressed("fitting")):
+	if event.is_pressed() and not event.is_echo():
+		if event.is_action_pressed("fitting"):
 			toggle()
 			get_viewport().set_input_as_handled()
 			return
 		if not visible:
 			return
-		if kc == KEY_ESCAPE:
+		if event.is_action_pressed("menu_back"):
 			close()
 			get_viewport().set_input_as_handled()
-		elif kc == KEY_UP or kc == KEY_W:
+		elif event.is_action_pressed("menu_up"):
 			var slots: Array = _build_slots_data().slots
 			if slots.size() > 0:
 				_selected_idx = (_selected_idx - 1 + slots.size()) % slots.size()
 				queue_redraw()
-		elif kc == KEY_DOWN or kc == KEY_S:
+		elif event.is_action_pressed("menu_down"):
 			var slots: Array = _build_slots_data().slots
 			if slots.size() > 0:
 				_selected_idx = (_selected_idx + 1) % slots.size()
 				queue_redraw()
-		elif kc == KEY_3:
+		elif event.is_action_pressed("choice_3") or event.is_action_pressed("toggle_weapon"):
 			_toggle_weapon()
 			queue_redraw()
 

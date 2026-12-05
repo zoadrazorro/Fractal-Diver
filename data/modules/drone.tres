@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/fitting/module_def.gd" id="1_eu7c1"]
+
+[resource]
+script = ExtResource("1_eu7c1")
+id = "drone"
+name = "Pilotfish Drone"
+slot = "mid"
+stack_group = "drone"
+pg = 8.0
+logic = 7.0
+rating = 1
+desc = "Orbits your hull and intercepts nearby hostiles."

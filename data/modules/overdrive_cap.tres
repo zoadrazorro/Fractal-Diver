@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/fitting/module_def.gd" id="1_bnlmh"]
+
+[resource]
+script = ExtResource("1_bnlmh")
+id = "overdrive_cap"
+name = "Overdrive Capacitor"
+slot = "low"
+stack_group = "overdrive_cap"
+pg = 7.0
+logic = 4.0
+rating = 1
+speed_bonus = 0.12
+weapon_dmg_bonus = 0.15
+charge_bonus = 0.25
+desc = "+25% Engine Charge capacity/regen, +12% speed, +15% weapon damage."

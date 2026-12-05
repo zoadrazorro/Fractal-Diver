@@ -13,8 +13,8 @@
 | **Engine** | Godot 4.7, GDScript, GL Compatibility renderer |
 | **Genre** | Top-down 2D semi-roguelite: exploration, mining, ship fitting and combat |
 | **Camera** | Top-down; the world *zooms inward forever*, and depth **is** the zoom |
-| **Status** | Milestone 1 (visual + movement prototype) built. Everything else in this document is design. |
-| **Doc version** | 0.1 (2026-12-04) |
+| **Status** | M1 is done. The M2 loop is playable, but its §23.2 playtest gate hasn't been run. M3 is mostly built, and some Tier I M4/M5 features came early: saves, contracts, Drifters and Habitation Pods. §23 has the per-milestone status. Anything not marked built is design. |
+| **Doc version** | 0.2 (2026-12-05) |
 
 Items marked **[PROPOSED]** are my own fill-ins where the design was open. Everything else comes from the creator's direction.
 
@@ -1546,7 +1546,21 @@ Gear from a previous cycle keeps working, but its Pressure Rating falls behind (
 | Warp Home (10 s spool to Station) | T | — |
 | Toggle weapon (Dart / Laser) | V | — |
 
-*M1 currently has: move, aim, boost, sonar, dive/ascend, and H/R for debug hull damage.*
+*Currently bound (2026-12-05):*
+- **Flight:** move, aim and boost.
+- **Weapons and tools:**
+  - **Fire:** LMB/RT.
+  - **Sonar:** Space/RMB/RB.
+  - **Interact:** F/X. It works as **Phase-Lock**, dock or hail, not the LMB/Space listed above.
+  - **Weapon toggle:** V.
+  - **Charge Cell:** C.
+- **Trenches:** Q/E for Dive Trench / Up-current. During a Descent they plunge and brake.
+- **Screens:** Tab for Fitting (read-only away from a dock) and I for Inventory, with U to identify.
+- **Travel:** T for Warp Home.
+- **Debug:** H/R for hull damage.
+- **Not built yet:** module hotkeys, Overdrive and the Atlas (M).
+- **Gamepad:** Y toggles the weapon, Back opens Fitting, Start opens Inventory, R3 uses a Charge Cell and L3 warps home. Menus use the d-pad, A and B.
+- **Known gap:** numbered menu rows still need number keys. They need a cursor UI before a gamepad can reach them.
 
 ### 21.2 HUD (ASCII terminal)
 ```
@@ -1567,7 +1581,7 @@ VOID [··········]   CARGO 212/450 m³   ⚠ MINDVIRUS SIGNATURE 380 m
 
 ## 22. Technical Architecture
 
-### 22.1 Built (M1)
+### 22.1 Built (M1–M3 core)
 
 | System | File | Notes |
 |---|---|---|
@@ -1582,12 +1596,21 @@ VOID [··········]   CARGO 212/450 m³   ⚠ MINDVIRUS SIGNATURE 380 m
 | Render stack | `scripts/main.gd` | SubViewport ¼-res abyss → vector layer → ASCII → UI → CRT |
 | ASCII sub | `scripts/player/ascii_sub.gd` | Lighting-driven glyphs, damage corruption, reef push-out |
 | Vector life | `current_ribbons.gd`, `creatures/nautilus.gd` | |
+| Expedition loop (M2) | `world/deposits.gd`, `world/station.gd`, `player/sonar.gd`, `player/phase_lock.gd`, `player/weapons.gd`, `player/pilotfish.gd`, `creatures/krill_swarm.gd`, `ui/dock_screen.gd`, `ui/minimap.gd` | Seed/Tide, deposit reveal, Phase-Lock, krill noise, darts, death, upgrade choice, route ghost, JSON logs |
+| Trenches & Descent (M3) | `world/trench_markers.gd`, `descent/descent_mode.gd`, `descent/descent_shelves.gd`, `creatures/descent_cryptids.gd` | Q/E portals; lane shoot-'em-up between sublevels |
+| Enemies (M3) | `creatures/enemy_base.gd` + Sierpinski Ray, Menger Cube, Julia Angler, Cantor Jelly, Hilbert Eel; `apollonian_grouper.gd` miniboss | Shared `nearest` / `damage_area` / `spawn_near` interface (`docs/M3_CONTRACTS.md`) |
+| Fitting (M3) | `fitting/hull_def.gd`, `fitting/module_def.gd`, `fitting/fitting.gd`, `ui/fitting_screen.gd`, `data/hulls/*.tres`, `data/modules/*.tres` | `HullDef` / `ModuleDef` are `Resource`s loaded from one `.tres` per id; PG / Logic / Charge budgets, Desperation Curve, pressure rating |
+| Economy & loot (M3) | `economy/mineral_db.gd`, `economy/loot_gen.gd`, `world/loot_drops.gd`, `ui/inventory_screen.gd` | 5 minerals, Data Crystals, Tier I rarity (Standard / Uncommon / Magic), 2-socket crafting, wallet vs bank Qbits |
+| Stations & NPCs (Tier I, early) | `quests/agent_system.gd`, `quests/contract_db.gd`, `ui/agent_mission.gd`, `creatures/npc_diver.gd`, `ui/npc_comms.gd`, `world/habitation_pods.gd` | Contract board, Contract 00 tutorial, Drifters, pods |
+| Saves & menu | `ui/main_menu.gd`, `Game` save/load | 3 slots in `user://saves/`; station auto-save |
+| Audio | `autoload/audio.gd`, `tools/audio/gen_audio.py` | Generated chiptune music states + SFX |
+| Artifact Dives (stub only) | `world/artifact_dive_stub.gd` | Schemas for M4; not playable |
 
 ### 22.2 Planned architecture
-- **Data-driven content:** `Resource` classes (`.tres`) for `HullDef`, `ModuleDef`, `WeaponDef`, `EnemyDef`, `MineralDef`, `ModifierDef`. Base Tier I values come from this GDD, and scaling is applied at runtime by a single `Scaling.gd` (§20), never baked into the data.
-- **Fitting:** `Fitting.gd` validates PG / Logic / slot / size and computes stacked stats (stacking penalties, skills, mastery, Recursion bonus).
-- **World coordinates:** ✅ done. World px with the origin at the Eye (18 px = 1 m), a camera that follows the sub, and the shader sampling the disc at camera position. Per-sublevel discs (`DiscLayout` + `ChannelNet` + `BiomeDef`) generate every tier and sublevel across Cycle 0 and NG+ orders with verified 100% CPU/GPU parity. **Next:** interactive Descent shoot-'em-up inside Dive Trenches (M3) and Artifact fractal families / modifiers (M4).
-- **Saves:** autosave at stations. Artifact runs snapshot on entry and at Restore Beacons (no save-scumming outside them).
+- **Data-driven content:** `Resource` classes (`.tres`) for `HullDef`, `ModuleDef`, `WeaponDef`, `EnemyDef`, `MineralDef`, `ModifierDef`. ✅ `HullDef` and `ModuleDef` are done (`data/hulls/`, `data/modules/`). The other four are still code constants: weapons in `weapons.gd`, enemies in their managers, minerals in `MineralDB`, and modifiers in the artifact stub. Base Tier I values come from this GDD, and scaling is applied at runtime by a single `Scaling.gd` (§20), never baked into the data.
+- **Fitting:** `Fitting.gd` validates PG / Logic / slot / size and computes stacked stats (stacking penalties, skills, mastery, Recursion bonus). ✅ Budgets and basic stat totals are built (M3). Still to do: stacking penalties, skills, mastery and the Recursion bonus.
+- **World coordinates:** ✅ done. World px with the origin at the Eye (18 px = 1 m), a camera that follows the sub, and the shader sampling the disc at camera position. Per-sublevel discs (`DiscLayout` + `ChannelNet` + `BiomeDef`) generate every tier and sublevel across Cycle 0 and NG+ orders with verified 100% CPU/GPU parity. The Descent shoot-'em-up inside Dive Trenches is ✅ built (M3). **Next:** Artifact fractal families and modifiers (M4).
+- **Saves:** autosave at stations. Artifact runs snapshot on entry and at Restore Beacons (no save-scumming outside them). ✅ The 3-slot station saves are built. Artifact snapshots wait for M4.
 - **Depth tiers:** ✅ `tier()` and `WorldLaws.location_at_depth()` cover Tiers I → ∞.
 
 ---
@@ -1599,12 +1622,12 @@ VOID [··········]   CARGO 212/450 m³   ⚠ MINDVIRUS SIGNATURE 380 m
 | Milestone | Scope |
 |---|---|
 | **M1: Look & Feel** ✅ | Three-layer render, endless zoom, Abyss Disc (projective wrap), ASCII sub, currents, sonar, Nautilus, title card, CRT |
-| **M2: First Expedition** (vertical slice) | One short loop across every core system (spec below). **Gate:** the playtest questions pass. |
-| **M3: Widen the loop** | 5 minerals + Data Crystals, full fitting (PG / Logic / Engine Charge, Desperation Curve), Light weapons, enemies 1–6, the loot generator (rarity, affixes), pilot stats, **first Dive Trench** (Tier I Mid → Low) with the Descent shoot-'em-up (shelves + 2 Cryptids), three landing basins, and the Cantor Drop biome palette (§4.6–4.7) |
-| **M4: Artifact Dives** | Tier I artifact runs (strata, run modifiers, Substations, Jump Gate extraction, Restore Beacons), Tier I Drifters |
-| **M5: Depth & Mastery** | Tiers II–V, the other hulls, skill trees and mastery, Mindvirus, NPC pirates / Warbands / Grudges / alignment, enemies 7–17, Leviathan |
+| **M2: First Expedition** (vertical slice) ⏳ | One short loop across every core system (spec below). **Gate:** the playtest questions pass. *Status: built and playable. Gate not run yet.* |
+| **M3: Widen the loop** | 5 minerals + Data Crystals, full fitting (PG / Logic / Engine Charge, Desperation Curve), Light weapons, enemies 1–6, the loot generator (rarity, affixes), pilot stats, **first Dive Trench** (Tier I Mid → Low) with the Descent shoot-'em-up (shelves + 2 Cryptids), three landing basins, and the Cantor Drop biome palette (§4.6–4.7). *Status: mostly built. Pilot stats aren't built, and loot covers Tier I rarities only (Standard / Uncommon / Magic, with affixes and 2-socket crafting).* |
+| **M4: Artifact Dives** | Tier I artifact runs (strata, run modifiers, Substations, Jump Gate extraction, Restore Beacons), Tier I Drifters. *Status: Tier I Drifters are built. Artifact runs exist only as data stubs (`artifact_dive_stub.gd`).* |
+| **M5: Depth & Mastery** | Tiers II–V, the other hulls, skill trees and mastery, Mindvirus, NPC pirates / Warbands / Grudges / alignment, enemies 7–17, Leviathan. *Status: built early: grudges on NPC kills, Drifter standing, and the station contract board (§17.5–17.6). Tier II+ NPC roles and Mindvirus are stubs. The rest is design.* |
 | **M6: Endgame** | Voidwhales + Voidic Gas, Tier V, QAD / Wormhole, recursive artifacts, bosses, NG+, Lore chips, Cryptic Figures, ALEPH-NULL, Singularity Drive |
-| **M7: Polish** | Audio, bestiary UI, accessibility, balancing |
+| **M7: Polish** | Audio, bestiary UI, accessibility, balancing. *Status: first-pass generated chiptune music and SFX are built.* |
 
 ### 23.1 M2 spec: the First Expedition
 A 5–10 minute loop you can fly, die in, and fly again.
@@ -1627,9 +1650,19 @@ A 5–10 minute loop you can fly, die in, and fly again.
 | **Memory aids** | **Last route ghost:** your previous expedition's path, death marker and deposit locations, drawn faintly on the minimap. **Expedition summary on docking:** time, ore, Qbits, damage taken, krill killed, deaths. |
 | **Telemetry** | Each expedition writes a JSON log to `user://expeditions/`: path, locks attempted / succeeded / abandoned, damage by source, fitting. That lets playtests be compared, not just remembered. |
 
-**Build status (2026-12-04):** playable. Seed/Tide reef, deposits + sonar reveal, Phase-Lock, krill noise pressure, Dart torpedoes, shield/armour/hull + death, Primus dock screen, Drill Mk II / Pilotfish choice, radar with route ghost, JSON logs. Tuning still to do: see §23.2 levers.
+**Build status (2026-12-05):** the loop is playable and every row above is built:
+- Seed/Tide reef, deposits with sonar reveal, and Phase-Lock.
+- Krill noise pressure, Dart torpedoes, and shield/armour/hull with death.
+- The Primus dock screen (SUMMARY tab) and the Drill Mk II / Pilotfish choice.
+- The radar with its route ghost, and the JSON logs.
 
-**Cut from M2 on purpose:** affixes and loot rarity, skills, other minerals, NPCs, artifacts, the Bloom tuning beyond current values, and every UI beyond the HUD, the minimap, the dock screen and the summary.
+**The §23.2 gate has not been run.** Since this spec was written, M3 and the early Tier I systems were layered on top. They change what a "first expedition" contains: 5 minerals, a second weapon, enemies 1–6, the tutorial, contracts and pods. The playtest should cover both of these:
+- The bare M2 loop.
+- The current Tier I build. Note which of the new systems help or crowd out the gate questions.
+
+Tuning still to do: see the §23.2 levers.
+
+**Cut from M2 on purpose** (several were later built in M3 or early Tier I work; see the status notes above): affixes and loot rarity, skills, other minerals, NPCs, artifacts, the Bloom tuning beyond current values, and every UI beyond the HUD, the minimap, the dock screen and the summary.
 
 ### 23.2 Playtest questions (the M2 gate)
 After flying the route, docking, choosing an upgrade, and flying again after the Tide turns:

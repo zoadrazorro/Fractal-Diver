@@ -69,7 +69,7 @@ static func roll_module(tier: int, forced_rarity: String = "", identified: bool 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = (seed_val if seed_val != 0 else int(Time.get_ticks_usec())) ^ (tier * 4099)
 	var def_id: String = BASE_IDS[rng.randi() % BASE_IDS.size()]
-	var spec: Dictionary = ModuleDef.MODULE_SPECS.get(def_id, {})
+	var spec := ModuleDef.get_module(def_id)
 	var rarity := forced_rarity if forced_rarity != "" else roll_tier1_rarity(rng)
 	if tier >= 2 and rarity == "magic" and rng.randf() < 0.20:
 		# M4/M5 STUB: Tier II+ rolls Rare affixes here; keep within Magic/Rare schema.
@@ -101,7 +101,7 @@ static func roll_module(tier: int, forced_rarity: String = "", identified: bool 
 			bonus[str(s.stat)] = float(bonus[str(s.stat)]) + float(s.val) * mult
 		affix_notes.append(str(s.desc))
 
-	var base_name := str(spec.get("name", def_id))
+	var base_name := spec.name if spec else def_id
 	var full_name := base_name
 	if prefix != "":
 		full_name = "%s %s" % [prefix, full_name]
@@ -124,7 +124,7 @@ static func roll_module(tier: int, forced_rarity: String = "", identified: bool 
 		"base_name": base_name,
 		"prefix": prefix,
 		"suffix": suffix,
-		"affix_desc": ", ".join(affix_notes) if not affix_notes.is_empty() else str(spec.get("desc", "")),
+		"affix_desc": ", ".join(affix_notes) if not affix_notes.is_empty() else (spec.desc if spec else ""),
 		"bonus": bonus,
 		"value_qb": buy_price,
 		"sell_qb": maxi(20, int(round(float(buy_price) * 0.25))),
@@ -133,8 +133,8 @@ static func roll_module(tier: int, forced_rarity: String = "", identified: bool 
 
 ## Build a fixed (0-socket) module sold directly on the Station Market (no blueprint needed).
 static func market_fixed_module(def_id: String, tier: int = 1) -> Dictionary:
-	var spec: Dictionary = ModuleDef.MODULE_SPECS.get(def_id, {})
-	var base_name := str(spec.get("name", def_id))
+	var spec := ModuleDef.get_module(def_id)
+	var base_name := spec.name if spec else def_id
 	var buy_price := int(round(190.0 * pow(1.55, float(maxi(0, tier - 1)))))
 	return {
 		"def_id": def_id,
@@ -148,7 +148,7 @@ static func market_fixed_module(def_id: String, tier: int = 1) -> Dictionary:
 		"base_name": base_name,
 		"prefix": "",
 		"suffix": "",
-		"affix_desc": str(spec.get("desc", "")),
+		"affix_desc": spec.desc if spec else "",
 		"bonus": {
 			"shield_bonus": 0.0,
 			"speed_bonus": 0.0,

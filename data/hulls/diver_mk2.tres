@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="HullDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/fitting/hull_def.gd" id="1_hmbws"]
+
+[resource]
+script = ExtResource("1_hmbws")
+id = "diver_mk2"
+name = "Diver Mk II"
+hull_class = "diver"
+pg = 52.0
+logic = 33.0
+max_charge = 130.0
+charge_regen = 20.0
+rating = 2
+high_slots = 2
+mid_slots = 2
+low_slots = 2
+max_shield = 207.0
+max_armor = 276.0
+max_struct = 276.0
+max_speed = 580.0
+desc = "Reinforced Diver hull rated for Tier II Twilight depths."

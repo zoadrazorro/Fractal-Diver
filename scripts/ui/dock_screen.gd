@@ -143,26 +143,26 @@ func _gui_input(event: InputEvent) -> void:
 func _input(event: InputEvent) -> void:
 	if not visible:
 		return
-	if event is InputEventKey and event.pressed and not event.echo:
-		var k := (event as InputEventKey).physical_keycode
+	if event.is_pressed() and not event.is_echo():
+		var k := event
 		var tab_count := POD_TABS.size() if _pod_mode else TABS.size()
-		if k == KEY_RIGHT or k == KEY_D:
+		if k.is_action_pressed("menu_right"):
 			active_tab = (active_tab + 1) % tab_count
 			_flash = ""
-		elif k == KEY_LEFT or k == KEY_A:
+		elif k.is_action_pressed("menu_left"):
 			active_tab = wrapi(active_tab - 1, 0, tab_count)
 			_flash = ""
-		elif k == KEY_M:
+		elif k.is_action_pressed("dock_main_menu"):
 			_go_main_menu()
 		elif _pod_mode:
 			if active_tab == 0:
 				_handle_hangar_key(k)
-			elif active_tab == 1 and k == KEY_S:
+			elif active_tab == 1 and k.is_action_pressed("dock_save"):
 				_manual_save()
 		else:
-			if k == KEY_3 and active_tab == 0:
+			if active_tab == 0 and (k.is_action_pressed("choice_3") or k.is_action_pressed("toggle_weapon")):
 				_toggle_weapon()
-			elif k == KEY_S and active_tab == 0:
+			elif active_tab == 0 and k.is_action_pressed("dock_save"):
 				_manual_save()
 			elif active_tab == 1:
 				_handle_agents_key(k)
@@ -269,17 +269,17 @@ func _agent_list(tier: int) -> Array[Dictionary]:
 	return list
 
 
-func _handle_agents_key(k: Key) -> void:
+func _handle_agents_key(k: InputEvent) -> void:
 	var list := _agent_list(Depth.current_tier)
 	if list.is_empty():
 		return
-	if k == KEY_DOWN or k == KEY_S:
+	if k.is_action_pressed("menu_down"):
 		selected_agent_idx = (selected_agent_idx + 1) % list.size()
-	elif k == KEY_UP or k == KEY_W:
+	elif k.is_action_pressed("menu_up"):
 		selected_agent_idx = wrapi(selected_agent_idx - 1, 0, list.size())
-	elif k == KEY_SPACE:
+	elif k.is_action_pressed("dock_accept"):
 		_accept_selected_agent()
-	elif k == KEY_T:
+	elif k.is_action_pressed("dock_turn_in"):
 		_turn_in_selected_agent()
 
 
@@ -311,20 +311,17 @@ func _turn_in_selected_agent() -> void:
 		_flash = str(res.reason)
 
 
-func _handle_market_key(k: Key) -> void:
-	if k == KEY_1:
+func _handle_market_key(k: InputEvent) -> void:
+	var c := InputSetup.choice_index(k)
+	if c == 0:
 		_market_buy_darts()
-	elif k == KEY_2:
+	elif c == 1:
 		_market_buy_consumable("charge_cell", 40, "Charge Cell")
-	elif k == KEY_3:
+	elif c == 2:
 		_market_buy_consumable("analysis_ping", 30, "Analysis Ping")
-	elif k == KEY_4 and _market_stock.size() > 0:
-		_market_buy_module(0, false)
-	elif k == KEY_5 and _market_stock.size() > 1:
-		_market_buy_module(1, false)
-	elif k == KEY_6 and _market_stock.size() > 2:
-		_market_buy_module(2, false)
-	elif k == KEY_I:
+	elif c >= 3 and c <= 5 and _market_stock.size() > c - 3:
+		_market_buy_module(c - 3, false)
+	elif k.is_action_pressed("identify"):
 		_identify_all_stored()
 
 
@@ -454,8 +451,8 @@ func _identify_all_stored() -> void:
 	_flash = "Identified %d module(s)." % count if count > 0 else "Nothing unidentified (or need Analysis Ping / 25 qb)."
 
 
-func _handle_fabricator_key(k: Key) -> void:
-	var idx := int(k) - int(KEY_1)
+func _handle_fabricator_key(k: InputEvent) -> void:
+	var idx := InputSetup.choice_index(k)
 	if idx >= 0 and idx < BLUEPRINT_CATALOG.size():
 		_fabricate_or_bind(idx)
 
@@ -492,12 +489,12 @@ func _fabricate_or_bind(idx: int) -> void:
 		_flash = "Crafted %s (2 sockets! -%d qb) -> Hangar / Workbench." % [str(entry.name), qb_cost]
 
 
-func _handle_hangar_key(k: Key) -> void:
-	if k == KEY_H:
+func _handle_hangar_key(k: InputEvent) -> void:
+	if k.is_action_pressed("dock_cycle_hull"):
 		_cycle_hull()
-	elif k == KEY_V:
+	elif k.is_action_pressed("toggle_weapon"):
 		_toggle_weapon()
-	var idx := int(k) - int(KEY_1)
+	var idx := InputSetup.choice_index(k)
 	if idx >= 0 and idx < Game.stored_modules.size():
 		_fit_stored_index(idx)
 
@@ -600,15 +597,12 @@ func _sell_stored_index(idx: int, rate: float) -> void:
 	_flash = "Sold %s for +%d qb." % [LootGenScript.display_name(item), price]
 
 
-func _handle_vip_key(k: Key) -> void:
+func _handle_vip_key(k: InputEvent) -> void:
 	if not AgentSystemScript.is_vip_unlocked(Depth.current_tier):
 		return
-	if k == KEY_1 and _vip_stock.size() > 0:
-		_market_buy_module(0, true)
-	elif k == KEY_2 and _vip_stock.size() > 1:
-		_market_buy_module(1, true)
-	elif k == KEY_3 and _vip_stock.size() > 2:
-		_market_buy_module(2, true)
+	var c := InputSetup.choice_index(k)
+	if c >= 0 and c <= 2 and _vip_stock.size() > c:
+		_market_buy_module(c, true)
 
 
 # ── Rendering Helpers ────────────────────────────────────────────────────────
@@ -923,8 +917,8 @@ func _draw_market_tab(font: Font, x: float, y: float, _w: float) -> void:
 				Palette.TEAL, func() -> void: _buy_or_craft_lemma(l_ref, 45, false))
 		ry += 30.0
 	y = maxf(left_y, ry) + 10.0
-	y = _line(font, y, x, "STORAGE (%d modules) — Click to Sell (25%%) or [I] Identify:" % Game.stored_modules.size(), Palette.TEAL, 14)
-	_add_button(Rect2(x + 680.0, y - 24.0, 260.0, 26.0), "[I] IDENTIFY ??? ITEMS", Palette.AMBER, _identify_all_stored)
+	y = _line(font, y, x, "STORAGE (%d modules) — Click to Sell (25%%) or [U] Identify:" % Game.stored_modules.size(), Palette.TEAL, 14)
+	_add_button(Rect2(x + 680.0, y - 24.0, 260.0, 26.0), "[U] IDENTIFY ??? ITEMS", Palette.AMBER, _identify_all_stored)
 	for i in mini(4, Game.stored_modules.size()):
 		var sm := Game.stored_modules[i]
 		var idx_ref := i

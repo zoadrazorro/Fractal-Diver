@@ -99,18 +99,13 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not active:
 		return
-	if event is InputEventKey and event.pressed and not event.echo:
-		var kc := (event as InputEventKey).keycode
-		if kc == KEY_ESCAPE or kc == KEY_ENTER or kc == KEY_KP_ENTER or (_open_t > 0.25 and kc == KEY_F):
+	if event.is_pressed() and not event.is_echo():
+		var choice := InputSetup.choice_index(event)
+		if event.is_action_pressed("menu_back") or event.is_action_pressed("menu_confirm") \
+				or (_open_t > 0.25 and event.is_action_pressed("interact")):
 			close()
-		elif kc == KEY_1:
-			_do_action(1)
-		elif kc == KEY_2:
-			_do_action(2)
-		elif kc == KEY_3:
-			_do_action(3)
-		elif kc == KEY_4:
-			_do_action(4)
+		elif choice >= 0 and choice < 4:
+			_do_action(choice + 1)
 		get_viewport().set_input_as_handled()
 
 

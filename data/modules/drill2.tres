@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/fitting/module_def.gd" id="1_g3ad0"]
+
+[resource]
+script = ExtResource("1_g3ad0")
+id = "drill2"
+name = "Lattice Drill Mk II"
+slot = "high"
+stack_group = "drill"
+pg = 6.0
+logic = 6.0
+rating = 1
+desc = "+35% Phase-Lock band width, +45% lock speed."

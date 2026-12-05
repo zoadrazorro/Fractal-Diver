@@ -17,12 +17,52 @@ func _init() -> void:
 	_action("ascend", 0.2, [_key(KEY_E), _axis(JOY_AXIS_TRIGGER_LEFT, 1.0)])
 	_action("fire", 0.5, [_mouse(MOUSE_BUTTON_LEFT), _axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)])
 	_action("interact", 0.5, [_key(KEY_F), _button(JOY_BUTTON_X)])
-	_action("buy_1", 0.5, [_key(KEY_1), _button(JOY_BUTTON_DPAD_LEFT)])
-	_action("buy_2", 0.5, [_key(KEY_2), _button(JOY_BUTTON_DPAD_RIGHT)])
+	# In flight. Every modal screen pauses the tree or sets Game.docked, so the
+	# gameplay actions below never fire underneath a menu that reuses a button.
+	_action("toggle_weapon", 0.5, [_key(KEY_V), _button(JOY_BUTTON_Y)])
+	_action("fitting", 0.5, [_key(KEY_TAB), _button(JOY_BUTTON_BACK)])
+	_action("inventory", 0.5, [_key(KEY_I), _button(JOY_BUTTON_START)])
+	_action("use_charge_cell", 0.5, [_key(KEY_C), _button(JOY_BUTTON_RIGHT_STICK)])
+	_action("warp_home", 0.5, [_key(KEY_T), _button(JOY_BUTTON_LEFT_STICK)])
+	_action("skip_tutorial", 0.5, [_key(KEY_F1)])
+	_action("identify", 0.5, [_key(KEY_U), _button(JOY_BUTTON_Y)])
+
+	# Menus and overlays (main menu, dock, fitting, inventory, comms).
+	_action("menu_up", 0.5, [_key(KEY_UP), _key(KEY_W), _button(JOY_BUTTON_DPAD_UP)])
+	_action("menu_down", 0.5, [_key(KEY_DOWN), _key(KEY_S), _button(JOY_BUTTON_DPAD_DOWN)])
+	_action("menu_left", 0.5, [_key(KEY_LEFT), _key(KEY_A), _button(JOY_BUTTON_DPAD_LEFT)])
+	_action("menu_right", 0.5, [_key(KEY_RIGHT), _key(KEY_D), _button(JOY_BUTTON_DPAD_RIGHT)])
+	_action("menu_confirm", 0.5, [_key(KEY_ENTER), _key(KEY_KP_ENTER), _key(KEY_SPACE), _button(JOY_BUTTON_A)])
+	_action("menu_back", 0.5, [_key(KEY_ESCAPE), _button(JOY_BUTTON_B)])
+	_action("menu_new", 0.5, [_key(KEY_N), _button(JOY_BUTTON_Y)])
+	_action("menu_delete", 0.5, [_key(KEY_BACKSPACE), _key(KEY_DELETE), _button(JOY_BUTTON_X)])   # press twice to confirm
+	for i in CHOICE_COUNT:
+		_action(StringName("choice_%d" % (i + 1)), 0.5, [_key((KEY_1 + i) as Key)])
+
+	# Dock screen.
+	_action("buy_1", 0.5, [_key(KEY_1), _button(JOY_BUTTON_LEFT_SHOULDER)])
+	_action("buy_2", 0.5, [_key(KEY_2), _button(JOY_BUTTON_RIGHT_SHOULDER)])
 	_action("undock", 0.5, [_key(KEY_ENTER), _key(KEY_KP_ENTER), _button(JOY_BUTTON_A)])
-	_action("inventory", 0.5, [_key(KEY_I)])
+	_action("dock_accept", 0.5, [_key(KEY_SPACE), _button(JOY_BUTTON_Y)])
+	_action("dock_turn_in", 0.5, [_key(KEY_T), _button(JOY_BUTTON_B)])
+	_action("dock_save", 0.5, [_key(KEY_S)])
+	_action("dock_cycle_hull", 0.5, [_key(KEY_H)])
+	_action("dock_main_menu", 0.5, [_key(KEY_M)])
+
 	_action("debug_hurt", 0.5, [_key(KEY_H)])
 	_action("debug_repair", 0.5, [_key(KEY_R)])
+
+
+const CHOICE_COUNT := 9
+
+
+## Index (0-based) of the `choice_N` action this event presses, or -1.
+## Numbered list picks (market rows, stored modules, comms options) go through this.
+func choice_index(event: InputEvent) -> int:
+	for i in CHOICE_COUNT:
+		if event.is_action_pressed(StringName("choice_%d" % (i + 1))):
+			return i
+	return -1
 
 
 func _action(action_name: StringName, deadzone: float, events: Array) -> void:
