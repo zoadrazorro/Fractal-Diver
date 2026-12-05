@@ -90,6 +90,7 @@ Throwaway checks go in the scratchpad. When one guards something worth keeping, 
 - It stages each feature through real code paths: menu, title card, sonar, krill, Phase-Lock, bestiary, Grouper, comms, fitting, inventory, trench, Descent, three biomes, and the dock tabs.
 - Biome shots use `scenic_spot()`, which picks reef-framed open water from `Depth.density_at`.
 - Rerun it after visual changes and compare the contact sheet.
+- `tools/screenshots/capture_biomes.gd` takes one shot per biome (all 11) into `docs/screenshots/biomes/`, with the sub parked on a channel centreline and its hull overlap checked to be 0. Use it after biome, palette or surface changes.
 
 - **Logic tests:** write a script that `extends SceneTree`, run it with `$GODOT --headless --path . -s path/to/test.gd`, and `print` the results.
   - Autoloads are **not ready in `_init`**. Instantiate `res://scenes/main.tscn` on the first `_process` frame, and reach autoloads with `root.get_node("Game")` / `root.get_node("Depth")`.
@@ -161,7 +162,9 @@ Throwaway checks go in the scratchpad. When one guards something worth keeping, 
    - Always measure overlap fresh each frame. The reef breathes, so a cached overlap goes stale and traps the sub.
    - The **squeeze assist** shrinks the collision hull while the player pushes without moving, so the sub can never be wedged.
    - Don't replace this with a push-out-only solver. That is what caused wedging.
-6. **Reef interiors render in the violet ramp and open water in navy.** Never let a reef interior dither down to navy.
+6. **Reef interiors render in the biome's reef ramp (steps 2–3) and open water in its water ramp (steps 0–1).** Never let a reef interior dither down to water colours; the shader clamps reef `v` to at least 0.47.
+   - Biome surface styles (`surface_style`, `julia_amt`, `caustics` in `abyss.gdshader`) are cosmetic and need no CPU twin. `fd_cell_mix` and the coarse-octave rect/hex weighting are part of the field and do.
+   - Biome currents (`AbyssField.biome_current`, gyre/shear) are CPU-only gameplay. They are added in `flow_disc`, never in `flow`, because the shader's `fd_flow` warps the reef.
 7. **Carving must be applied identically on both sides.**
    - **Coves:** `Game.coves` feeds the `clear_pts`/`clear_amp` uniforms, with `Game.cove_clearing` on the CPU.
    - **Channels:** the `ChannelNet` distance field is uploaded as `channel_tex`, with `Game.channels.carve_field` on the CPU.

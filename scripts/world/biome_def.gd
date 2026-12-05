@@ -13,10 +13,11 @@ const BIOME_SPECS := {
 		"warp": 0.18, "ridge": 0.35, "thr": 0.565, "persist": 0.68, "macro": 0.16,
 		"aniso": Vector2(1.0, 1.0), "rect": 0.0, "hex": 0.0, "cantor": 0.0,
 		"spiral": 0.0, "radial": 0.0, "bias": 0.0, "flow_mult": 1.0, "fog_len": 18.0,
-		"water": Color("#0a122e"), "deep_water": Color("#122048"),
-		"reef_shadow": Color("#3c225e"), "reef": Color("#5c3887"),
-		"rim": Color("#2de2c4"), "highlight": Color("#d8fff6"),
-		"deposit_tint": Color("#2de2c4"), "snow": Color("#d8fff6"),
+		"water": Color("#061c22"), "deep_water": Color("#0b2a31"),
+		"reef_shadow": Color("#134540"), "reef": Color("#1d5e52"),
+		"rim": Color("#9ff0d8"), "highlight": Color("#e6fff6"),
+		"deposit_tint": Color("#7ff5e3"), "snow": Color("#d8fff6"),
+		"cell": 0.38, "surface": "grain", "julia": 0.35, "current": "", "current_amt": 0.0, "caustics": 1.0,
 		"julia_c": Vector2(-0.8, 0.156),
 	},
 	"cantor_drop": {
@@ -24,10 +25,11 @@ const BIOME_SPECS := {
 		"warp": 0.22, "ridge": 0.48, "thr": 0.420, "persist": 0.76, "macro": 0.14,
 		"aniso": Vector2(1.0, 1.0), "rect": 0.0, "hex": 0.0, "cantor": 0.72,
 		"spiral": 0.0, "radial": 0.0, "bias": 0.0, "flow_mult": 1.35, "fog_len": 15.0,
-		"water": Color("#060b1f"), "deep_water": Color("#0b1533"),
-		"reef_shadow": Color("#38205c"), "reef": Color("#543185"),
-		"rim": Color("#23b8b0"), "highlight": Color("#b8f5ee"),
-		"deposit_tint": Color("#2de2c4"), "snow": Color("#b8f5ee"),
+		"water": Color("#07090f"), "deep_water": Color("#0e121c"),
+		"reef_shadow": Color("#2c2a3a"), "reef": Color("#4a4660"),
+		"rim": Color("#f0f0ea"), "highlight": Color("#ffffff"),
+		"deposit_tint": Color("#2de2c4"), "snow": Color("#c9ccd6"),
+		"cell": 0.0, "surface": "strata", "julia": 0.6, "current": "", "current_amt": 0.0, "caustics": 0.0,
 		"julia_c": Vector2(-0.70176, -0.3842),
 	},
 	"twilight_spiral": {
@@ -36,9 +38,10 @@ const BIOME_SPECS := {
 		"aniso": Vector2(1.0, 1.0), "rect": 0.0, "hex": 0.0, "cantor": 0.0,
 		"spiral": 0.58, "radial": 0.0, "bias": 0.0, "flow_mult": 1.45, "fog_len": 14.0,
 		"water": Color("#090a26"), "deep_water": Color("#11133d"),
-		"reef_shadow": Color("#4a1d59"), "reef": Color("#722e82"),
-		"rim": Color("#2de2c4"), "highlight": Color("#ffe29a"),
+		"reef_shadow": Color("#4f1a55"), "reef": Color("#8a2f7e"),
+		"rim": Color("#ffd9a8"), "highlight": Color("#ffe29a"),
 		"deposit_tint": Color("#ffd23f"), "snow": Color("#ffe8b3"),
+		"cell": 0.0, "surface": "contour", "julia": 0.7, "current": "gyre", "current_amt": 0.45, "caustics": 0.0,
 		"julia_c": Vector2(-0.4, 0.6),
 	},
 	"midnight_julia": {
@@ -50,6 +53,7 @@ const BIOME_SPECS := {
 		"reef_shadow": Color("#391a5e"), "reef": Color("#592b8f"),
 		"rim": Color("#2de2c4"), "highlight": Color("#d8fff6"),
 		"deposit_tint": Color("#2de2c4"), "snow": Color("#7ff5e3"),
+		"cell": 0.0, "surface": "grain", "julia": 1.0, "current": "", "current_amt": 0.0, "caustics": 0.0,
 		"julia_c": Vector2(0.285, 0.01),
 	},
 	"leviathan_rift": {
@@ -57,10 +61,11 @@ const BIOME_SPECS := {
 		"warp": 0.24, "ridge": 0.88, "thr": 0.545, "persist": 0.68, "macro": 0.20,
 		"aniso": Vector2(1.75, 0.52), "rect": 0.0, "hex": 0.0, "cantor": 0.0,
 		"spiral": 0.0, "radial": 0.0, "bias": 0.0, "flow_mult": 1.55, "fog_len": 11.0,
-		"water": Color("#05050f"), "deep_water": Color("#0c0b1f"),
-		"reef_shadow": Color("#4d2044"), "reef": Color("#733260"),
-		"rim": Color("#32c4b0"), "highlight": Color("#f2d5c4"),
-		"deposit_tint": Color("#ff9e5e"), "snow": Color("#d8fff6"),
+		"water": Color("#0b0608"), "deep_water": Color("#160b10"),
+		"reef_shadow": Color("#3d1019"), "reef": Color("#6e1d2f"),
+		"rim": Color("#f2b8b5"), "highlight": Color("#ffe3dc"),
+		"deposit_tint": Color("#ff9e5e"), "snow": Color("#c9a9a6"),
+		"cell": 0.0, "surface": "strata", "julia": 0.5, "current": "shear", "current_amt": 0.7, "caustics": 0.0,
 		"julia_c": Vector2(-0.835, -0.2321),
 	},
 	"menger_halls": {
@@ -68,10 +73,11 @@ const BIOME_SPECS := {
 		"warp": 0.08, "ridge": 0.20, "thr": 0.650, "persist": 0.68, "macro": 0.12,
 		"aniso": Vector2(1.0, 1.0), "rect": 0.72, "hex": 0.0, "cantor": 0.0,
 		"spiral": 0.0, "radial": 0.0, "bias": 0.0, "flow_mult": 1.20, "fog_len": 13.0,
-		"water": Color("#0b1629"), "deep_water": Color("#12223d"),
-		"reef_shadow": Color("#3b365e"), "reef": Color("#5b548c"),
-		"rim": Color("#4cd6c8"), "highlight": Color("#d8fff6"),
+		"water": Color("#0d1020"), "deep_water": Color("#161a30"),
+		"reef_shadow": Color("#333d45"), "reef": Color("#4f5d66"),
+		"rim": Color("#7fd8ff"), "highlight": Color("#e6f7ff"),
 		"deposit_tint": Color("#70e8ff"), "snow": Color("#cce8ff"),
+		"cell": 0.0, "surface": "grid", "julia": 0.5, "current": "", "current_amt": 0.0, "caustics": 0.0,
 		"julia_c": Vector2(0.355, 0.355),
 	},
 	"koch_glacier": {
@@ -83,6 +89,7 @@ const BIOME_SPECS := {
 		"reef_shadow": Color("#2b456e"), "reef": Color("#496d9e"),
 		"rim": Color("#8ef2eb"), "highlight": Color("#ffffff"),
 		"deposit_tint": Color("#8ef2eb"), "snow": Color("#ffffff"),
+		"cell": 0.0, "surface": "facets", "julia": 0.25, "current": "", "current_amt": 0.0, "caustics": 0.0,
 		"julia_c": Vector2(-0.54, 0.54),
 	},
 	"hilbert_labyrinth": {
@@ -92,8 +99,9 @@ const BIOME_SPECS := {
 		"spiral": 0.0, "radial": 0.0, "bias": 0.0, "flow_mult": 1.50, "fog_len": 10.5,
 		"water": Color("#041417"), "deep_water": Color("#082429"),
 		"reef_shadow": Color("#154a52"), "reef": Color("#236e78"),
-		"rim": Color("#2de2c4"), "highlight": Color("#d8fff6"),
+		"rim": Color("#9cf5c2"), "highlight": Color("#d8fff6"),
 		"deposit_tint": Color("#5dff7a"), "snow": Color("#a8f7e6"),
+		"cell": 0.0, "surface": "grid", "julia": 0.5, "current": "", "current_amt": 0.0, "caustics": 0.0,
 		"julia_c": Vector2(-0.1, 0.651),
 	},
 	"hadal_void": {
@@ -102,9 +110,10 @@ const BIOME_SPECS := {
 		"aniso": Vector2(1.0, 1.0), "rect": 0.0, "hex": 0.0, "cantor": 0.15,
 		"spiral": 0.0, "radial": 0.0, "bias": 0.0, "flow_mult": 1.40, "fog_len": 9.5,
 		"water": Color("#03040c"), "deep_water": Color("#070a1a"),
-		"reef_shadow": Color("#381f5c"), "reef": Color("#543182"),
-		"rim": Color("#2de2c4"), "highlight": Color("#d8fff6"),
+		"reef_shadow": Color("#1a2440"), "reef": Color("#2c3d66"),
+		"rim": Color("#a9c4ff"), "highlight": Color("#f0fcff"),
 		"deposit_tint": Color("#d8fff6"), "snow": Color("#f0fcff"),
+		"cell": 0.0, "surface": "grain", "julia": 0.4, "current": "", "current_amt": 0.0, "caustics": 0.0,
 		"julia_c": Vector2(-0.8, 0.156),
 	},
 	"voidwhale_commons": {
@@ -116,6 +125,7 @@ const BIOME_SPECS := {
 		"reef_shadow": Color("#431d70"), "reef": Color("#622f9e"),
 		"rim": Color("#9e7bff"), "highlight": Color("#e5d8ff"),
 		"deposit_tint": Color("#b699ff"), "snow": Color("#d7c4ff"),
+		"cell": 0.55, "surface": "grain", "julia": 0.8, "current": "gyre", "current_amt": 0.3, "caustics": 0.0,
 		"julia_c": Vector2(-0.70176, -0.3842),
 	},
 	"seedbed": {
@@ -127,6 +137,7 @@ const BIOME_SPECS := {
 		"reef_shadow": Color("#38475c"), "reef": Color("#647c94"),
 		"rim": Color("#c2ede6"), "highlight": Color("#d8fff6"),
 		"deposit_tint": Color("#d8fff6"), "snow": Color("#d8fff6"),
+		"cell": 0.0, "surface": "contour", "julia": 0.6, "current": "", "current_amt": 0.0, "caustics": 0.0,
 		"julia_c": Vector2(0.0, 0.0),
 	},
 }
@@ -188,6 +199,15 @@ var density_bias := 0.0
 var flow_mult := 1.0
 var fog_len := 18.0
 var julia_c := Vector2(-0.8, 0.156)
+var cell_mix := 0.0          # Worley basins (coral pockets / cavern chambers); twin field
+var current_mode := ""       # "", "gyre" or "shear": biome current (CPU only, gameplay)
+var current_amt := 0.0
+
+# Visual-only surface (abyss.gdshader): never affects collision, so no twin.
+const SURFACES := ["grain", "contour", "grid", "facets", "strata"]
+var surface := "grain"
+var julia_amt := 1.0         # open-water Julia filigree strength
+var caustics := 0.0          # sunlit caustic web in open water
 
 # 6-step colour ramp + deposit tint + marine snow
 var water := Color("#0a122e")
@@ -235,6 +255,12 @@ static func from_id(biome_id: String, sub_in_biome: int = 0, biome_span: int = 1
 	b.flow_mult = sp.flow_mult
 	b.fog_len = sp.fog_len
 	b.julia_c = sp.julia_c
+	b.cell_mix = sp.get("cell", 0.0)
+	b.current_mode = sp.get("current", "")
+	b.current_amt = sp.get("current_amt", 0.0)
+	b.surface = sp.get("surface", "grain")
+	b.julia_amt = sp.get("julia", 1.0)
+	b.caustics = sp.get("caustics", 0.0)
 
 	b.water = sp.water
 	b.deep_water = sp.deep_water
@@ -256,6 +282,7 @@ static func from_id(biome_id: String, sub_in_biome: int = 0, biome_span: int = 1
 		b.reef_shadow = b.reef_shadow.lerp(Color(b.reef_shadow.r * cool.r, b.reef_shadow.g * cool.g, minf(1.0, b.reef_shadow.b * cool.b)), cool_t)
 		if biome_id == "twilight_spiral":
 			b.spiral_amt += 0.14 * float(sub_in_biome)
+		b.caustics *= 0.5   # sunlight thins out below the first sublevel
 
 	# Subtle current intensification across NG+ orders while preserving readability.
 	if ng_cycle > 0:
@@ -318,6 +345,11 @@ func enforce_contrast(min_ratio: float = 1.8) -> void:
 		deposit_tint = deposit_tint.lerp(Palette.FOAM, clampf((dep_target - ld) / maxf(0.9 - ld, 0.05), 0.0, 1.0))
 
 
+## Shader index of `surface` (abyss.gdshader `surface_style`).
+func surface_index() -> int:
+	return maxi(0, SURFACES.find(surface))
+
+
 func morphology_dict() -> Dictionary:
 	return {
 		"warp_amt": warp_amt,
@@ -332,6 +364,7 @@ func morphology_dict() -> Dictionary:
 		"spiral_amt": spiral_amt,
 		"radial_amt": radial_amt,
 		"density_bias": density_bias,
+		"cell_mix": cell_mix,
 	}
 
 
@@ -354,6 +387,13 @@ static func lerp_biomes(a: BiomeDef, b: BiomeDef, t: float) -> BiomeDef:
 	out.flow_mult = lerpf(a.flow_mult, b.flow_mult, t)
 	out.fog_len = lerpf(a.fog_len, b.fog_len, t)
 	out.julia_c = a.julia_c.lerp(b.julia_c, t)
+	out.cell_mix = lerpf(a.cell_mix, b.cell_mix, t)
+	out.current_mode = a.current_mode if t < 0.5 else b.current_mode
+	out.current_amt = lerpf(a.current_amt if a.current_mode == out.current_mode else 0.0,
+			b.current_amt if b.current_mode == out.current_mode else 0.0, t)
+	out.surface = a.surface if t < 0.5 else b.surface
+	out.julia_amt = lerpf(a.julia_amt, b.julia_amt, t)
+	out.caustics = lerpf(a.caustics, b.caustics, t)
 	out.water = a.water.lerp(b.water, t)
 	out.deep_water = a.deep_water.lerp(b.deep_water, t)
 	out.reef_shadow = a.reef_shadow.lerp(b.reef_shadow, t)

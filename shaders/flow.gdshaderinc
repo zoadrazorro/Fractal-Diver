@@ -66,6 +66,24 @@ uniform float fd_cantor_mix = 0.0;
 uniform float fd_spiral_amt = 0.0;
 uniform float fd_radial_amt = 0.0;
 uniform float fd_density_bias = 0.0;
+uniform float fd_cell_mix = 0.0;
+
+// Worley F1 (twin of AbyssField.cell_f1): integer-hashed feature points.
+float fd_cell_f1(vec2 p) {
+	vec2 fl = floor(p);
+	ivec2 i = ivec2(fl);
+	vec2 f = p - fl;
+	float best = 8.0;
+	for (int oy = -1; oy <= 1; oy++) {
+		for (int ox = -1; ox <= 1; ox++) {
+			ivec2 c = i + ivec2(ox, oy);
+			float fx = float(ox) + 0.1 + 0.8 * fd_ihash(c);
+			float fy = float(oy) + 0.1 + 0.8 * fd_ihash(c + ivec2(127, 311));
+			best = min(best, length(vec2(fx, fy) - f));
+		}
+	}
+	return best;
+}
 
 // Endless-zoom reef density. Octaves are indexed by absolute number n so that
 // when z_fract wraps 1 -> 0 every octave hands its content to its neighbour:
@@ -97,18 +115,25 @@ float fd_density(vec2 p, float t, float z_floor, float z_fract, float warp_amt, 
 		vec2 u = q * freq + off;
 		float v_fbm = fd_noise(u);
 		float v = mix(v_fbm, clamp(0.86 - abs(2.0 * v_fbm - 1.0), 0.0, 1.0), ridge_mix);
+		// Coarse octaves carry the big shapes: geometric modes dominate there.
+		float coarse = 1.0 - smoothstep(1.5, 3.0, k);
 		if (fd_rect_mix > 0.001) {
 			vec2 cu = fract(u * 0.5);
 			float mbox = max(abs(cu.x - 0.5), abs(cu.y - 0.5)) * 2.0;
-			float v_rect = smoothstep(0.28, 0.44, mbox) * (0.62 + 0.38 * v_fbm);
-			v = mix(v, v_rect, fd_rect_mix);
+			float v_rect = smoothstep(0.28, 0.44, mbox) * mix(0.62 + 0.38 * v_fbm, 1.0, 0.6 * coarse);
+			v = mix(v, v_rect, clamp(fd_rect_mix * (1.0 + 0.45 * coarse), 0.0, 1.0));
 		}
 		if (fd_hex_mix > 0.001) {
 			float h1 = abs(fract(u.x * 0.65) - 0.5) * 2.0;
 			float h2 = abs(fract((u.x * 0.5 + u.y * 0.8660254) * 0.65) - 0.5) * 2.0;
 			float h3 = abs(fract((-u.x * 0.5 + u.y * 0.8660254) * 0.65) - 0.5) * 2.0;
-			float v_hex = clamp(1.0 - min(min(h1, h2), h3) * 1.35, 0.0, 1.0) * (0.55 + 0.45 * v_fbm);
-			v = mix(v, v_hex, fd_hex_mix);
+			float v_hex = clamp(1.0 - min(min(h1, h2), h3) * 1.35, 0.0, 1.0) * mix(0.55 + 0.45 * v_fbm, 1.0, 0.6 * coarse);
+			v = mix(v, v_hex, clamp(fd_hex_mix * (1.0 + 0.45 * coarse), 0.0, 1.0));
+		}
+		float cw = fd_cell_mix * coarse;
+		if (cw > 0.001) {
+			float v_cell = clamp(fd_cell_f1(u * 0.5) * 1.45, 0.0, 1.0) * (0.6 + 0.4 * v_fbm);
+			v = mix(v, v_cell, cw);
 		}
 		if (fd_cantor_mix > 0.001) {
 			float notch = smoothstep(0.18, 0.42, abs(2.0 * v_fbm - 1.0));

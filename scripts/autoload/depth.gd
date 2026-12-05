@@ -45,6 +45,7 @@ var cantor_mix := 0.0
 var spiral_amt := 0.0
 var radial_amt := 0.0
 var density_bias := 0.0
+var cell_mix := 0.0
 var julia_c := Vector2(-0.8, 0.156)
 var tint := Color(1, 1, 1)
 
@@ -104,6 +105,7 @@ func _apply_biome(b: BiomeDefScript) -> void:
 	spiral_amt = b.spiral_amt
 	radial_amt = b.radial_amt
 	density_bias = b.density_bias
+	cell_mix = b.cell_mix
 	julia_c = b.julia_c
 
 
@@ -148,7 +150,7 @@ func density_at(world_pos: Vector2) -> float:
 	var q := AbyssField.wrap_disc(p, AbyssField.R_UNITS)
 	var d := AbyssField.density_disc(
 		p, reef_time, zoom_log, warp_amt, ridge_mix, Game.seed_key(), Game.tide_key(),
-		persist, macro_gain, aniso, rect_mix, hex_mix, cantor_mix, spiral_amt, radial_amt, density_bias
+		persist, macro_gain, aniso, rect_mix, hex_mix, cantor_mix, spiral_amt, radial_amt, density_bias, cell_mix
 	)
 	return d - Game.cove_clearing(q) - Game.channels.carve_field(q)
 
@@ -158,14 +160,14 @@ func raw_density_at(world_pos: Vector2) -> float:
 	var p := to_field(world_pos)
 	var d := AbyssField.density_disc(
 		p, reef_time, zoom_log, warp_amt, ridge_mix, Game.seed_key(), Game.tide_key(),
-		persist, macro_gain, aniso, rect_mix, hex_mix, cantor_mix, spiral_amt, radial_amt, density_bias
+		persist, macro_gain, aniso, rect_mix, hex_mix, cantor_mix, spiral_amt, radial_amt, density_bias, cell_mix
 	)
 	return d - Game.channels.carve_field(AbyssField.wrap_disc(p, AbyssField.R_UNITS))
 
 
 ## Current velocity in field units / s at a world point (slack at the rim).
 func flow_at(world_pos: Vector2) -> Vector2:
-	return AbyssField.flow_disc(to_field(world_pos), time) * biome.flow_mult
+	return AbyssField.flow_disc(to_field(world_pos), time, biome.current_mode, biome.current_amt) * biome.flow_mult
 
 
 ## Scale a world point with this frame's zoom (the Bloom).
