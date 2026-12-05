@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/fitting/module_def.gd" id="1_remora"]
+
+[resource]
+script = ExtResource("1_remora")
+id = "remora_drone"
+name = "Remora Mining Drone"
+slot = "mid"
+stack_group = "drone"
+tree = "wildcard"
+mod_type = "drone"
+pg = 8.0
+logic = 7.0
+rating = 1
+desc = "Mining drone (Frigate/Cruiser bay): auto-mines nearby deposits at 40% yield."

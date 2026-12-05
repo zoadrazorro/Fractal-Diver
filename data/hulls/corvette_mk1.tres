@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="HullDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/fitting/hull_def.gd" id="1_corv"]
+
+[resource]
+script = ExtResource("1_corv")
+id = "corvette_mk1"
+name = "Corvette Diver Mk I"
+hull_class = "corvette"
+pg = 55.0
+logic = 170.0
+max_charge = 380.0
+charge_regen = 24.0
+rating = 2
+high_slots = 3
+mid_slots = 3
+low_slots = 2
+core_slots = 1
+graft_slots = 2
+drone_capacity = 0
+agility = 0.85
+cargo_cap = 250.0
+max_shield = 280.0
+max_armor = 380.0
+max_struct = 350.0
+max_speed = 535.0
+desc = "Fast skirmisher. +5% energy dmg & +4% speed per level; Desperation Curve max +0.2."

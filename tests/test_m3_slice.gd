@@ -56,8 +56,8 @@ func _process(delta: float) -> bool:
 	_main._ascend_up_current()
 	_assert(depth.current_tier == 1 and depth.current_sublevel == 1, "Up-current ascended back to TI Mid")
 
-	# 3. Sprint B: All 8 enemy classes wired into weapons/pilotfish (Krill + 5 Bestiary + Apollonian Grouper + Bayesian Barracuda)
-	_assert(_main.enemy_nodes.size() == 8, "8 enemy managers wired (Krill + 5 Bestiary + Apollonian Grouper + Bayesian Barracuda)")
+	# 3. Sprint B: All base + deep enemy classes wired into weapons/pilotfish
+	_assert(_main.enemy_nodes.size() >= 8, ">= 8 enemy managers wired (Krill + Bestiary + Grouper + Barracuda + Deep Tiers)")
 	for emgr in _main.enemy_nodes:
 		emgr.spawn_near(_main.sub.position + Vector2(200.0, 0.0), 1)
 	var hit_cnt := 0

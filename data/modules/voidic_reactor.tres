@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/fitting/module_def.gd" id="1_vreact"]
+
+[resource]
+script = ExtResource("1_vreact")
+id = "voidic_reactor"
+name = "Voidic Reactor"
+slot = "core"
+stack_group = "core_voidic_reactor"
+tree = "wildcard"
+mod_type = "core_voidic_reactor"
+pg = 0.0
+logic = 0.0
+rating = 5
+desc = "Core Bay: converts Voidic Gas to power Tier V+ modules at full stats (otherwise capped at Tier IV)."

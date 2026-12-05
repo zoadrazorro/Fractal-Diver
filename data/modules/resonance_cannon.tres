@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/fitting/module_def.gd" id="1_resc"]
+
+[resource]
+script = ExtResource("1_resc")
+id = "resonance_cannon"
+name = "Resonance Cannon"
+slot = "high"
+stack_group = "sonic_weapon"
+weapon_size = "light"
+tree = "weapons"
+mod_type = "resonance_weapon"
+pg = 9.0
+logic = 22.0
+charge_cost = 14.0
+rating = 1
+dps = 15.0
+weapon_range = 350.0
+damage_type = "resonance"
+desc = "Sonic cone pulse: +50% vs crystalline/shelled targets; cracks deposits (+10% next Phase-Lock yield)."

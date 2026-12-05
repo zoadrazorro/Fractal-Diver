@@ -110,6 +110,28 @@ var pilot_xp := 0
 var pilot_unspent := 0
 var pilot_attrs: Dictionary = {"hull": 0, "drive": 0, "sync": 0, "cognition": 0}
 
+# M5-M6 progression, mastery, NG+, factions & wanted state
+var skill_ranks: Dictionary = {}
+var synapse_points: Dictionary = {"weapons": 0, "armor": 0, "wildcard": 0}
+var module_mastery: Dictionary = {}
+var bestiary_log: Dictionary = {}
+var ng_cycle: int = 0
+var discovered_tiers: Array[int] = [1]
+var defeated_warlords: Array[String] = []
+var mindvirus_spores: int = 0
+var voidic_gas: float = 0.0
+var recursion_cube_unlocked: bool = false
+var singularity_drive_mk: int = 0
+var hull_skin: String = "default"
+var faction_standing: Dictionary = {
+	"drifters": 0,
+	"corsairs": 0,
+	"recursive_dominion": 0,
+	"null_covenant": 0,
+	"voidbound_clans": 0,
+}
+var wanted_bounty: int = 0
+
 ## Coves carved into the reef: Array of {pos: Vector2 (px), radius_m: float, amp: float}.
 var coves: Array[Dictionary] = []
 
@@ -136,6 +158,9 @@ func build_disc(t: int, s: int) -> void:
 	current_sublevel = clampi(s, 0, WorldLawsScript.sublevel_count(current_tier) - 1)
 	if prev_tier != current_tier:
 		drop_tier_contracts(current_tier)
+	prev_tier = prev_tier
+	if not discovered_tiers.has(current_tier):
+		discovered_tiers.append(current_tier)
 	disc_seed = WorldLawsScript.disc_seed(int(world_seed), current_tier, current_sublevel)
 	layout = DiscLayoutScript.generate(int(world_seed), current_tier, current_sublevel)
 	station_pos = layout.station_pos_m * PX if layout.has_station else STATION_POS
@@ -275,15 +300,26 @@ func bind_blueprint(id: String, tier: int, cost: int) -> bool:
 	return true
 
 
-## Active bow weapons available to cycle; "sonic_emitter" unlocks when fitted.
+const ALL_BOW_WEAPONS := [
+	"dart", "pulse_laser", "sonic_emitter",
+	"lattice_torpedo", "railspike_driver", "depth_charge", "harpoon_gun",
+	"plasma_lance", "julia_projector", "resonance_cannon", "arc_tether",
+	"entropy_ray", "recursion_cannon", "voidic_siphon",
+]
+
+
+## Active bow weapons available to cycle; advanced mounts unlock when fitted.
 func available_weapons() -> Array[String]:
 	var list: Array[String] = ["dart", "pulse_laser"]
-	if "sonic_emitter" in fitted_modules or equipped_weapon == "sonic_emitter":
-		list.append("sonic_emitter")
+	for wid in ALL_BOW_WEAPONS:
+		if wid == "dart" or wid == "pulse_laser":
+			continue
+		if wid in fitted_modules or equipped_weapon == wid:
+			list.append(wid)
 	return list
 
 
-## Cycles active weapon across available bow weapons ("dart", "pulse_laser", and fitted "sonic_emitter").
+## Cycles active weapon across available bow weapons.
 func toggle_weapon() -> String:
 	var list := available_weapons()
 	var idx := list.find(equipped_weapon)
@@ -299,6 +335,28 @@ func weapon_label(id: String) -> String:
 			return "Pulse Laser (Energy)"
 		"sonic_emitter":
 			return "Sonic Emitter (AoE Stun)"
+		"lattice_torpedo":
+			return "Lattice Torpedo (Explosive)"
+		"railspike_driver":
+			return "Railspike Driver (Kinetic)"
+		"depth_charge":
+			return "Depth Charge Rack (Explosive)"
+		"harpoon_gun":
+			return "Harpoon Gun (Tether)"
+		"plasma_lance":
+			return "Plasma Lance (Thermal)"
+		"julia_projector":
+			return "Julia Projector (Desperation)"
+		"resonance_cannon":
+			return "Resonance Cannon (Cone)"
+		"arc_tether":
+			return "Arc Tether (Ionic Chain)"
+		"entropy_ray":
+			return "Entropy Ray (Entropic)"
+		"recursion_cannon":
+			return "Recursion Cannon (Split)"
+		"voidic_siphon":
+			return "Voidic Siphon (Harvester)"
 		_:
 			return "Dart Tube (Kinetic)"
 
@@ -310,6 +368,28 @@ func weapon_short_label(id: String) -> String:
 			return "LASER"
 		"sonic_emitter":
 			return "SONIC"
+		"lattice_torpedo":
+			return "LATTICE"
+		"railspike_driver":
+			return "RAIL"
+		"depth_charge":
+			return "CHARGE"
+		"harpoon_gun":
+			return "HARPOON"
+		"plasma_lance":
+			return "PLASMA"
+		"julia_projector":
+			return "JULIA"
+		"resonance_cannon":
+			return "RESONANCE"
+		"arc_tether":
+			return "ARC"
+		"entropy_ray":
+			return "ENTROPY"
+		"recursion_cannon":
+			return "RECUR"
+		"voidic_siphon":
+			return "SIPHON"
 		_:
 			return "DART"
 
@@ -428,12 +508,211 @@ func drop_tier_contracts(new_tier: int) -> int:
 
 func adjust_standing(delta_drifter: int, delta_align: int) -> void:
 	drifter_standing = clampi(drifter_standing + delta_drifter, -100, 100)
+	faction_standing["drifters"] = drifter_standing
 	if faction_pirate_locked:
 		# Faction Enforcement: Honor Guard oath caps alignment cleanly below Corsair territory.
 		alignment = clampi(alignment + delta_align, -100, 0)
 	else:
 		alignment = clampi(alignment + delta_align, -100, 100)
 	standing_changed.emit()
+
+
+## Adjust Explorer (-100) <-> Outlaw (+100) alignment, respecting Honor Guard lockout.
+func adjust_alignment(delta: int) -> String:
+	if faction_pirate_locked:
+		alignment = clampi(alignment + delta, -100, 0)
+	else:
+		alignment = clampi(alignment + delta, -100, 100)
+	standing_changed.emit()
+	return alignment_rank()
+
+
+## Current Alignment Rank label per GDD §17.7.
+func alignment_rank() -> String:
+	if alignment <= -61:
+		return "Explorer"
+	if alignment <= -21:
+		return "Pathfinder"
+	if alignment <= 20:
+		return "Diver"
+	if alignment <= 60:
+		return "Corsair"
+	return "Outlaw"
+
+
+## Station price multiplier from Alignment Rank (GDD §17.7).
+func price_multiplier() -> float:
+	match alignment_rank():
+		"Explorer":
+			return 0.85
+		"Pathfinder":
+			return 0.93
+		"Corsair", "Outlaw":
+			return 1.15
+		_:
+			return 1.0
+
+
+## Adjust standing for any faction ("drifters", "corsairs", "recursive_dominion", "null_covenant", "voidbound_clans").
+func adjust_faction_standing(faction_id: String, delta: int) -> int:
+	var val := clampi(int(faction_standing.get(faction_id, 0)) + delta, -100, 100)
+	faction_standing[faction_id] = val
+	if faction_id == "drifters":
+		drifter_standing = val
+	standing_changed.emit()
+	return val
+
+
+## Increase Wanted Bounty for Outlaw acts (GDD §17.7).
+func add_wanted_bounty(amount: int) -> int:
+	if amount <= 0:
+		return wanted_bounty
+	wanted_bounty += amount
+	standing_changed.emit()
+	return wanted_bounty
+
+
+## Pay off active Wanted Bounty at a haven fence or station amnesty terminal.
+func pay_bounty(use_wallet: bool = false) -> Dictionary:
+	if wanted_bounty <= 0:
+		return {"ok": false, "reason": "No active bounty."}
+	var cost := wanted_bounty
+	if use_wallet:
+		if wallet_qbits < cost:
+			return {"ok": false, "reason": "Need %d Wallet Qbits to clear bounty." % cost}
+		wallet_qbits -= cost
+		wallet_changed.emit(wallet_qbits)
+	else:
+		if qbits + wallet_qbits < cost:
+			return {"ok": false, "reason": "Need %d Qbits to clear bounty." % cost}
+		var from_bank := mini(qbits, cost)
+		var from_wallet := cost - from_bank
+		if from_bank > 0:
+			qbits -= from_bank
+			qbits_changed.emit(qbits)
+		if from_wallet > 0:
+			wallet_qbits -= from_wallet
+			wallet_changed.emit(wallet_qbits)
+	wanted_bounty = 0
+	standing_changed.emit()
+	return {"ok": true, "paid": cost}
+
+
+## Record bestiary scan/kill counts (GDD §19.1: weakness unlocks at 3 scans or 5 kills).
+func record_bestiary(eid: String, scanned: bool = false, killed: bool = false) -> Dictionary:
+	if eid == "":
+		return {}
+	var entry: Dictionary = (bestiary_log.get(eid, {"scans": 0, "kills": 0}) as Dictionary).duplicate()
+	if scanned:
+		entry["scans"] = int(entry.get("scans", 0)) + 1
+	if killed:
+		entry["kills"] = int(entry.get("kills", 0)) + 1
+	entry["weakness_unlocked"] = int(entry.get("scans", 0)) >= 3 or int(entry.get("kills", 0)) >= 5
+	bestiary_log[eid] = entry
+	return entry
+
+
+## Highest Clearance Tier discovered in the current cycle.
+func clearance_tier() -> int:
+	var best := maxi(1, current_tier)
+	for t in discovered_tiers:
+		best = maxi(best, int(t))
+	return best
+
+
+## Permanent +7% multiplicative Recursion Bonus per completed NG+ cycle (GDD §18.2).
+func recursion_bonus() -> float:
+	return pow(1.07, float(maxi(0, ng_cycle)))
+
+
+func _mastery_tree_for(family_id: String, explicit_tree: String = "") -> String:
+	if explicit_tree in ["weapons", "armor", "wildcard"]:
+		return explicit_tree
+	var mod_spec := ModuleDef.get_module(family_id)
+	if mod_spec != null:
+		match mod_spec.slot:
+			"high":
+				return "weapons"
+			"low":
+				return "armor"
+			"mid":
+				return "wildcard"
+	var fid := family_id.to_lower()
+	for kw in ["torpedo", "dart", "rail", "plasma", "laser", "arc", "lance", "cannon", "sonic", "harpoon", "gun", "weapon"]:
+		if fid.contains(kw):
+			return "weapons"
+	for kw in ["shield", "armor", "armour", "plat", "bulkhead", "repair", "hardener", "membrane", "firewall", "hull"]:
+		if fid.contains(kw):
+			return "armor"
+	return "wildcard"
+
+
+## Grant Module Mastery XP (GDD §15.1): +2% primary stat & +1 Synapse Point per level,
+## capped at the player's Clearance Tier (5 levels per NG+ tier band).
+func grant_mastery_xp(family_id: String, xp_amt: int, explicit_tree: String = "") -> Dictionary:
+	if family_id == "" or xp_amt <= 0:
+		return {}
+	var tree := _mastery_tree_for(family_id, explicit_tree)
+	var entry: Dictionary = (module_mastery.get(family_id, {"level": 0, "xp": 0, "tree": tree}) as Dictionary).duplicate()
+	var lvl := int(entry.get("level", 0))
+	var xp := int(entry.get("xp", 0)) + xp_amt
+	var cap := clearance_tier()
+	var gained := 0
+	while lvl < cap:
+		var need := 100 * (lvl + 1)
+		if xp < need:
+			break
+		xp -= need
+		lvl += 1
+		gained += 1
+		synapse_points[tree] = int(synapse_points.get(tree, 0)) + 1
+	if lvl >= cap:
+		xp = mini(xp, 100 * (lvl + 1) - 1)
+	entry["level"] = lvl
+	entry["xp"] = xp
+	entry["tree"] = tree
+	module_mastery[family_id] = entry
+	if gained > 0:
+		_sync_player_sub()
+		pilot_changed.emit()
+	return {
+		"family_id": family_id,
+		"tree": tree,
+		"level": lvl,
+		"xp": xp,
+		"gained_levels": gained,
+		"stat_bonus": 0.02 * float(lvl),
+		"capped": lvl >= cap,
+	}
+
+
+## Unlock a Skill Tree node (GDD §15.1-15.5) spending 1 Synapse Point in `tree`.
+func unlock_skill_node(tree: String, branch: String, row: int) -> Dictionary:
+	if not (tree in ["weapons", "armor", "wildcard"]):
+		return {"ok": false, "reason": "Unknown skill tree '%s'." % tree}
+	if branch == "" or row < 1:
+		return {"ok": false, "reason": "Invalid branch or row."}
+	if row > clearance_tier():
+		return {"ok": false, "reason": "Row %d requires Clearance Tier %d." % [row, row]}
+	var key := "%s:%s:%d" % [tree, branch, row]
+	if int(skill_ranks.get(key, 0)) > 0:
+		return {"ok": false, "reason": "Node '%s' already unlocked." % key}
+	if row > 1:
+		var prev_key := "%s:%s:%d" % [tree, branch, row - 1]
+		if int(skill_ranks.get(prev_key, 0)) <= 0:
+			return {"ok": false, "reason": "Unlock row %d in '%s' first." % [row - 1, branch]}
+	var avail := int(synapse_points.get(tree, 0))
+	if avail < 1:
+		return {"ok": false, "reason": "No %s Synapse Points available." % tree.capitalize()}
+	synapse_points[tree] = avail - 1
+	skill_ranks[key] = 1
+	_sync_player_sub()
+	pilot_changed.emit()
+	return {"ok": true, "node": key, "tree": tree, "branch": branch, "row": row, "rank": 1}
+
+
+func has_skill_node(tree: String, branch: String, row: int) -> bool:
+	return int(skill_ranks.get("%s:%s:%d" % [tree, branch, row], 0)) > 0
 
 
 ## Grant a module item dict into station/cargo storage with a unique id.
@@ -721,8 +1000,24 @@ func finish_expedition(outcome: String) -> Dictionary:
 					"expeditions": 0,
 				})
 		elif last_damage_source == "mindvirus":
-			# Tier III+ stub: Mindvirus devours the hull itself (§7.3).
+			# Mindvirus devours the hull itself and its fitted modules (GDD §7.3, §24).
 			stats["hull_devoured"] = true
+			stats["devoured_hull_id"] = hull_id
+			stats["devoured_modules"] = Array(fitted_modules).duplicate()
+			fitted_modules.clear()
+			fitted_items.clear()
+			if equipped_weapon == "sonic_emitter":
+				equipped_weapon = "dart"
+			if hull_id != "diver_mk1":
+				owned_hulls.erase(hull_id)
+				if not owned_hulls.has("diver_mk1"):
+					owned_hulls.append("diver_mk1")
+				hull_id = "diver_mk1"
+			else:
+				if not owned_hulls.has("diver_mk1"):
+					owned_hulls.append("diver_mk1")
+				hull_id = "diver_mk1"
+			inventory_changed.emit()
 	else:
 		var sale := _compute_cargo_sale()
 		var earned: int = sale.earned
@@ -844,6 +1139,20 @@ func reset_new_game(slot_idx: int, new_seed: float = 1337.0) -> void:
 	pilot_xp = 0
 	pilot_unspent = 0
 	pilot_attrs = {"hull": 0, "drive": 0, "sync": 0, "cognition": 0}
+	skill_ranks.clear()
+	synapse_points = {"weapons": 0, "armor": 0, "wildcard": 0}
+	module_mastery.clear()
+	bestiary_log.clear()
+	ng_cycle = 0
+	discovered_tiers = [1]
+	defeated_warlords.clear()
+	mindvirus_spores = 0
+	voidic_gas = 0.0
+	recursion_cube_unlocked = false
+	singularity_drive_mk = 0
+	hull_skin = "default"
+	faction_standing = {"drifters": 0, "corsairs": 0, "recursive_dominion": 0, "null_covenant": 0, "voidbound_clans": 0}
+	wanted_bounty = 0
 	last_route = PackedVector2Array()
 	last_deaths = PackedVector2Array()
 	last_deposits = PackedVector2Array()
@@ -908,6 +1217,20 @@ func save_slot(slot_idx: int = -1) -> bool:
 		"pilot_xp": pilot_xp,
 		"pilot_unspent": pilot_unspent,
 		"pilot_attrs": pilot_attrs,
+		"skill_ranks": skill_ranks,
+		"synapse_points": synapse_points,
+		"module_mastery": module_mastery,
+		"bestiary_log": bestiary_log,
+		"ng_cycle": ng_cycle,
+		"discovered_tiers": Array(discovered_tiers),
+		"defeated_warlords": Array(defeated_warlords),
+		"mindvirus_spores": mindvirus_spores,
+		"voidic_gas": voidic_gas,
+		"recursion_cube_unlocked": recursion_cube_unlocked,
+		"singularity_drive_mk": singularity_drive_mk,
+		"hull_skin": hull_skin,
+		"faction_standing": faction_standing,
+		"wanted_bounty": wanted_bounty,
 	}
 	var path := _slot_path(s)
 	var tmp_path := path + ".tmp"
@@ -1008,10 +1331,43 @@ func load_slot(slot_idx: int) -> bool:
 		if gr is Dictionary:
 			grudges.append(gr as Dictionary)
 	_next_item_uid = maxi(1, int(d.get("next_item_uid", 1)))
-	pilot_level = clampi(int(d.get("pilot_level", 1)), 1, PilotStatsScript.max_level(0))
+	pilot_level = clampi(int(d.get("pilot_level", 1)), 1, PilotStatsScript.max_level(int(d.get("ng_cycle", 0))))
 	pilot_xp = maxi(0, int(d.get("pilot_xp", 0)))
 	pilot_unspent = maxi(0, int(d.get("pilot_unspent", 0)))
 	pilot_attrs = PilotStatsScript.sanitize_attrs(d.get("pilot_attrs", {}))
+	skill_ranks = (d.get("skill_ranks", {}) as Dictionary).duplicate(true) if d.get("skill_ranks") is Dictionary else {}
+	synapse_points = {"weapons": 0, "armor": 0, "wildcard": 0}
+	var sp_raw: Variant = d.get("synapse_points", {})
+	if sp_raw is Dictionary:
+		for sk in ["weapons", "armor", "wildcard"]:
+			synapse_points[sk] = maxi(0, int((sp_raw as Dictionary).get(sk, 0)))
+	module_mastery = (d.get("module_mastery", {}) as Dictionary).duplicate(true) if d.get("module_mastery") is Dictionary else {}
+	bestiary_log = (d.get("bestiary_log", {}) as Dictionary).duplicate(true) if d.get("bestiary_log") is Dictionary else {}
+	ng_cycle = maxi(0, int(d.get("ng_cycle", 0)))
+	discovered_tiers.clear()
+	for dt in d.get("discovered_tiers", [1]):
+		var dt_i := maxi(1, int(dt))
+		if not discovered_tiers.has(dt_i):
+			discovered_tiers.append(dt_i)
+	if not discovered_tiers.has(1):
+		discovered_tiers.append(1)
+	defeated_warlords.clear()
+	for dw in d.get("defeated_warlords", []):
+		defeated_warlords.append(str(dw))
+	mindvirus_spores = maxi(0, int(d.get("mindvirus_spores", 0)))
+	voidic_gas = maxf(0.0, float(d.get("voidic_gas", 0.0)))
+	recursion_cube_unlocked = bool(d.get("recursion_cube_unlocked", false))
+	singularity_drive_mk = maxi(0, int(d.get("singularity_drive_mk", 0)))
+	var hs := str(d.get("hull_skin", "default"))
+	hull_skin = hs if hs in ["default", "explorer", "outlaw", "aleph"] else "default"
+	faction_standing = {"drifters": drifter_standing, "corsairs": 0, "recursive_dominion": 0, "null_covenant": 0, "voidbound_clans": 0}
+	var fs_raw: Variant = d.get("faction_standing", {})
+	if fs_raw is Dictionary:
+		for fk in faction_standing.keys():
+			if (fs_raw as Dictionary).has(fk):
+				faction_standing[fk] = clampi(int((fs_raw as Dictionary).get(fk, 0)), -100, 100)
+	faction_standing["drifters"] = drifter_standing
+	wanted_bounty = maxi(0, int(d.get("wanted_bounty", 0)))
 	docked = false
 	dock_kind = "station"
 	docked_pod = {}

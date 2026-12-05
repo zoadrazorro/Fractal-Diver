@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/fitting/module_def.gd" id="1_ahook"]
+
+[resource]
+script = ExtResource("1_ahook")
+id = "anchor_hook"
+name = "Anchor Hook"
+slot = "mid"
+stack_group = "anchor_hook"
+tree = "wildcard"
+mod_type = "ewar"
+pg = 3.0
+logic = 18.0
+rating = 1
+desc = "Warp scrambler: target cannot dash, burrow, or flee. Essential vs Leviathans."

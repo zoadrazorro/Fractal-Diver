@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/fitting/module_def.gd" id="1_qad"]
+
+[resource]
+script = ExtResource("1_qad")
+id = "qad_drive"
+name = "Quantum Alcubierre Drive"
+slot = "core"
+stack_group = "core_qad"
+tree = "wildcard"
+mod_type = "core_qad"
+pg = 0.0
+logic = 0.0
+rating = 2
+desc = "Core Bay: leave an Artifact from anywhere (15 s spool) or warp between discovered Benthic Stations."

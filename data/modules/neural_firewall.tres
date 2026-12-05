@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/fitting/module_def.gd" id="1_nfwall"]
+
+[resource]
+script = ExtResource("1_nfwall")
+id = "neural_firewall"
+name = "Neural Firewall"
+slot = "mid"
+stack_group = "neural_firewall"
+tree = "wildcard"
+mod_type = "defense"
+pg = 2.0
+logic = 35.0
+rating = 1
+desc = "Survive one lethal Mindvirus hit at 1 structure. 5-minute cooldown."

@@ -22,6 +22,7 @@ var title_card: Control
 var enemy_nodes: Array[Node2D] = []
 var grouper_node: Node2D
 var barracuda_node: Node2D
+var deep_bosses: Node2D
 
 var stratum_idx := 0
 var stratum_data: Dictionary = {}
@@ -117,8 +118,13 @@ func _populate_stratum_world(tier: int, mods: Dictionary) -> void:
 		boss_spawned = true
 		grouper_node.call("spawn_variant", (stratum_data.get("boss_pos_m", Vector2(220, 0)) as Vector2) * AbyssField.PX_PER_M, "unique", 1)
 		Audio.play_cue("boss_roar", 0.04, 0.0)
-	elif stratum_idx >= 2 and tier >= 4 and barracuda_node != null:
-		barracuda_node.call("spawn_near", center, clampi(roundi(2.0 * e_mult), 1, 4))
+	elif stratum_idx >= 2 and deep_bosses != null:
+		if tier == 3 and deep_bosses.has_method("spawn_leviathan"):
+			deep_bosses.call("spawn_leviathan", center + Vector2(540.0, 0.0), tier)
+		elif tier >= 5 and deep_bosses.has_method("spawn_voidwhale_pod"):
+			deep_bosses.call("spawn_voidwhale_pod", center + Vector2(460.0, 0.0), tier)
+		elif tier >= 4 and barracuda_node != null:
+			barracuda_node.call("spawn_near", center, clampi(roundi(2.0 * e_mult), 1, 4))
 
 
 func _process(delta: float) -> void:

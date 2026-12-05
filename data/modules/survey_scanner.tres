@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/fitting/module_def.gd" id="1_surv"]
+
+[resource]
+script = ExtResource("1_surv")
+id = "survey_scanner"
+name = "Survey Scanner"
+slot = "mid"
+stack_group = "survey_scanner"
+tree = "wildcard"
+mod_type = "scanner"
+pg = 1.0
+logic = 18.0
+rating = 1
+sonar_bonus = 0.15
+desc = "Scans deposits to preview Phase-Lock pattern and Data Crystal chance; identifies loot in 3 s."

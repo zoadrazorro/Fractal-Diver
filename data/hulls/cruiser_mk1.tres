@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="HullDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/fitting/hull_def.gd" id="1_crui"]
+
+[resource]
+script = ExtResource("1_crui")
+id = "cruiser_mk1"
+name = "Cruiser Diver Mk I"
+hull_class = "cruiser"
+pg = 180.0
+logic = 420.0
+max_charge = 1100.0
+charge_regen = 54.0
+rating = 4
+high_slots = 6
+mid_slots = 5
+low_slots = 5
+core_slots = 2
+graft_slots = 3
+drone_capacity = 5
+agility = 0.35
+cargo_cap = 1000.0
+max_shield = 1100.0
+max_armor = 1600.0
+max_struct = 1400.0
+max_speed = 340.0
+desc = "Heavy tank, 5-drone carrier, and flagship with 2 Core slots and -50% Warp Home spool."

@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/fitting/module_def.gd" id="1_eorg"]
+
+[resource]
+script = ExtResource("1_eorg")
+id = "echo_organ_graft"
+name = "Echo Organ Graft"
+slot = "graft"
+stack_group = "echo_organ_graft"
+tree = "wildcard"
+mod_type = "graft"
+pg = 0.0
+logic = 0.0
+rating = 1
+sonar_bonus = 0.3
+lock_band_bonus = 0.05
+desc = "Permanent Hull Graft: +30% sonar range, Phase-Lock +1 s, +10% signature. Destroyed if unfitted."

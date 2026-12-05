@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/fitting/module_def.gd" id="1_ltorp"]
+
+[resource]
+script = ExtResource("1_ltorp")
+id = "lattice_torpedo"
+name = "Lattice Torpedo Launcher"
+slot = "high"
+stack_group = "torpedo_weapon"
+weapon_size = "light"
+tree = "weapons"
+mod_type = "torpedo"
+pg = 8.0
+logic = 20.0
+rating = 1
+dps = 18.0
+weapon_range = 700.0
+damage_type = "explosive"
+desc = "Sierpinski split: bursts into 3 bomblets; at Mk III+ each splits again (9)."

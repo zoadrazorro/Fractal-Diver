@@ -10,6 +10,9 @@ const AgentSystemScript := preload("res://scripts/quests/agent_system.gd")
 const DESPAWN_DIST := 2650.0
 const DEFAULT_HIT_RADIUS := 16.0
 const SUB_HIT_RADIUS := 16.0
+const MINDVIRUS_MAGENTA := Color("#ff2e88")
+const MINDVIRUS_GLYPHS := ["¿", "¤", "§"]
+const FIREWALL_COOLDOWN_MS := 300000
 const ENEMY_AFFIXES := ["Swift", "Brutal", "Shell-Plated", "Branching", "Vampiric", "Charge-Burn"]
 const UNIQUE_ADJECTIVES := ["Gnarled", "Abyssal", "Echoing", "Trenchborn", "Phase-Bent", "Recursive"]
 const UNIQUE_EPITHETS := ["the Unbending", "the Cold", "the Sharp", "the Mirror-Eye", "the Endless"]
@@ -45,6 +48,30 @@ func _on_sublevel_changed(_t: int, _s: int, _b: RefCounted) -> void:
 
 func enemy_id() -> String:
 	return "enemy"
+
+
+func enemy_id_for_entity(_e: Dictionary) -> String:
+	return enemy_id()
+
+
+func is_mindvirus_innate() -> bool:
+	return false
+
+
+func is_miniboss() -> bool:
+	return false
+
+
+func is_boss() -> bool:
+	return false
+
+
+func is_boss_entity(_e: Dictionary) -> bool:
+	return is_boss()
+
+
+func is_miniboss_entity(_e: Dictionary) -> bool:
+	return is_miniboss()
 
 
 func base_hp() -> float:
@@ -103,6 +130,29 @@ func scaled_damage(tier: int = -1) -> float:
 func count_cap(tier: int = -1) -> int:
 	var t := active_tier() if tier < 1 else tier
 	return mini(max_local_cap(), WorldLawsScript.enemy_count_cap(t))
+
+
+## GDD §7.3 & §20: Mindvirus frequency max(0, 0.03 * (k - 2 + c)), x3 under mindvirus_bloom.
+func mindvirus_chance(tier: int = -1) -> float:
+	var t := active_tier() if tier < 1 else tier
+	var chance := WorldLawsScript.mindvirus_chance(t)
+	if Game.has_method("in_artifact") and Game.in_artifact():
+		var art: Dictionary = Game.active_artifact
+		var mods: Variant = art.get("modifiers", [])
+		var summary: Variant = art.get("mods_summary", {})
+		var mult := 1.0
+		if summary is Dictionary:
+			if bool((summary as Dictionary).get("all_mindvirus", false)):
+				return 1.0
+			mult = maxf(mult, float((summary as Dictionary).get("mindvirus_mult", 1.0)))
+		if mods is Array:
+			var mod_arr := mods as Array
+			if "the_infection" in mod_arr:
+				return 1.0
+			if "mindvirus_bloom" in mod_arr:
+				mult = maxf(mult, 3.0)
+		chance = minf(0.60, chance * mult)
+	return chance
 
 
 # ── Contract D Target & Spawn API ────────────────────────────────────────────
@@ -179,17 +229,45 @@ func nearest(at: Vector2, max_dist: float) -> Dictionary:
 	return best
 
 
+func _infer_damage_type(radius: float, dmg_type: String) -> String:
+	if dmg_type != "":
+		return dmg_type.to_lower()
+	var eq: Variant = Game.get("equipped_weapon")
+	if eq is String:
+		if eq == "sonic_emitter":
+			return "resonance"
+		if eq == "pulse_laser":
+			return "thermal"
+		if eq == "dart":
+			return "kinetic"
+	if radius >= 90.0:
+		return "aoe"
+	return "kinetic"
+
+
+func _effective_damage(e: Dictionary, amount: float, _dmg_type: String, _hit_pos: Vector2) -> float:
+	var eff_dmg := amount
+	var aff: Array = e.get("affixes", [])
+	if "Shell-Plated" in aff:
+		eff_dmg *= 0.75
+	return eff_dmg
+
+
 func damage_area(at: Vector2, radius: float, amount: float) -> int:
+	return damage_area_typed(at, radius, amount, "")
+
+
+func damage_area_typed(at: Vector2, radius: float, amount: float, dmg_type: String = "") -> int:
 	var kills := 0
+	var resolved_type := _infer_damage_type(radius, dmg_type)
 	for e in enemies:
 		if float(e.get("hp", 0.0)) <= 0.0:
 			continue
 		var eff_r := radius + float(e.get("hit_radius", hit_radius()))
 		if at.distance_to(e.pos) <= eff_r:
-			var eff_dmg := amount
-			var aff: Array = e.get("affixes", [])
-			if "Shell-Plated" in aff:
-				eff_dmg *= 0.75
+			var eff_dmg := _effective_damage(e, amount, resolved_type, at)
+			if eff_dmg <= 0.0:
+				continue
 			e.hp -= eff_dmg
 			e.hit = 0.16
 			_on_damaged(e, eff_dmg)
@@ -228,6 +306,7 @@ func _pick_open_spawn(center: Vector2, dist_range: Vector2, station_safe_r: floa
 
 
 func _make_entity(pos: Vector2, tier: int) -> Dictionary:
+	var mv := is_mindvirus_innate() or (randf() < mindvirus_chance(tier))
 	return {
 		"pos": pos,
 		"vel": Vector2.ZERO,
@@ -244,6 +323,7 @@ func _make_entity(pos: Vector2, tier: int) -> Dictionary:
 		"affixes": [],
 		"dmg_mult": 1.0,
 		"variant_name": "",
+		"mindvirus": mv,
 	}
 
 
@@ -255,13 +335,58 @@ func _on_killed(_e: Dictionary) -> void:
 	pass
 
 
+func _grant_mindvirus_spores(count: int) -> void:
+	if count <= 0:
+		return
+	if "mindvirus_spores" in Game:
+		Game.mindvirus_spores = int(Game.mindvirus_spores) + count
+		Game.inventory_changed.emit()
+	elif Game.has_method("add_exotic"):
+		Game.call("add_exotic", "mindvirus_spores", count)
+	elif Game.has_method("add_mindvirus_spores"):
+		Game.call("add_mindvirus_spores", count)
+	elif Game.get("consumables") is Dictionary:
+		Game.consumables["mindvirus_spores"] = int(Game.consumables.get("mindvirus_spores", 0)) + count
+		Game.inventory_changed.emit()
+
+
+func _grant_voidic_gas(count: int) -> void:
+	if count <= 0:
+		return
+	if "voidic_gas" in Game:
+		Game.voidic_gas = float(Game.voidic_gas) + float(count)
+		Game.inventory_changed.emit()
+	elif Game.has_method("add_exotic"):
+		Game.call("add_exotic", "voidic_gas", count)
+	elif Game.has_method("add_voidic_gas"):
+		Game.call("add_voidic_gas", count)
+	elif Game.get("consumables") is Dictionary:
+		Game.consumables["voidic_gas"] = int(Game.consumables.get("voidic_gas", 0)) + count
+		Game.inventory_changed.emit()
+
+
+func _drop_special_loot(_e: Dictionary, _tier: int) -> void:
+	pass
+
+
 func _record_kill_and_loot(e: Dictionary, tier: int) -> void:
-	var eid := enemy_id()
+	var eid := enemy_id_for_entity(e)
 	var rarity := str(e.get("rarity", "normal"))
+	var mini_flag := is_miniboss_entity(e) or bool(e.get("is_miniboss", false))
+	var boss_flag := is_boss_entity(e) or bool(e.get("is_boss", false))
 	AgentSystemScript.record_event("kill_hostile", 1)
-	if eid == "apollonian_grouper" and str(e.get("kind", "")) != "circle_fish":
+	if Game.has_method("record_bestiary") and not bool(e.get("skip_bestiary", false)):
+		Game.call("record_bestiary", eid, false, true)
+	if bool(e.get("mindvirus", false)) and not bool(e.get("skip_spores", false)):
+		var spore_cnt := 2 if (mini_flag or boss_flag or eid == "mindvirus_lamprey") else 1
+		_grant_mindvirus_spores(spore_cnt)
+	if boss_flag:
+		Game.add_xp(360 * tier, "kill_boss_" + eid)
+	elif eid == "apollonian_grouper" and str(e.get("kind", "")) != "circle_fish":
 		Game.add_xp(110 * tier, "kill_grouper")
-	elif str(e.get("kind", "")) == "circle_fish":
+	elif mini_flag:
+		Game.add_xp(140 * tier, "kill_miniboss_" + eid)
+	elif str(e.get("kind", "")) == "circle_fish" or bool(e.get("is_minion", false)):
 		Game.add_xp(10 * tier, "kill_minion")
 	elif rarity == "unique":
 		Game.add_xp(135 * tier, "kill_unique")
@@ -274,13 +399,23 @@ func _record_kill_and_loot(e: Dictionary, tier: int) -> void:
 	elif eid == "apollonian_grouper" and str(e.get("kind", "")) != "circle_fish":
 		AgentSystemScript.record_event("kill_grouper", 1)
 	if loot_drops == null or not is_instance_valid(loot_drops):
+		_drop_special_loot(e, tier)
 		return
-	if eid == "apollonian_grouper" and str(e.get("kind", "")) != "circle_fish":
+	if boss_flag:
+		loot_drops.call("spawn_qbits", e.pos, 75 + tier * 24)
+		loot_drops.call("spawn_crystal", e.pos, tier, 2)
+		loot_drops.call("spawn_module", e.pos, tier, "rare", false, "rare")
+		if loot_drops.has_method("spawn_artifact"):
+			loot_drops.call("spawn_artifact", e.pos + Vector2(24.0, 0.0), tier, true)
+		_drop_special_loot(e, tier)
+		return
+	if mini_flag or (eid == "apollonian_grouper" and str(e.get("kind", "")) != "circle_fish"):
 		loot_drops.call("spawn_qbits", e.pos, 26 + tier * 10)
 		loot_drops.call("spawn_crystal", e.pos, tier, 1)
 		loot_drops.call("spawn_module", e.pos, tier, "uncommon", false, "uncommon")
 		if loot_drops.has_method("spawn_artifact"):
 			loot_drops.call("spawn_artifact", e.pos + Vector2(20, 0), tier, false)
+		_drop_special_loot(e, tier)
 		return
 	if rarity == "unique":
 		loot_drops.call("spawn_qbits", e.pos, randi_range(18, 32) * tier)
@@ -299,6 +434,7 @@ func _record_kill_and_loot(e: Dictionary, tier: int) -> void:
 		loot_drops.call("spawn_qbits", e.pos, randi_range(5, 12) * tier)
 	if LootDrops.roll(0.22):
 		loot_drops.call("spawn_module", e.pos, tier, "", false)
+	_drop_special_loot(e, tier)
 
 
 # ── Main Simulation Loop ─────────────────────────────────────────────────────
@@ -402,11 +538,11 @@ func _step_projectiles(delta: float) -> void:
 			var dist := sub.position.distance_to(p.pos)
 			if not bool(p.get("hit_done", false)) and absf(dist - r) <= float(p.get("thickness", 12.0)) + SUB_HIT_RADIUS * 0.5:
 				p.hit_done = true
-				_damage_sub(float(p.dmg))
+				_damage_sub_resolved(float(p.dmg), "krill_bite", bool(p.get("mindvirus", false)), str(p.get("eid", enemy_id())))
 		else:
 			p.pos = p.pos + (p.vel as Vector2) * delta + Depth.flow_at(p.pos) * 16.0 * delta
 			if sub.position.distance_to(p.pos) <= float(p.get("radius", 8.0)) + SUB_HIT_RADIUS:
-				_damage_sub(float(p.dmg))
+				_damage_sub_resolved(float(p.dmg), "krill_bite", bool(p.get("mindvirus", false)), str(p.get("eid", enemy_id())))
 				projectiles.remove_at(i)
 				continue
 			if Depth.density_at(p.pos) >= Depth.reef_threshold + 0.03:
@@ -434,29 +570,76 @@ func _advect_move(pos: Vector2, vel: Vector2, delta: float, avoid_reef: bool = t
 	return pos + flow * 0.25 * delta
 
 
-func _damage_sub(amount: float, sfx: String = "krill_bite") -> void:
+func _is_sub_mindvirus_immune() -> bool:
+	if sub == null:
+		return false
+	if sub.has_method("is_mindvirus_immune") and sub.call("is_mindvirus_immune") == true:
+		return true
+	if sub.get("mindvirus_immune") == true or Game.get("mindvirus_immune") == true:
+		return true
+	return false
+
+
+func _apply_mindvirus_hit(amount: float, is_mv: bool, base_source: String) -> Dictionary:
+	if not is_mv or _is_sub_mindvirus_immune():
+		return {"amount": amount, "source": base_source}
+	var eff_amt := amount
+	if sub != null and sub.get("structure") != null:
+		var total_hp := maxf(0.0, float(sub.get("shield"))) + maxf(0.0, float(sub.get("armor"))) + maxf(0.0, float(sub.get("structure")))
+		if eff_amt >= total_hp:
+			var saved := false
+			if sub.has_method("try_neural_firewall") and bool(sub.call("try_neural_firewall")):
+				saved = true
+			elif Game.has_method("try_neural_firewall") and bool(Game.call("try_neural_firewall")):
+				saved = true
+			else:
+				var fitted: Variant = Game.get("fitted_modules")
+				if fitted is Array and ("neural_firewall" in (fitted as Array)):
+					var now_ms := Time.get_ticks_msec()
+					var ready_ms := int(Game.get_meta("_neural_firewall_ready_ms", 0))
+					if now_ms >= ready_ms:
+						Game.set_meta("_neural_firewall_ready_ms", now_ms + FIREWALL_COOLDOWN_MS)
+						saved = true
+			if saved:
+				eff_amt = maxf(0.0, total_hp - 1.0)
+	return {"amount": eff_amt, "source": "mindvirus"}
+
+
+func _damage_sub_resolved(amount: float, sfx: String, is_mv: bool, base_source: String) -> void:
 	if not sub or Game.docked:
 		return
-	var eff_amt := amount * float(_step_entity_ref.get("dmg_mult", 1.0))
-	var aff: Array = _step_entity_ref.get("affixes", [])
-	if "Vampiric" in aff and not _step_entity_ref.is_empty():
-		var mhp := float(_step_entity_ref.get("max_hp", 20.0))
-		_step_entity_ref["hp"] = minf(mhp, float(_step_entity_ref.get("hp", mhp)) + mhp * 0.12)
+	var res := _apply_mindvirus_hit(amount, is_mv, base_source)
+	sub.call("take_damage", float(res.amount), str(res.source))
+	Audio.play_sfx(sfx, 0.06, -1.5)
+
+
+func _damage_sub(amount: float, sfx: String = "krill_bite", entity_ref: Dictionary = {}) -> void:
+	if not sub or Game.docked:
+		return
+	var ref := entity_ref if not entity_ref.is_empty() else _step_entity_ref
+	var eff_amt := amount * float(ref.get("dmg_mult", 1.0))
+	var aff: Array = ref.get("affixes", [])
+	if "Vampiric" in aff and not ref.is_empty():
+		var mhp := float(ref.get("max_hp", 20.0))
+		ref["hp"] = minf(mhp, float(ref.get("hp", mhp)) + mhp * 0.12)
 	if "Charge-Burn" in aff and sub.has_method("consume_charge"):
 		sub.call("consume_charge", 10.0)
-	sub.call("take_damage", eff_amt, enemy_id())
-	Audio.play_sfx(sfx, 0.06, -1.5)
+	var base_src := enemy_id_for_entity(ref) if not ref.is_empty() else enemy_id()
+	_damage_sub_resolved(eff_amt, sfx, bool(ref.get("mindvirus", false)), base_src)
 
 
 func _spawn_projectile(pos: Vector2, vel: Vector2, dmg: float, life: float, radius: float, kind: String, col: Color) -> void:
 	var eff_dmg := dmg * float(_step_entity_ref.get("dmg_mult", 1.0))
+	var is_mv := bool(_step_entity_ref.get("mindvirus", false))
+	var eid := enemy_id_for_entity(_step_entity_ref) if not _step_entity_ref.is_empty() else enemy_id()
 	var aff: Array = _step_entity_ref.get("affixes", [])
 	if "Branching" in aff and kind != "ring":
 		for ang: float in [-0.20, 0.20]:
 			var v2 := vel.rotated(ang)
 			projectiles.append({
 				"pos": pos, "vel": v2, "dmg": eff_dmg * 0.72, "life": life, "max_life": life,
-				"radius": radius, "kind": kind, "rot": v2.angle() if v2.length_squared() > 1e-4 else 0.0, "col": col,
+				"radius": radius, "kind": kind, "rot": v2.angle() if v2.length_squared() > 1e-4 else 0.0,
+				"col": MINDVIRUS_MAGENTA if is_mv else col, "mindvirus": is_mv, "eid": eid,
 			})
 		return
 	projectiles.append({
@@ -468,7 +651,9 @@ func _spawn_projectile(pos: Vector2, vel: Vector2, dmg: float, life: float, radi
 		"radius": radius,
 		"kind": kind,
 		"rot": vel.angle() if vel.length_squared() > 1e-4 else 0.0,
-		"col": col,
+		"col": MINDVIRUS_MAGENTA if is_mv else col,
+		"mindvirus": is_mv,
+		"eid": eid,
 	})
 
 
@@ -480,8 +665,37 @@ func _draw() -> void:
 	for e in enemies:
 		_draw_variant_outline(e)
 		_draw_entity(e)
+		if bool(e.get("mindvirus", false)):
+			_draw_mindvirus_overlay(e)
 		if float(e.get("stun_t", 0.0)) > 0.0:
 			_draw_stun_halo(e)
+
+
+func _draw_mindvirus_overlay(e: Dictionary) -> void:
+	var pos: Vector2 = e.pos
+	var r := float(e.get("hit_radius", hit_radius())) + 5.0
+	var t := Depth.time
+	var col := Color(MINDVIRUS_MAGENTA, 0.88)
+	var pts := PackedVector2Array()
+	for k in 7:
+		var a := t * 4.5 + TAU * float(k % 6) / 6.0
+		var jit := sin(t * 43.0 + float(k) * 2.7 + pos.x * 0.07) * 4.2
+		pts.append(pos + Vector2.RIGHT.rotated(a) * (r + jit))
+	draw_polyline(pts, col, 1.35, true)
+	for b in 3:
+		var ba := -t * 3.1 + float(b) * (TAU / 3.0)
+		var p0 := pos + Vector2.RIGHT.rotated(ba) * (r * 0.65)
+		var p1 := pos + Vector2.RIGHT.rotated(ba + sin(t * 29.0 + float(b)) * 0.25) * (r + 8.0)
+		var p2 := p1 + Vector2.RIGHT.rotated(ba + 0.65) * 6.5
+		draw_polyline(PackedVector2Array([p0, p1, p2]), Color(MINDVIRUS_MAGENTA, 0.75), 1.1, true)
+	var font := Palette.mono_font
+	if font != null:
+		for g in 3:
+			var ga := t * 3.8 + float(g) * (TAU / 3.0)
+			var gr := r + 9.0 + 3.0 * sin(t * 21.0 + float(g) * 1.9)
+			var gp := pos + Vector2.RIGHT.rotated(ga) * gr + Vector2(-4.0, 4.0)
+			var idx := (int(floor(t * 14.0)) + g) % MINDVIRUS_GLYPHS.size()
+			draw_string(font, gp, MINDVIRUS_GLYPHS[idx], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(MINDVIRUS_MAGENTA, 0.92))
 
 
 func _draw_variant_outline(e: Dictionary) -> void:

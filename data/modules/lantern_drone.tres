@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/fitting/module_def.gd" id="1_lant"]
+
+[resource]
+script = ExtResource("1_lant")
+id = "lantern_drone"
+name = "Lantern Drone"
+slot = "mid"
+stack_group = "drone"
+tree = "wildcard"
+mod_type = "drone"
+pg = 6.0
+logic = 8.0
+rating = 1
+sonar_bonus = 0.15
+desc = "Utility drone: illuminates your hull, projects a 400 m sonar echo, and reveals stealthed enemies."

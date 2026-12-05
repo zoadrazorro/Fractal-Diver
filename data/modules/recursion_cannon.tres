@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/fitting/module_def.gd" id="1_reccan"]
+
+[resource]
+script = ExtResource("1_reccan")
+id = "recursion_cannon"
+name = "Recursion Cannon"
+slot = "high"
+stack_group = "entropic_weapon"
+weapon_size = "light"
+tree = "weapons"
+mod_type = "entropic_weapon"
+pg = 25.0
+logic = 55.0
+charge_cost = 30.0
+rating = 5
+dps = 60.0
+weapon_range = 650.0
+damage_type = "entropic"
+desc = "Tier V entropic launcher. Shots split recursively on impact (1 -> 3 -> 9, depth 3) at 40% damage."

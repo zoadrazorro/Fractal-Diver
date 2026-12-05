@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/fitting/module_def.gd" id="1_worm"]
+
+[resource]
+script = ExtResource("1_worm")
+id = "wormhole_gen"
+name = "Wormhole Generator"
+slot = "core"
+stack_group = "core_wormhole"
+tree = "wildcard"
+mod_type = "core_wormhole"
+pg = 0.0
+logic = 0.0
+rating = 3
+desc = "Core Bay: instant exit from any run, including boss fights. Charges restored by Voidic Gas."

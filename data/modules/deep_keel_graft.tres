@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/fitting/module_def.gd" id="1_dkeel"]
+
+[resource]
+script = ExtResource("1_dkeel")
+id = "deep_keel_graft"
+name = "Deep Keel Graft"
+slot = "graft"
+stack_group = "deep_keel_graft"
+tree = "armor"
+mod_type = "graft"
+pg = 0.0
+logic = 0.0
+rating = 1
+speed_bonus = -0.1
+pressure_bonus = 1
+desc = "Permanent Hull Graft: +1 Pressure Rating headroom, -10% speed. Destroyed if unfitted."

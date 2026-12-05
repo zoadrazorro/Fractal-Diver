@@ -53,6 +53,17 @@ const BLUEPRINT_CATALOG := [
 	{"id": "pressure_bulkhead", "name": "Pressure Bulkhead", "kind": "module", "tier": 1, "crystals": 1, "craft_qb": 90},
 	{"id": "overdrive_cap", "name": "Overdrive Capacitor", "kind": "module", "tier": 1, "crystals": 1, "craft_qb": 115},
 	{"id": "diver_mk2", "name": "Diver Mk II Hull (Rating 2)", "kind": "hull", "tier": 1, "crystals": 3, "craft_qb": 420},
+	{"id": "corvette_mk1", "name": "Corvette Diver Mk I Hull", "kind": "hull", "tier": 2, "crystals": 3, "craft_qb": 980},
+	{"id": "frigate_mk1", "name": "Frigate Diver Mk I Hull", "kind": "hull", "tier": 3, "crystals": 4, "craft_qb": 1950},
+	{"id": "cruiser_mk1", "name": "Cruiser Diver Mk I Hull", "kind": "hull", "tier": 4, "crystals": 5, "craft_qb": 3800},
+	{"id": "plasma_lance", "name": "Plasma Lance", "kind": "module", "tier": 2, "crystals": 1, "craft_qb": 220},
+	{"id": "julia_projector", "name": "Julia Projector", "kind": "module", "tier": 2, "crystals": 2, "craft_qb": 260},
+	{"id": "railspike_driver", "name": "Railspike Driver", "kind": "module", "tier": 2, "crystals": 1, "craft_qb": 210},
+	{"id": "harpoon_gun", "name": "Harpoon Gun", "kind": "module", "tier": 2, "crystals": 1, "craft_qb": 185},
+	{"id": "neural_firewall", "name": "Neural Firewall", "kind": "module", "tier": 3, "crystals": 2, "craft_qb": 340},
+	{"id": "qad_drive", "name": "Quantum Alcubierre Drive", "kind": "module", "tier": 2, "crystals": 2, "craft_qb": 480},
+	{"id": "voidic_reactor", "name": "Voidic Reactor", "kind": "module", "tier": 5, "crystals": 3, "craft_qb": 950},
+	{"id": "wormhole_gen", "name": "Wormhole Generator", "kind": "module", "tier": 3, "crystals": 2, "craft_qb": 620},
 ]
 
 var summary: Dictionary = {}
@@ -316,15 +327,59 @@ func _current_weapon() -> String:
 	return _fallback_weapon
 
 
+func _is_bow_weapon_id(mod_id: String) -> bool:
+	if mod_id in ["pulse_laser", "sonic_emitter"]:
+		return true
+	var md := ModuleDef.get_module(mod_id)
+	if md == null:
+		return false
+	return md.slot == "high" and md.mod_type != "harvester" and not md.id.begins_with("drill") and (md.dps > 0.0 or md.damage_type != "")
+
+
+func _available_weapons() -> Array[String]:
+	var list: Array[String] = []
+	if Game.has_method("available_weapons"):
+		for w in Game.available_weapons():
+			list.append(String(w))
+	else:
+		list = ["dart", "pulse_laser"]
+	for mid in Game.fitted_modules:
+		if not list.has(mid) and _is_bow_weapon_id(mid):
+			list.append(mid)
+	return list
+
+
+func _weapon_label(id: String) -> String:
+	if id in ["dart", "pulse_laser", "sonic_emitter"] and Game.has_method("weapon_label"):
+		return Game.weapon_label(id)
+	var md := ModuleDef.get_module(id)
+	if md != null:
+		return "%s (%s)" % [md.name, md.damage_type.capitalize() if md.damage_type != "" else "Weapon"]
+	return id.capitalize()
+
+
+func _weapon_short_label(id: String) -> String:
+	if id in ["dart", "pulse_laser", "sonic_emitter"] and Game.has_method("weapon_short_label"):
+		return Game.weapon_short_label(id)
+	var md := ModuleDef.get_module(id)
+	if md != null:
+		return md.name.to_upper()
+	return id.to_upper()
+
+
 func _toggle_weapon() -> void:
+	var list := _available_weapons()
 	var nxt: String
-	if Game.has_method("toggle_weapon"):
+	if list.size() <= 3 and Game.has_method("toggle_weapon") and list.all(func(x: String) -> bool: return x in ["dart", "pulse_laser", "sonic_emitter"]):
 		nxt = String(Game.call("toggle_weapon"))
 	else:
 		var cur := _current_weapon()
-		nxt = "pulse_laser" if cur == "dart" else "dart"
+		var idx := list.find(cur)
+		nxt = list[(idx + 1) % list.size()] if idx >= 0 else list[0]
 		Game.set("equipped_weapon", nxt)
-	_flash = "Primary mount switched -> %s." % Game.weapon_label(nxt)
+		if Game.has_signal("weapon_toggled"):
+			Game.weapon_toggled.emit(nxt)
+	_flash = "Primary mount switched -> %s." % _weapon_label(nxt)
 
 
 # ── Tab Keyboard Handlers ────────────────────────────────────────────────────
@@ -432,19 +487,33 @@ func _handle_market_key(k: InputEvent) -> void:
 		_identify_all_stored()
 
 
+func _market_price(base_cost: int) -> int:
+	return maxi(1, roundi(float(base_cost) * Game.price_multiplier()))
+
+
+func _clear_wanted_bounty() -> void:
+	var res := Game.pay_bounty(false)
+	if bool(res.get("ok", false)):
+		_flash = "Wanted Bounty cleared (-%d qb)." % int(res.get("paid", 0))
+	else:
+		_flash = str(res.get("reason", "Unable to clear bounty."))
+
+
 func _market_buy_darts() -> void:
+	var cost := _market_price(30)
 	if Game.darts >= Game.MAX_DARTS:
 		_flash = "Dart magazine already full."
-	elif Game.qbits < 30:
-		_flash = "Need 30 Bank Qbits."
+	elif Game.qbits < cost:
+		_flash = "Need %d Bank Qbits." % cost
 	else:
-		Game.qbits -= 30
+		Game.qbits -= cost
 		Game.darts = mini(Game.MAX_DARTS, Game.darts + 20)
 		Game.qbits_changed.emit(Game.qbits)
-		_flash = "Loaded +20 Kinetic Darts (-30 qb)."
+		_flash = "Loaded +20 Kinetic Darts (-%d qb)." % cost
 
 
-func _market_buy_consumable(cid: String, cost: int, label: String) -> void:
+func _market_buy_consumable(cid: String, base_cost: int, label: String) -> void:
+	var cost := _market_price(base_cost)
 	if Game.qbits < cost:
 		_flash = "Need %d Bank Qbits." % cost
 	else:
@@ -456,15 +525,15 @@ func _market_buy_consumable(cid: String, cost: int, label: String) -> void:
 
 
 func _market_buy_artifact_key() -> void:
-	const COST := 260
-	if Game.qbits < COST:
-		_flash = "Need %d Bank Qbits." % COST
+	var cost := _market_price(260)
+	if Game.qbits < cost:
+		_flash = "Need %d Bank Qbits." % cost
 		return
-	Game.qbits -= COST
+	Game.qbits -= cost
 	var art := ArtifactSystemScript.roll_artifact(maxi(1, Depth.current_tier), false, int(Time.get_ticks_usec()) ^ int(Game.tide * 997), "common")
 	Game.grant_artifact(art)
 	Game.qbits_changed.emit(Game.qbits)
-	_flash = "Purchased %s (-%d qb) -> Inventory [A]." % [str(art.get("title", "Common Artifact Key")), COST]
+	_flash = "Purchased %s (-%d qb) -> Inventory [A]." % [str(art.get("title", "Common Artifact Key")), cost]
 
 
 func _run_substation_service(idx: int) -> void:
@@ -487,7 +556,8 @@ func _market_buy_module(idx: int, is_vip: bool) -> void:
 	if item.is_empty():
 		_flash = "Sold out."
 		return
-	var cost := int(item.get("value_qb", 180))
+	var base_cost := int(item.get("value_qb", 180))
+	var cost := base_cost if is_vip else _market_price(base_cost)
 	if Game.qbits < cost:
 		_flash = "Need %d Bank Qbits." % cost
 		return
@@ -499,7 +569,8 @@ func _market_buy_module(idx: int, is_vip: bool) -> void:
 	_flash = "Bought fixed module %s (-%d qb) -> Hangar." % [LootGenScript.display_name(item), cost]
 
 
-func _market_buy_hull(hull_id_buy: String, cost: int) -> void:
+func _market_buy_hull(hull_id_buy: String, base_cost: int) -> void:
+	var cost := _market_price(base_cost)
 	if hull_id_buy in Game.owned_hulls:
 		_flash = "%s already owned in Hangar." % hull_id_buy.to_upper()
 		return
@@ -513,7 +584,8 @@ func _market_buy_hull(hull_id_buy: String, cost: int) -> void:
 	_flash = "Purchased %s hull (-%d qb) -> Hangar." % [hull_id_buy.to_upper(), cost]
 
 
-func _buy_or_craft_lemma(lemma_id: String, cost: int, is_craft: bool) -> void:
+func _buy_or_craft_lemma(lemma_id: String, base_cost: int, is_craft: bool) -> void:
+	var cost := base_cost if is_craft else _market_price(base_cost)
 	if Game.qbits < cost:
 		_flash = "Need %d Bank Qbits." % cost
 		return
@@ -521,7 +593,7 @@ func _buy_or_craft_lemma(lemma_id: String, cost: int, is_craft: bool) -> void:
 	Game.stored_lemmas.append(lemma_id)
 	Game.qbits_changed.emit(Game.qbits)
 	Game.inventory_changed.emit()
-	var lname := str((LootGenScript.LEMMA_SPECS.get(lemma_id, {}) as Dictionary).get("name", lemma_id))
+	var lname := str(LootGenScript.lemma_spec(lemma_id).get("name", lemma_id))
 	_flash = "%s %s (-%d qb) -> Socket Workbench." % ["Crafted" if is_craft else "Bought", lname, cost]
 
 
@@ -591,6 +663,93 @@ func _reroll_selected_module() -> void:
 	Game.crystals_changed.emit(Game.data_crystals)
 	Game.inventory_changed.emit()
 	_flash = "Recalibrated -> %s [%s]!" % [LootGenScript.display_name(upgraded), str(upgraded.get("rarity", "standard")).to_upper()]
+
+
+## Recursion Forge (GDD §20.4): re-tier a stored module by +5 tiers keeping affixes & sockets.
+func _forge_re_tier_selected() -> void:
+	if not Game.docked or not visible:
+		_flash = "Recursion Forge requires docking at a Benthic Station."
+		return
+	if selected_socket_mod < 0 or selected_socket_mod >= Game.stored_modules.size():
+		_flash = "Select a stored module in the Workbench first."
+		return
+	var item := Game.stored_modules[selected_socket_mod]
+	var old_tier := maxi(1, int(item.get("tier", 1)))
+	var crys_t := clampi(old_tier, 1, 5)
+	var cost_qb := 250 * old_tier
+	var avail_c := int(Game.data_crystals.get(crys_t, 0))
+	if avail_c < 1:
+		_flash = "Need 1 T%d Data Crystal for Recursion Forge T+5." % crys_t
+		return
+	if Game.qbits < cost_qb:
+		_flash = "Need %d Bank Qbits for Recursion Forge T+5." % cost_qb
+		return
+	var target_tier := old_tier + 5
+	var forged := LootGenScript.re_tier_module(item, target_tier)
+	Game.qbits -= cost_qb
+	Game.data_crystals[crys_t] = avail_c - 1
+	Game.stored_modules[selected_socket_mod] = forged
+	Game.qbits_changed.emit(Game.qbits)
+	Game.crystals_changed.emit(Game.data_crystals)
+	Game.inventory_changed.emit()
+	_flash = "Recursion Forge: %s -> T%d (-%d qb, -1 T%d♦)." % [LootGenScript.display_name(forged), int(forged.get("tier", target_tier)), cost_qb, crys_t]
+
+
+## Recursion Cube (GDD §14.7): transmute 3 identical Lemmas into 1 next-grade Lemma.
+func _transmute_selected_lemmas() -> void:
+	if not Game.docked or not visible:
+		_flash = "Recursion Cube requires docking at a Benthic Station."
+		return
+	if selected_lemma_idx < 0 or selected_lemma_idx >= Game.stored_lemmas.size():
+		_flash = "Select an owned Lemma first."
+		return
+	var lid := Game.stored_lemmas[selected_lemma_idx]
+	var idxs: Array[int] = []
+	for i in Game.stored_lemmas.size():
+		if Game.stored_lemmas[i] == lid:
+			idxs.append(i)
+			if idxs.size() == 3:
+				break
+	if idxs.size() < 3:
+		var lname := str(LootGenScript.lemma_spec(lid).get("name", lid))
+		_flash = "Need 3 identical %s to transmute (have %d)." % [lname, idxs.size()]
+		return
+	var res := LootGenScript.transmute_lemmas([lid, lid, lid])
+	if not bool(res.get("ok", false)):
+		_flash = str(res.get("reason", "Cannot transmute Lemma."))
+		return
+	for k in range(idxs.size() - 1, -1, -1):
+		Game.stored_lemmas.remove_at(idxs[k])
+	var nxt_id := str(res.get("result", ""))
+	Game.stored_lemmas.append(nxt_id)
+	selected_lemma_idx = clampi(Game.stored_lemmas.size() - 1, 0, maxi(0, Game.stored_lemmas.size() - 1))
+	Game.inventory_changed.emit()
+	var nxt_name := str((res.get("spec", {}) as Dictionary).get("name", nxt_id))
+	_flash = "Recursion Cube: 3x %s -> %s!" % [lid, nxt_name]
+
+
+## Recursion Cube (GDD §14.7): add 1 socket slot to the selected stored module.
+func _add_socket_selected() -> void:
+	if not Game.docked or not visible:
+		_flash = "Recursion Cube requires docking at a Benthic Station."
+		return
+	if selected_socket_mod < 0 or selected_socket_mod >= Game.stored_modules.size():
+		_flash = "Select a stored module in the Workbench first."
+		return
+	const COST_QB := 150
+	if Game.qbits < COST_QB:
+		_flash = "Need %d Bank Qbits to add a socket." % COST_QB
+		return
+	var item := Game.stored_modules[selected_socket_mod]
+	var res := LootGenScript.add_socket_to_item(item, 1)
+	if not bool(res.get("ok", false)):
+		_flash = str(res.get("reason", "Cannot add socket."))
+		return
+	Game.qbits -= COST_QB
+	Game.stored_modules[selected_socket_mod] = res.item
+	Game.qbits_changed.emit(Game.qbits)
+	Game.inventory_changed.emit()
+	_flash = "Recursion Cube: +1 socket on %s (%d max, -%d qb)." % [LootGenScript.display_name(res.item), int(res.sockets_max), COST_QB]
 
 
 func _identify_all_stored() -> void:
@@ -720,6 +879,16 @@ func _cycle_hull() -> void:
 	_flash = "Active hull switched to %s." % nxt.to_upper()
 
 
+func _mastery_levels() -> Dictionary:
+	var out: Dictionary = {}
+	var raw: Variant = Game.get("module_mastery")
+	if raw is Dictionary:
+		for k in (raw as Dictionary):
+			var v: Variant = (raw as Dictionary)[k]
+			out[k] = int((v as Dictionary).get("level", 0)) if v is Dictionary else int(v)
+	return out
+
+
 func _fit_stored_index(idx: int) -> void:
 	if not Game.docked or not visible:
 		_flash = "Cannot modify fitting mid-traversal. Dock at Station or Habitation Pod."
@@ -738,7 +907,7 @@ func _fit_stored_index(idx: int) -> void:
 		return
 
 	var hull_def := HullDef.get_hull(Game.hull_id)
-	var max_total := hull_def.high_slots + hull_def.mid_slots + hull_def.low_slots
+	var max_total := hull_def.high_slots + hull_def.mid_slots + hull_def.low_slots + hull_def.core_slots + hull_def.graft_slots
 	if Game.fitted_modules.size() >= max_total:
 		_flash = "Cannot fit: All %d hull slots occupied." % max_total
 		return
@@ -752,7 +921,7 @@ func _fit_stored_index(idx: int) -> void:
 			test_items.append({"def_id": fm})
 	test_items.append(item)
 	var fit_cls: Variant = load("res://scripts/fitting/fitting.gd")
-	var fit: Variant = fit_cls.call("from_items", Game.hull_id, test_items)
+	var fit: Variant = fit_cls.call("from_items", Game.hull_id, test_items, Game.pilot_attrs, Game.skill_ranks, _mastery_levels(), Game.ng_cycle)
 	if fit != null and not bool(fit.get("valid")):
 		var raw_errs: Variant = fit.get("errors")
 		var err_msg := "Over slot or budget limit"
@@ -762,8 +931,10 @@ func _fit_stored_index(idx: int) -> void:
 		return
 	Game.fitted_modules.append(def_id)
 	Game.fitted_items.append(item.duplicate(true))
-	if def_id == "pulse_laser" or def_id == "sonic_emitter":
+	if _is_bow_weapon_id(def_id):
 		Game.equipped_weapon = def_id
+		if Game.has_signal("weapon_toggled"):
+			Game.weapon_toggled.emit(def_id)
 	Game.stored_modules.remove_at(idx)
 	Game.inventory_changed.emit()
 	if sub and sub.has_method("refresh_fitting"):
@@ -786,8 +957,10 @@ func _unfit_index(idx: int) -> void:
 	else:
 		item = LootGenScript.market_fixed_module(def_id, Depth.current_tier)
 	Game.grant_module_item(item)
-	if def_id == "sonic_emitter" and Game.equipped_weapon == "sonic_emitter" and not ("sonic_emitter" in Game.fitted_modules):
+	if not (Game.equipped_weapon in _available_weapons()):
 		Game.equipped_weapon = "dart"
+		if Game.has_signal("weapon_toggled"):
+			Game.weapon_toggled.emit("dart")
 	if sub and sub.has_method("refresh_fitting"):
 		sub.call("refresh_fitting")
 	_flash = "Unfitted %s -> Hangar storage." % LootGenScript.display_name(item)
@@ -1055,8 +1228,10 @@ func _draw_summary_tab(font: Font, x: float, y: float, w: float, station_title: 
 		})
 		y = float(dmg_res.bottom_y) + 4.0
 	y += 8.0
-	y = _line(font, y, x, "BANKED %d qb   DARTS %d/%d   HULL %s REPAIRED   STANDING %+d" % [
-			Game.qbits, Game.darts, Game.MAX_DARTS, Game.hull_id.to_upper(), Game.drifter_standing], Palette.TEAL, 17)
+	y = _line(font, y, x, "BANKED %d qb   DARTS %d/%d   HULL %s   RANK %s (%+d)%s" % [
+			Game.qbits, Game.darts, Game.MAX_DARTS, Game.hull_id.to_upper(),
+			Game.alignment_rank().to_upper(), Game.alignment,
+			"   WANTED %d qb" % Game.wanted_bounty if Game.wanted_bounty > 0 else ""], Palette.TEAL, 16)
 	var cl := _crystals_line()
 	y = _line(font, y, x, cl.text, cl.color, 15)
 	y += 10.0
@@ -1076,11 +1251,13 @@ func _draw_summary_tab(font: Font, x: float, y: float, w: float, station_title: 
 		var col := Palette.AMBER if Game.upgrade == id else (Palette.FOAM if Game.can_afford_upgrade() else Color(Palette.FOAM, 0.45))
 		y = _line(font, y, x, "[%d] %-22s %s%s" % [i + 1, u.name, specs[id], tag], col)
 	var cur_w := _current_weapon()
-	var w_name := Game.weapon_label(cur_w)
+	var w_name := _weapon_label(cur_w)
 	y = _line(font, y + 6.0, x, "[3] BOW WEAPON MOUNT     %s" % w_name, Palette.FOAM if cur_w == "dart" else Palette.AMBER)
 
 	_add_button(Rect2(x, y + 18.0, 170.0, 32.0), "[S] SAVE SLOT", Palette.TEAL, _manual_save)
 	_add_button(Rect2(x + 190.0, y + 18.0, 190.0, 32.0), "[M] MAIN MENU", Palette.FOAM, _go_main_menu)
+	if Game.wanted_bounty > 0:
+		_add_button(Rect2(x + 396.0, y + 18.0, 290.0, 32.0), "[CLEAR WANTED BOUNTY (%d qb)]" % Game.wanted_bounty, Palette.AMBER, _clear_wanted_bounty)
 	_add_button(Rect2(x + w - 180.0, y + 18.0, 180.0, 32.0), "[ENTER] UNDOCK", Palette.AMBER, _undock_now)
 
 
@@ -1089,9 +1266,10 @@ func _draw_agents_tab(font: Font, frame: Rect2, x: float, y: float, w: float) ->
 	var list := _agent_list(tier)
 	var done_cnt := AgentSystemScript.completed_chains_count(tier)
 	UiText.draw_fit(self, font, Vector2(x, y),
-			"CONTRACT BOARD  ·  ACTIVE %d/%d   CHAINS DONE %d/6 (VIP AT 6/6)   HONOR GUARD %s" % [
+			"CONTRACT BOARD  ·  ACTIVE %d/%d   CHAINS %d/6 (VIP 6/6)   HONOR GUARD %s   ALIGN %s (%+d)" % [
 				Game.active_contracts.size(), Game.MAX_CONTRACTS, done_cnt,
-				"OPEN" if AgentSystemScript.is_honor_guard_unlocked(tier) else "LOCKED (%d/3)" % done_cnt
+				"OPEN" if AgentSystemScript.is_honor_guard_unlocked(tier) else "LOCKED (%d/3)" % done_cnt,
+				Game.alignment_rank().to_upper(), Game.alignment
 			], w, 14, Palette.TEAL)
 
 	var row_y := y + 24.0
@@ -1186,19 +1364,30 @@ func _draw_agents_tab(font: Font, frame: Rect2, x: float, y: float, w: float) ->
 
 
 func _draw_market_tab(font: Font, x: float, y: float, w: float) -> void:
-	y = _line(font, y, x, "STATION MARKET  ·  BANK %d qb   PINGS %d   CELLS %d   ANCHORS %d   KEYS %d   (FIXED · 0 sockets)" % [
-		Game.qbits, int(Game.consumables.get("analysis_ping", 0)), int(Game.consumables.get("charge_cell", 0)),
+	var p_mult := Game.price_multiplier()
+	y = _line(font, y, x, "STATION MARKET  ·  BANK %d qb   ALIGN %s (x%.2f)   PINGS %d   CELLS %d   ANCHORS %d   KEYS %d" % [
+		Game.qbits, Game.alignment_rank().to_upper(), p_mult,
+		int(Game.consumables.get("analysis_ping", 0)), int(Game.consumables.get("charge_cell", 0)),
 		int(Game.consumables.get("temporal_anchor", 0)), Game.stored_artifacts.size()
-	], Palette.TEAL, 15)
+	], Palette.TEAL, 14)
 	y += 6.0
-	_add_button(Rect2(x, y, 220.0, 28.0), "[1] Buy +20 Darts (30 qb)", Palette.FOAM, _market_buy_darts)
-	_add_button(Rect2(x + 232.0, y, 220.0, 28.0), "[2] Charge Cell (40 qb)", Palette.FOAM, func() -> void: _market_buy_consumable("charge_cell", 40, "Charge Cell"))
-	_add_button(Rect2(x + 464.0, y, 220.0, 28.0), "[3] Analysis Ping (30 qb)", Palette.FOAM, func() -> void: _market_buy_consumable("analysis_ping", 30, "Analysis Ping"))
-	_add_button(Rect2(x + 696.0, y, 280.0, 28.0), "Buy Diver Mk II Hull (720 qb)" if not ("diver_mk2" in Game.owned_hulls) else "Diver Mk II Hull [OWNED]",
+	var p_darts := _market_price(30)
+	var p_cell := _market_price(40)
+	var p_ping := _market_price(30)
+	var p_mk2 := _market_price(720)
+	var p_anch := _market_price(45)
+	var p_key := _market_price(260)
+	var p_lemma := _market_price(45)
+	_add_button(Rect2(x, y, 220.0, 28.0), "[1] Buy +20 Darts (%d qb)" % p_darts, Palette.FOAM, _market_buy_darts)
+	_add_button(Rect2(x + 232.0, y, 220.0, 28.0), "[2] Charge Cell (%d qb)" % p_cell, Palette.FOAM, func() -> void: _market_buy_consumable("charge_cell", 40, "Charge Cell"))
+	_add_button(Rect2(x + 464.0, y, 220.0, 28.0), "[3] Analysis Ping (%d qb)" % p_ping, Palette.FOAM, func() -> void: _market_buy_consumable("analysis_ping", 30, "Analysis Ping"))
+	_add_button(Rect2(x + 696.0, y, 280.0, 28.0), "Buy Diver Mk II Hull (%d qb)" % p_mk2 if not ("diver_mk2" in Game.owned_hulls) else "Diver Mk II Hull [OWNED]",
 			Palette.AMBER if not ("diver_mk2" in Game.owned_hulls) else Color(Palette.FOAM, 0.45), func() -> void: _market_buy_hull("diver_mk2", 720))
 	y += 34.0
-	_add_button(Rect2(x, y, 290.0, 28.0), "Buy Temporal Anchor (45 qb)", Palette.TEAL, func() -> void: _market_buy_consumable("temporal_anchor", 45, "Temporal Anchor"))
-	_add_button(Rect2(x + 302.0, y, 320.0, 28.0), "Buy Common Artifact Key (260 qb)", Palette.AMBER, _market_buy_artifact_key)
+	_add_button(Rect2(x, y, 290.0, 28.0), "Buy Temporal Anchor (%d qb)" % p_anch, Palette.TEAL, func() -> void: _market_buy_consumable("temporal_anchor", 45, "Temporal Anchor"))
+	_add_button(Rect2(x + 302.0, y, 320.0, 28.0), "Buy Common Artifact Key (%d qb)" % p_key, Palette.AMBER, _market_buy_artifact_key)
+	if Game.wanted_bounty > 0:
+		_add_button(Rect2(x + 634.0, y, 342.0, 28.0), "[CLEAR WANTED BOUNTY (%d qb)]" % Game.wanted_bounty, Palette.AMBER, _clear_wanted_bounty)
 	y += 28.0 + 22.0   # button height, then the next header's baseline
 	y = _line(font, y, x, "READY-MADE MODULES [FIXED · 0 SOCKETS] & LEMMAS:", Palette.TEAL, 14)
 	var max_top_rows := maxi(4, floori((_body_bottom - y - 140.0) / 30.0))
@@ -1209,7 +1398,7 @@ func _draw_market_tab(font: Font, x: float, y: float, w: float) -> void:
 	for i in range(m_s0, mini(_market_stock.size(), m_s0 + vis_m)):
 		var it := _market_stock[i]
 		var idx_ref := i
-		_add_button(Rect2(x, left_y, 500.0, 26.0), "%s  (%d qb)" % [LootGenScript.display_name(it), int(it.value_qb)],
+		_add_button(Rect2(x, left_y, 500.0, 26.0), "%s  (%d qb)" % [LootGenScript.display_name(it), _market_price(int(it.value_qb))],
 				Palette.FOAM, func() -> void: _market_buy_module(idx_ref, false))
 		left_y += 30.0
 	# Right column: buy Lemmas directly (more expensive than crafting them).
@@ -1223,7 +1412,7 @@ func _draw_market_tab(font: Font, x: float, y: float, w: float) -> void:
 		var lid: Variant = lemma_keys[li]
 		var sp: Dictionary = LootGenScript.LEMMA_SPECS[lid]
 		var l_ref := str(lid)
-		_add_button(Rect2(rx, ry, x + w - rx - 10.0, 26.0), "Buy Lemma [%s]: %s (%s) · 45 qb" % [str(sp.code), str(sp.name), str(sp.desc)],
+		_add_button(Rect2(rx, ry, x + w - rx - 10.0, 26.0), "Buy Lemma [%s]: %s (%s) · %d qb" % [str(sp.code), str(sp.name), str(sp.desc), p_lemma],
 				Palette.TEAL, func() -> void: _buy_or_craft_lemma(l_ref, 45, false))
 		ry += 30.0
 	y = maxf(left_y, ry) + 18.0
@@ -1286,7 +1475,7 @@ func _draw_fabricator_tab(font: Font, x: float, y: float, _w: float) -> void:
 	var ry := y
 	var wb_hdr_y := ry
 	ry += 18.0
-	var vis_wb := 5
+	var vis_wb := 4
 	if Game.stored_modules.is_empty():
 		UiText.draw_fit(self, font, Vector2(rx, wb_hdr_y), "SOCKET WORKBENCH (Crafted modules only):", _right_x - rx, 13, Palette.AMBER)
 		UiText.draw_fit(self, font, Vector2(rx, ry + 14.0), "No stored modules. Craft one or retrieve from Hangar.", _right_x - rx, 12, Color(Palette.FOAM, 0.55))
@@ -1308,10 +1497,10 @@ func _draw_fabricator_tab(font: Font, x: float, y: float, _w: float) -> void:
 					func() -> void: selected_socket_mod = idx_ref)
 			ry += 27.0
 
-	ry += 18.0
+	ry += 14.0
 	var lm_hdr_y := ry
 	ry += 16.0
-	var vis_lm := maxi(3, floori((_body_bottom - 58.0 - ry) / 27.0))
+	var vis_lm := maxi(2, floori((_body_bottom - 94.0 - ry) / 27.0))
 	if Game.stored_lemmas.is_empty():
 		UiText.draw_fit(self, font, Vector2(rx, lm_hdr_y), "OWNED LEMMAS (%d):" % Game.stored_lemmas.size(), _right_x - rx, 13, Palette.TEAL)
 		UiText.draw_fit(self, font, Vector2(rx, ry + 12.0), "None owned (Craft for 25 qb above or buy on Market).", _right_x - rx, 12, Color(Palette.FOAM, 0.55))
@@ -1326,22 +1515,26 @@ func _draw_fabricator_tab(font: Font, x: float, y: float, _w: float) -> void:
 				_right_x - rx, 13, Palette.TEAL)
 		for j in range(lm_s0, mini(Game.stored_lemmas.size(), lm_s0 + vis_lm)):
 			var lid := Game.stored_lemmas[j]
-			var sp: Dictionary = LootGenScript.LEMMA_SPECS.get(lid, {})
+			var sp: Dictionary = LootGenScript.lemma_spec(lid)
 			var sel_l := (j == selected_lemma_idx)
 			var j_ref := j
 			_add_button(Rect2(rx, ry, 480.0, 24.0), "%s[%s] %s (%s)" % ["> " if sel_l else "  ", str(sp.get("code", "+")), str(sp.get("name", lid)), str(sp.get("desc", ""))],
 					Palette.AMBER if sel_l else Palette.FOAM, func() -> void: selected_lemma_idx = j_ref)
 			ry += 27.0
 
-	_add_button(Rect2(rx, ry + 6.0, 240.0, 30.0), "INSERT SELECTED LEMMA", Palette.AMBER, _socket_selected_lemma)
-	_add_button(Rect2(rx + 250.0, ry + 6.0, 240.0, 30.0), "UPGRADE/REROLL (120qb+1♦)", Palette.TEAL, _reroll_selected_module)
-	UiText.draw_fit(self, font, Vector2(rx, ry + 54.0), "M4/M5 AXIOM THEOREMS (STUBBED): √2= · φ1φ · ∫∂", _right_x - rx, 11, Color(Palette.VIOLET.lightened(0.4), 0.9))
+	_add_button(Rect2(rx, ry + 6.0, 240.0, 28.0), "INSERT SELECTED LEMMA", Palette.AMBER, _socket_selected_lemma)
+	_add_button(Rect2(rx + 250.0, ry + 6.0, 240.0, 28.0), "UPGRADE/REROLL (120qb+1♦)", Palette.TEAL, _reroll_selected_module)
+	_add_button(Rect2(rx, ry + 40.0, 175.0, 28.0), "[RE-TIER T+5]", Palette.AMBER, _forge_re_tier_selected)
+	_add_button(Rect2(rx + 183.0, ry + 40.0, 200.0, 28.0), "[TRANSMUTE 3 LEMMAS]", Palette.TEAL, _transmute_selected_lemmas)
+	_add_button(Rect2(rx + 391.0, ry + 40.0, 165.0, 28.0), "[ADD SOCKET]", Palette.FOAM, _add_socket_selected)
+	var cube_lbl := "RECURSION CUBE & FORGE  ·  AXIOM THEOREMS: √2= · φ1φ · ∫∂"
+	UiText.draw_fit(self, font, Vector2(rx, ry + 84.0), cube_lbl, _right_x - rx, 11, Color(Palette.VIOLET.lightened(0.45), 0.9))
 
 
 func _draw_hangar_tab(font: Font, x: float, y: float, _w: float) -> void:
 	var fit_cls: Variant = load("res://scripts/fitting/fitting.gd")
 	var cur_items: Array = Array(Game.fitted_items) if Game.fitted_items.size() == Game.fitted_modules.size() else Array(Game.fitted_modules)
-	var cur_fit: Variant = fit_cls.call("from_items", Game.hull_id, cur_items)
+	var cur_fit: Variant = fit_cls.call("from_items", Game.hull_id, cur_items, Game.pilot_attrs, Game.skill_ranks, _mastery_levels(), Game.ng_cycle)
 	var hd := HullDef.get_hull(Game.hull_id)
 	var bx := _right_x - 450.0   # the two buttons share the header row
 	UiText.draw_fit(self, font, Vector2(x, y), "HANGAR & LOADOUT  ·  HULL: %s  ·  OWNED: %s" % [
@@ -1350,12 +1543,14 @@ func _draw_hangar_tab(font: Font, x: float, y: float, _w: float) -> void:
 	y += 16.0 * 1.48
 	_add_button(Rect2(bx, y - 28.0, 220.0, 28.0), "[H] CYCLE HULL", Palette.TEAL, _cycle_hull)
 	var cur_w := _current_weapon()
-	var w_tag := Game.weapon_short_label(cur_w)
+	var w_tag := _weapon_short_label(cur_w)
 	_add_button(Rect2(bx + 230.0, y - 28.0, 220.0, 28.0), "[V] WPN: %s" % w_tag, Palette.AMBER, _toggle_weapon)
-	y = _line(font, y, x, "SLOTS H:%d/%d  M:%d/%d  L:%d/%d   ·   PG %.0f/%.0f MW   ·   LU %.0f/%.0f" % [
+	y = _line(font, y, x, "SLOTS H:%d/%d  M:%d/%d  L:%d/%d  C:%d/%d  G:%d/%d   ·   PG %.0f/%.0f MW   ·   LU %.0f/%.0f" % [
 		int(cur_fit.get("high_used")), hd.high_slots,
 		int(cur_fit.get("mid_used")), hd.mid_slots,
 		int(cur_fit.get("low_used")), hd.low_slots,
+		int(cur_fit.get("core_used")), hd.core_slots,
+		int(cur_fit.get("graft_used")), hd.graft_slots,
 		float(cur_fit.get("pg_used")), hd.pg,
 		float(cur_fit.get("logic_used")), hd.logic,
 	], Palette.TEAL, 14)

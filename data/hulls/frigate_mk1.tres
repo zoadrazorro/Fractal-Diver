@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="HullDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/fitting/hull_def.gd" id="1_frig"]
+
+[resource]
+script = ExtResource("1_frig")
+id = "frigate_mk1"
+name = "Frigate Diver Mk I"
+hull_class = "frigate"
+pg = 95.0
+logic = 260.0
+max_charge = 600.0
+charge_regen = 34.0
+rating = 3
+high_slots = 4
+mid_slots = 3
+low_slots = 4
+core_slots = 1
+graft_slots = 2
+drone_capacity = 2
+agility = 0.6
+cargo_cap = 450.0
+max_shield = 520.0
+max_armor = 750.0
+max_struct = 650.0
+max_speed = 440.0
+desc = "Balanced brawler and mining barge with 2-drone bay and 1 free Medium hardpoint."

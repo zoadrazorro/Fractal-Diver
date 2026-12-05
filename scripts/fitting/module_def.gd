@@ -12,21 +12,34 @@ const DATA_DIR := "res://data/modules/"
 
 @export var id: String = ""
 @export var name: String = ""
-@export_enum("high", "mid", "low") var slot: String = ""
+@export_enum("high", "mid", "low", "core", "graft") var slot: String = ""
 @export var stack_group: String = ""
+@export var weapon_size: String = "light"
+@export var tree: String = ""
+@export var mod_type: String = ""
 @export var pg: float = 0.0
 @export var logic: float = 0.0
 @export var charge_cost: float = 0.0
 @export var rating: int = 0
 @export var shield_bonus: float = 0.0
+@export var shield_flat: float = 0.0
+@export var armor_bonus: float = 0.0
+@export var armor_flat: float = 0.0
+@export var struct_flat: float = 0.0
 @export var speed_bonus: float = 0.0
+@export var agility_bonus: float = 0.0
 @export var weapon_dmg_bonus: float = 0.0
 @export var pressure_bonus: int = 0
 @export var charge_bonus: float = 0.0
+@export var sonar_bonus: float = 0.0
+@export var lock_band_bonus: float = 0.0
 @export var aoe_radius: float = 0.0
 @export var stun_duration: float = 0.0
 @export var aoe_bonus: float = 0.0
 @export var stun_bonus: float = 0.0
+@export var dps: float = 0.0
+@export var weapon_range: float = 0.0
+@export var damage_type: String = ""
 @export_multiline var desc: String = ""
 
 static var _registry: Dictionary = {}   # id -> ModuleDef, filled on first lookup
@@ -68,7 +81,7 @@ static func all_modules() -> Array[ModuleDef]:
 	return out
 
 
-## Return registered modules matching a given slot ("high", "mid", "low").
+## Return registered modules matching a given slot ("high", "mid", "low", "core", "graft").
 static func modules_for_slot(slot_name: String) -> Array[ModuleDef]:
 	var out: Array[ModuleDef] = []
 	for m in all_modules():

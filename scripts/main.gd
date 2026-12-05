@@ -26,6 +26,10 @@ const CantorJellyScript := preload("res://scripts/creatures/cantor_jelly.gd")
 const HilbertEelScript := preload("res://scripts/creatures/hilbert_eel.gd")
 const ApollonianGrouperScript := preload("res://scripts/creatures/apollonian_grouper.gd")
 const BayesianBarracudaScript := preload("res://scripts/creatures/bayesian_barracuda.gd")
+const Tier3FaunaScript := preload("res://scripts/creatures/tier3_fauna.gd")
+const Tier4FaunaScript := preload("res://scripts/creatures/tier4_fauna.gd")
+const Tier34MinibossesScript := preload("res://scripts/creatures/tier3_4_minibosses.gd")
+const DeepBossesScript := preload("res://scripts/creatures/deep_bosses.gd")
 const NpcDiverScript := preload("res://scripts/creatures/npc_diver.gd")
 const LootDropsScript := preload("res://scripts/world/loot_drops.gd")
 const WeaponsScript := preload("res://scripts/player/weapons.gd")
@@ -59,6 +63,10 @@ var artifact_ctrl: Node2D
 var krill: Node2D
 var grouper: Node2D
 var barracuda: Node2D
+var tier3_fauna: Node2D
+var tier4_fauna: Node2D
+var tier34_minibosses: Node2D
+var deep_bosses: Node2D
 var npc_divers: Node2D
 var loot_drops: Node2D
 var enemy_nodes: Array[Node2D] = []
@@ -135,7 +143,11 @@ func _build_world() -> void:
 	krill = KrillScript.new()
 	add_child(krill)
 	enemy_nodes = [krill]
-	for escript in [CantorJellyScript, SierpinskiRayScript, MengerCubeScript, JuliaAnglerScript, HilbertEelScript, ApollonianGrouperScript, BayesianBarracudaScript]:
+	for escript in [
+		CantorJellyScript, SierpinskiRayScript, MengerCubeScript, JuliaAnglerScript,
+		HilbertEelScript, ApollonianGrouperScript, BayesianBarracudaScript,
+		Tier3FaunaScript, Tier4FaunaScript, Tier34MinibossesScript, DeepBossesScript,
+	]:
 		var emgr: Node2D = escript.new()
 		add_child(emgr)
 		enemy_nodes.append(emgr)
@@ -143,6 +155,14 @@ func _build_world() -> void:
 			grouper = emgr
 		elif escript == BayesianBarracudaScript:
 			barracuda = emgr
+		elif escript == Tier3FaunaScript:
+			tier3_fauna = emgr
+		elif escript == Tier4FaunaScript:
+			tier4_fauna = emgr
+		elif escript == Tier34MinibossesScript:
+			tier34_minibosses = emgr
+		elif escript == DeepBossesScript:
+			deep_bosses = emgr
 
 	npc_divers = NpcDiverScript.new()
 	add_child(npc_divers)
@@ -167,6 +187,7 @@ func _build_world() -> void:
 
 	bubbles.set("sub", sub)
 	sonar.set("sub", sub)
+	sonar.set("enemy_nodes", enemy_nodes)
 	deposits.set("sonar", sonar)
 	deposits.set("sub", sub)
 	loot_drops.set("sub", sub)
@@ -186,9 +207,11 @@ func _build_world() -> void:
 	weapons.set("krill", krill)
 	weapons.set("enemy_nodes", enemy_nodes)
 	weapons.set("npc_divers", npc_divers)
+	weapons.set("deep_bosses", deep_bosses)
 	pilotfish.set("sub", sub)
 	pilotfish.set("krill", krill)
 	pilotfish.set("enemy_nodes", enemy_nodes)
+	pilotfish.set("deposits", deposits)
 
 	sub.connect("died", _on_died)
 	station.connect("dock_requested", _on_dock)
@@ -276,6 +299,7 @@ func _build_ui() -> void:
 	artifact_ctrl.set("enemy_nodes", enemy_nodes)
 	artifact_ctrl.set("grouper_node", grouper)
 	artifact_ctrl.set("barracuda_node", barracuda)
+	artifact_ctrl.set("deep_bosses", deep_bosses)
 	layer.add_child(title_card)
 	layer.add_child(agent_mission)
 	layer.add_child(dock_screen)

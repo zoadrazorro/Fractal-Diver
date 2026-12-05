@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/fitting/module_def.gd" id="1_ablat"]
+
+[resource]
+script = ExtResource("1_ablat")
+id = "ablative_plating"
+name = "Ablative Lattice Plating"
+slot = "low"
+stack_group = "armor_plate"
+tree = "armor"
+mod_type = "armor_plate"
+pg = 8.0
+logic = 2.0
+rating = 1
+armor_flat = 120.0
+agility_bonus = -0.05
+desc = "+120 armour HP, -5% agility."

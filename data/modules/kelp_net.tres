@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/fitting/module_def.gd" id="1_knet"]
+
+[resource]
+script = ExtResource("1_knet")
+id = "kelp_net"
+name = "Kelp Net Projector"
+slot = "mid"
+stack_group = "kelp_net"
+tree = "wildcard"
+mod_type = "ewar"
+pg = 4.0
+logic = 16.0
+rating = 1
+weapon_range = 300.0
+desc = "Webbing projector: slows target by 50% for 5 s within 300 m."

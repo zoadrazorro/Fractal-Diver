@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/fitting/module_def.gd" id="1_ink"]
+
+[resource]
+script = ExtResource("1_ink")
+id = "ink_cloud"
+name = "Ink Cloud Launcher"
+slot = "mid"
+stack_group = "ink_cloud"
+tree = "wildcard"
+mod_type = "ewar"
+pg = 3.0
+logic = 22.0
+rating = 1
+aoe_radius = 0.0
+weapon_range = 300.0
+desc = "ECM countermeasure: breaks enemy lock in a 300 m cloud for 4 s. 3 charges."

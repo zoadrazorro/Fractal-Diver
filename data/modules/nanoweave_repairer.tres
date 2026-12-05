@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/fitting/module_def.gd" id="1_nanow"]
+
+[resource]
+script = ExtResource("1_nanow")
+id = "nanoweave_repairer"
+name = "Nanoweave Repairer"
+slot = "low"
+stack_group = "armor_repairer"
+tree = "armor"
+mod_type = "repairer"
+pg = 6.0
+logic = 10.0
+charge_cost = 25.0
+rating = 1
+desc = "Active armour repairer: +35 armour per 5 s cycle (25 EC / cycle)."

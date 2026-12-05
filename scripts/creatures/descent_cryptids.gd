@@ -18,6 +18,8 @@ var _survivors := 0
 var _spawn_t := 1.25
 var _fog_len := 18.0
 var _deep_col := Palette.NAVY_DEEP
+var _last_sub_local := Vector2.ZERO
+var _pair_uid := 1
 
 
 func _ready() -> void:
@@ -41,9 +43,23 @@ func pop_survivors() -> int:
 
 
 func spawn_cryptid(kind: String, pos: Vector2, z_depth: float, tier: int = 1) -> Dictionary:
+	var normalized := kind
+	if normalized == "mirror_mites":
+		var pid := _pair_uid
+		_pair_uid += 1
+		var offset_x := 46.0 if absf(pos.x) < 24.0 else 0.0
+		var pos_a := Vector2(pos.x - offset_x, pos.y)
+		var pos_b := Vector2(-pos.x, pos.y) if offset_x == 0.0 else Vector2(pos.x + offset_x, pos.y)
+		var c1 := _spawn_single_cryptid("mirror_mite", pos_a, z_depth, tier, pid, 1.0, false)
+		_spawn_single_cryptid("mirror_mite", pos_b, z_depth, tier, pid, -1.0, false)
+		return c1
+	return _spawn_single_cryptid(normalized, pos, z_depth, tier, 0, 1.0, false)
+
+
+func _spawn_single_cryptid(kind: String, pos: Vector2, z_depth: float, tier: int, pair_id: int, chirality: float, split_done: bool) -> Dictionary:
 	var hp_mult := WorldLawsScript.enemy_hp_mult(tier)
 	var normalized := kind
-	if normalized not in ["depth_lamprey", "trench_spine", "recursor_fry", "recursor_fry_mini", "fold_ray"]:
+	if normalized not in ["depth_lamprey", "trench_spine", "recursor_fry", "recursor_fry_mini", "fold_ray", "lacuna_eel", "mirror_mite", "null_moth"]:
 		normalized = "trench_spine"
 	var hp := 18.0 * hp_mult
 	var z_spd := 17.5 * SPEED_SCALE
@@ -80,6 +96,28 @@ func spawn_cryptid(kind: String, pos: Vector2, z_depth: float, tier: int = 1) ->
 			hit_r = 68.0
 			core_r = 24.0
 			bite_r = 62.0
+		"lacuna_eel":
+			hp = 18.0 * hp_mult
+			z_spd = 18.0 * SPEED_SCALE
+			dmg = 12.0
+			hit_r = 22.0
+			core_r = 22.0
+			bite_r = 38.0
+		"mirror_mite":
+			hp = 15.0 * hp_mult
+			z_spd = 18.5 * SPEED_SCALE
+			dmg = 10.0
+			hit_r = 19.0
+			core_r = 19.0
+			bite_r = 34.0
+		"null_moth":
+			hp = 25.0 * hp_mult
+			z_spd = 16.5 * SPEED_SCALE
+			dmg = 15.0
+			hit_r = 24.0
+			core_r = 22.0
+			bite_r = 40.0
+	var wall_ang := pos.angle() if pos.length_squared() > 1.0 else randf() * TAU
 	var c := {
 		"kind": normalized,
 		"pos": pos,
@@ -92,16 +130,36 @@ func spawn_cryptid(kind: String, pos: Vector2, z_depth: float, tier: int = 1) ->
 		"hit_r": hit_r,
 		"core_r": core_r,
 		"bite_r": bite_r,
-		"split_done": normalized == "recursor_fry_mini",
+		"split_done": (normalized == "recursor_fry_mini") or split_done,
 		"phase": randf() * TAU,
 		"spin": randf_range(-2.4, 2.4),
 		"hit": 0.0,
 		"stun_t": 0.0,
 		"bit": false,
 		"latch_t": 0.0,
+		"state": "spiral" if normalized == "lacuna_eel" else "rise",
+		"state_t": 0.0,
+		"wall_ang": wall_ang,
+		"chirp_t": 0.0,
+		"lunge_dir": Vector2.ZERO,
+		"pair_id": pair_id,
+		"chirality": chirality,
+		"partner_dead_t": -1.0,
+		"sonar_outline_t": 0.0,
 	}
 	cryptids.append(c)
 	return c
+
+
+## Outline Null Moths & Lacuna Eels when a sonar ping fires during Descent (GDD §16.3).
+func reveal_sonar(duration: float = 3.5) -> int:
+	var revealed := 0
+	for c in cryptids:
+		c["sonar_outline_t"] = maxf(float(c.get("sonar_outline_t", 0.0)), duration)
+		if str(c.get("kind", "")) == "lacuna_eel" and str(c.get("state", "")) == "chirp":
+			c["stun_t"] = maxf(float(c.get("stun_t", 0.0)), 0.45)
+		revealed += 1
+	return revealed
 
 
 ## Spawn the Depth Warden miniboss blocking a Great Trench vanishing point (GDD §16.3).
@@ -215,7 +273,11 @@ func step_warden(delta: float, sub_local: Vector2) -> float:
 func step_descent(delta: float, sub_local: Vector2, dive_speed: float, tier: int, fog_len: float, deep_col: Color) -> float:
 	_fog_len = maxf(fog_len, MIN_FOG_LEN)
 	_deep_col = deep_col
+	_last_sub_local = sub_local
 	var penalty := 0.0
+
+	if Input.is_action_just_pressed("sonar"):
+		reveal_sonar(3.5)
 
 	var cap := mini(MAX_LOCAL_CAP, maxi(3, int(round(float(WorldLawsScript.enemy_count_cap(tier)) * SPAWN_RATE_SCALE))))
 	var budget_rate := (WorldLawsScript.spawn_budget_per_min(tier) / 60.0) * clampf(absf(dive_speed), 0.5, 2.2) * SPAWN_RATE_SCALE
@@ -223,15 +285,17 @@ func step_descent(delta: float, sub_local: Vector2, dive_speed: float, tier: int
 	if _spawn_t <= 0.0:
 		_spawn_t = randf_range(1.25, 2.35)
 		if cryptids.size() < cap:
-			var roll := randf()
-			var kind := "depth_lamprey"
-			if roll < 0.28:
-				kind = "trench_spine"
-			elif roll < 0.54:
-				kind = "recursor_fry"
-			elif roll < 0.74:
-				kind = "fold_ray"
+			var pool := ["trench_spine", "recursor_fry", "fold_ray", "depth_lamprey"]
+			if tier >= 2:
+				pool.append("lacuna_eel")
+			if tier >= 3:
+				pool.append("mirror_mites")
+			if tier >= 4:
+				pool.append("null_moth")
+			var kind: String = pool[randi() % pool.size()]
 			var spawn_pos := sub_local + Vector2(randf_range(-220.0, 220.0), randf_range(-130.0, 130.0))
+			if kind == "lacuna_eel":
+				spawn_pos = Vector2.RIGHT.rotated(randf() * TAU) * 245.0
 			var spawn_z := -randf_range(46.0, 64.0)
 			spawn_cryptid(kind, spawn_pos, spawn_z, tier)
 
@@ -242,11 +306,22 @@ func step_descent(delta: float, sub_local: Vector2, dive_speed: float, tier: int
 			Game.note("krill_killed")
 			Game.add_xp(14 * maxi(1, int(c.get("tier", tier))), "kill_cryptid")
 			_maybe_split_recursor(c)
+			_notify_mirror_mite_death(c)
 			Audio.play_sfx("krill_pop", 0.08, -3.0)
 			cryptids.remove_at(i)
 			continue
 
 		c.hit = maxf(0.0, float(c.hit) - delta)
+		c["sonar_outline_t"] = maxf(0.0, float(c.get("sonar_outline_t", 0.0)) - delta)
+		c["chirp_t"] = maxf(0.0, float(c.get("chirp_t", 0.0)) - delta)
+
+		# Mirror Mite 1 s chiral split countdown when partner died.
+		if str(c.kind) == "mirror_mite" and float(c.get("partner_dead_t", -1.0)) >= 0.0:
+			c["partner_dead_t"] = float(c["partner_dead_t"]) - delta
+			if float(c["partner_dead_t"]) <= 0.0 and not bool(c.get("split_done", false)):
+				c["partner_dead_t"] = -1.0
+				_split_mirror_mite(c)
+
 		var stun_t := float(c.get("stun_t", 0.0))
 		if stun_t > 0.0:
 			c["stun_t"] = maxf(0.0, stun_t - delta)
@@ -286,6 +361,14 @@ func step_descent(delta: float, sub_local: Vector2, dive_speed: float, tier: int
 				var dart := Vector2(sin(float(c.phase) * 1.4), cos(float(c.phase) * 1.1)) * (56.0 * SPEED_SCALE)
 				var ch_spd := 98.0 if c.kind == "recursor_fry_mini" else 76.0
 				c.pos = (c.pos as Vector2) + (dir * (ch_spd * SPEED_SCALE) + dart) * delta
+			elif c.kind == "lacuna_eel":
+				_step_lacuna_eel(c, delta, sub_local)
+			elif c.kind == "mirror_mite":
+				var weave_m := Vector2(cos(float(c.phase) * 1.3), sin(float(c.phase) * 1.3)) * (48.0 * SPEED_SCALE * float(c.get("chirality", 1.0)))
+				c.pos = (c.pos as Vector2) + (dir * (82.0 * SPEED_SCALE) + weave_m) * delta
+			elif c.kind == "null_moth":
+				var flutter := dir.orthogonal() * sin(float(c.phase) * 2.1) * (70.0 * SPEED_SCALE)
+				c.pos = (c.pos as Vector2) + (dir * (86.0 * SPEED_SCALE) + flutter) * delta
 			else:
 				var weave := Vector2(cos(float(c.phase)), sin(float(c.phase) * 0.7)) * (42.0 * SPEED_SCALE)
 				c.pos = (c.pos as Vector2) + (dir * (52.0 * SPEED_SCALE) + weave) * delta
@@ -305,6 +388,61 @@ func step_descent(delta: float, sub_local: Vector2, dive_speed: float, tier: int
 
 	queue_redraw()
 	return penalty
+
+
+func _step_lacuna_eel(c: Dictionary, delta: float, sub_local: Vector2) -> void:
+	var st := str(c.get("state", "spiral"))
+	match st:
+		"spiral":
+			c["wall_ang"] = float(c.get("wall_ang", 0.0)) + 2.1 * delta
+			var wall_pos := Vector2.RIGHT.rotated(float(c["wall_ang"])) * 245.0
+			c.pos = (c.pos as Vector2).lerp(wall_pos, 1.0 - exp(-6.0 * delta))
+			if float(c.z) >= -30.0:
+				c["state"] = "chirp"
+				c["state_t"] = 0.65
+				c["chirp_t"] = 0.65
+				var ldir := (sub_local - (c.pos as Vector2))
+				c["lunge_dir"] = ldir.normalized() if ldir.length_squared() > 1.0 else Vector2.LEFT
+				Audio.play_sfx("sonar_ping", 0.05, 4.0)
+		"chirp":
+			c["state_t"] = float(c.get("state_t", 0.0)) - delta
+			if float(c["state_t"]) <= 0.0:
+				c["state"] = "lunge"
+				c["state_t"] = 0.85
+		"lunge":
+			c["state_t"] = float(c.get("state_t", 0.0)) - delta
+			var ldir: Vector2 = c.get("lunge_dir", Vector2.LEFT)
+			c.pos = (c.pos as Vector2) + ldir * (410.0 * SPEED_SCALE) * delta
+			if float(c["state_t"]) <= 0.0:
+				c["state"] = "recover"
+				c["state_t"] = 1.0
+		"recover":
+			c["state_t"] = float(c.get("state_t", 0.0)) - delta
+			var ldir2: Vector2 = c.get("lunge_dir", Vector2.LEFT)
+			c.pos = (c.pos as Vector2) + ldir2 * (75.0 * SPEED_SCALE) * delta
+
+
+func _notify_mirror_mite_death(dead: Dictionary) -> void:
+	if str(dead.get("kind", "")) != "mirror_mite":
+		return
+	var pid := int(dead.get("pair_id", 0))
+	if pid == 0:
+		return
+	for other in cryptids:
+		if other == dead or float(other.get("hp", 0.0)) <= 0.0:
+			continue
+		if str(other.get("kind", "")) == "mirror_mite" and int(other.get("pair_id", 0)) == pid:
+			if not bool(other.get("split_done", false)) and float(other.get("partner_dead_t", -1.0)) < 0.0:
+				other["partner_dead_t"] = 1.0
+
+
+func _split_mirror_mite(c: Dictionary) -> void:
+	c["split_done"] = true
+	c["pair_id"] = 0
+	var p := c.pos as Vector2
+	var z_val := float(c.get("z", -10.0))
+	var t := int(c.get("tier", 3))
+	_spawn_single_cryptid("mirror_mite", p + Vector2(28.0, 14.0), z_val - 2.0, t, 0, -float(c.get("chirality", 1.0)), true)
 
 
 func _maybe_split_recursor(c: Dictionary) -> void:
@@ -342,6 +480,7 @@ func damage_local(pos: Vector2, radius: float, amount: float) -> int:
 				Game.note("krill_killed")
 				Game.add_xp(14 * maxi(1, int(c.get("tier", 1))), "kill_cryptid")
 				_maybe_split_recursor(c)
+				_notify_mirror_mite_death(c)
 				Audio.play_sfx("krill_pop", 0.08, -3.0)
 				cryptids.remove_at(i)
 	if warden_is_active():
@@ -414,6 +553,12 @@ func _draw() -> void:
 			_draw_recursor_fry(pos, phase, c.kind == "recursor_fry_mini", line_col, core_col)
 		elif c.kind == "fold_ray":
 			_draw_fold_ray(pos, phase, line_col, core_col)
+		elif c.kind == "lacuna_eel":
+			_draw_lacuna_eel(c, pos, phase, line_col, core_col)
+		elif c.kind == "mirror_mite":
+			_draw_mirror_mite(c, pos, phase, line_col, core_col)
+		elif c.kind == "null_moth":
+			_draw_null_moth(c, pos, phase, z_val, line_col, core_col)
 		else:
 			_draw_depth_lamprey(pos, phase, line_col, core_col)
 		if float(c.get("stun_t", 0.0)) > 0.0:
@@ -537,3 +682,73 @@ func _draw_depth_warden() -> void:
 		var bpos := (bp as Dictionary).pos as Vector2
 		draw_circle(bpos, 4.5, Palette.AMBER)
 		draw_arc(bpos, 8.0, 0.0, TAU, 10, Color(Palette.FOAM, 0.7), 1.1, true)
+
+
+## Tier II Lacuna Eel: wall-spiraling segmented eel with sonar-chirp telegraph ring.
+func _draw_lacuna_eel(c: Dictionary, pos: Vector2, phase: float, line_col: Color, core_col: Color) -> void:
+	var heading := float(c.get("wall_ang", 0.0)) + PI * 0.5
+	if str(c.get("state", "")) == "lunge" or str(c.get("state", "")) == "chirp":
+		var ld: Vector2 = c.get("lunge_dir", Vector2.RIGHT)
+		if ld.length_squared() > 0.01:
+			heading = ld.angle()
+	var fwd := Vector2.RIGHT.rotated(heading)
+	var side := fwd.orthogonal()
+	var spine := PackedVector2Array()
+	for k in 6:
+		var back := pos - fwd * float(k * 7) + side * sin(phase * 1.4 + float(k) * 0.9) * 5.0
+		spine.append(back)
+	draw_polyline(spine, line_col, 1.4, true)
+	if float(c.get("chirp_t", 0.0)) > 0.0:
+		var r := 18.0 + (1.0 - float(c["chirp_t"]) / 0.65) * 28.0
+		draw_arc(pos, r, -0.7, 0.7, 10, Color(Palette.AMBER, line_col.a), 1.4, true)
+		draw_arc(pos, r, PI - 0.7, PI + 0.7, 10, Color(Palette.AMBER, line_col.a), 1.4, true)
+	draw_circle(pos, 3.6, core_col)
+
+
+## Tier III Mirror Mite: chiral pair diamond-chevron; warns with split ring when partner falls.
+func _draw_mirror_mite(c: Dictionary, pos: Vector2, phase: float, line_col: Color, core_col: Color) -> void:
+	var chi := float(c.get("chirality", 1.0))
+	var tilt := sin(phase) * 0.2 * chi
+	var pts := PackedVector2Array([
+		pos + Vector2(0.0, -14.0).rotated(tilt),
+		pos + Vector2(14.0 * chi, 2.0).rotated(tilt),
+		pos + Vector2(4.0 * chi, 14.0).rotated(tilt),
+		pos + Vector2(-8.0 * chi, 4.0).rotated(tilt),
+		pos + Vector2(0.0, -14.0).rotated(tilt),
+	])
+	draw_polyline(pts, line_col, 1.35, true)
+	var pdead := float(c.get("partner_dead_t", -1.0))
+	if pdead >= 0.0:
+		draw_arc(pos, 22.0, 0.0, TAU * clampf(pdead, 0.0, 1.0), 14, Color(Palette.AMBER, 0.9), 1.6, true)
+	draw_circle(pos, 3.2, core_col)
+
+
+## Tier IV Null Moth: shrouded in depth fog until lamp-lit or sonar-outlined.
+func _draw_null_moth(c: Dictionary, pos: Vector2, phase: float, z_val: float, line_col: Color, core_col: Color) -> void:
+	var dist := pos.distance_to(_last_sub_local)
+	var lamp_r := 145.0
+	var fitted: Variant = Game.get("fitted_modules")
+	if fitted is Array:
+		var fa := fitted as Array
+		if "deep_echo" in fa or "fog_lamp" in fa or "sonar_array" in fa:
+			lamp_r = 240.0
+	var lamp_lit := (dist <= lamp_r and absf(z_val) <= 22.0)
+	var sonar_lit := float(c.get("sonar_outline_t", 0.0)) > 0.0
+	var hit_lit := float(c.get("hit", 0.0)) > 0.0
+	var vis := 1.0 if (lamp_lit or hit_lit) else (0.72 if sonar_lit else 0.04)
+	var wing_col := Color(Palette.TEAL if sonar_lit and not lamp_lit else line_col, line_col.a * vis)
+	var c_col := Color(core_col, core_col.a * vis)
+	var flap := cos(phase * 1.8) * 5.0
+	var wings := PackedVector2Array([
+		pos + Vector2(0.0, -14.0),
+		pos + Vector2(22.0, -6.0 + flap),
+		pos + Vector2(14.0, 14.0),
+		pos + Vector2(0.0, 6.0),
+		pos + Vector2(-14.0, 14.0),
+		pos + Vector2(-22.0, -6.0 + flap),
+		pos + Vector2(0.0, -14.0),
+	])
+	draw_polyline(wings, wing_col, 1.35, true)
+	if sonar_lit and not lamp_lit:
+		draw_arc(pos, 26.0, 0.0, TAU, 16, Color(Palette.FOAM, 0.78), 1.2, true)
+	draw_circle(pos, 3.4, c_col)

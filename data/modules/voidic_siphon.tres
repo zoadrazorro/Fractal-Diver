@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/fitting/module_def.gd" id="1_vsiph"]
+
+[resource]
+script = ExtResource("1_vsiph")
+id = "voidic_siphon"
+name = "Voidic Siphon"
+slot = "high"
+stack_group = "harvester"
+weapon_size = "light"
+tree = "wildcard"
+mod_type = "harvester"
+pg = 14.0
+logic = 30.0
+rating = 5
+desc = "Tier V harvester. Extracts Voidic Gas from Voidwhale blowholes via breath-lock."

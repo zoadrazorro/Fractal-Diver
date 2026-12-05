@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/fitting/module_def.gd" id="1_dcharge"]
+
+[resource]
+script = ExtResource("1_dcharge")
+id = "depth_charge"
+name = "Depth Charge Rack"
+slot = "high"
+stack_group = "ordnance_weapon"
+weapon_size = "light"
+tree = "weapons"
+mod_type = "ordnance"
+pg = 5.0
+logic = 10.0
+rating = 1
+dps = 30.0
+weapon_range = 180.0
+damage_type = "explosive"
+desc = "Dropped behind you; timed AoE burst effective against chasers."

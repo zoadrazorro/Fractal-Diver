@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/fitting/module_def.gd" id="1_receng"]
+
+[resource]
+script = ExtResource("1_receng")
+id = "recursion_engine"
+name = "Recursion Engine"
+slot = "core"
+stack_group = "core_recursion"
+tree = "wildcard"
+mod_type = "core_recursion"
+pg = 0.0
+logic = 0.0
+rating = 5
+desc = "Core Bay (NG+): once per run, revive at full HP with every cooldown reset."

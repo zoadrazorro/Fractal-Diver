@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/fitting/module_def.gd" id="1_eray"]
+
+[resource]
+script = ExtResource("1_eray")
+id = "entropy_ray"
+name = "Entropy Ray"
+slot = "high"
+stack_group = "entropic_weapon"
+weapon_size = "light"
+tree = "weapons"
+mod_type = "entropic_weapon"
+pg = 18.0
+logic = 40.0
+charge_cost = 20.0
+rating = 4
+dps = 40.0
+weapon_range = 500.0
+damage_type = "entropic"
+desc = "Tier IV+ unravelling beam. Ignores 50% of resistances and leaves a lingering -resist debuff."

@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/fitting/module_def.gd" id="1_plance"]
+
+[resource]
+script = ExtResource("1_plance")
+id = "plasma_lance"
+name = "Plasma Lance"
+slot = "high"
+stack_group = "energy_weapon"
+weapon_size = "light"
+tree = "weapons"
+mod_type = "energy_weapon"
+pg = 10.0
+logic = 20.0
+charge_cost = 6.0
+rating = 1
+dps = 18.0
+weapon_range = 450.0
+damage_type = "thermal"
+desc = "Continuous thermal beam. Ramps to +50% damage over 3 s on the same target."

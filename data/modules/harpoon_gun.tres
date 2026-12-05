@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/fitting/module_def.gd" id="1_harp"]
+
+[resource]
+script = ExtResource("1_harp")
+id = "harpoon_gun"
+name = "Harpoon Gun"
+slot = "high"
+stack_group = "kinetic_weapon"
+weapon_size = "light"
+tree = "weapons"
+mod_type = "harpoon"
+pg = 5.0
+logic = 10.0
+rating = 1
+dps = 8.0
+weapon_range = 500.0
+damage_type = "kinetic"
+desc = "Tethers the target, pulling small creatures or anchoring onto Leviathans. Interrupts dashes."
