@@ -1,7 +1,8 @@
 extends Control
-## Phase-Lock mining minigame (GDD §9), Primeite / tier-in-cycle 1.
+## Phase-Lock mining minigame (GDD §8.1 & §9), supporting all 5 mineral patterns:
+##   primeite, fibonite, eulerium, mandelbrite, zetacite.
 ## Hold [F] to raise the drill-phase marker, release to let it sink. Keep it in
-## the moving resonance band to fill Yield. Drilling makes NOISE (draws krill).
+## the moving resonance band to fill Yield. Drilling makes NOISE (draws enemies).
 ## Leaving range pauses the lock (Yield drains); too long away = abandoned.
 
 signal lock_started
@@ -9,12 +10,15 @@ signal lock_ended(result: String)   # "completed", "timed_out", "abandoned"
 
 const RANGE_PX := 15.0 * AbyssField.PX_PER_M
 const BREAK_PX := 24.0 * AbyssField.PX_PER_M
-const TIMER_S := 12.0
-const BASE_BAND := 0.30
+const TIMER_BY_CYCLE := [12.0, 11.0, 10.0, 9.0, 8.0]
+const BAND_BY_CYCLE := [0.30, 0.25, 0.21, 0.18, 0.15]
+const SPEED_BY_CYCLE := [1.0, 1.2, 1.4, 1.6, 1.8]
 const FILL := 0.13
 const DRAIN := 0.07
 const AWAY_LIMIT_S := 3.0
 const PRIMES := [2, 3, 5, 7, 11]
+const PHI := 1.6180339887
+const ZETA_NODES := [0.18, 0.36, 0.50, 0.68, 0.84]
 const BAR_CHARS := 56
 const FONT_SIZE := 18
 
@@ -30,10 +34,17 @@ var marker_vel := 0.0
 var band_center := 0.5
 var band_target := 0.5
 var perfect := true
-var noise_s := 0.0          # seconds of drilling this lock (krill pressure reads this)
+var noise_s := 0.0          # seconds of drilling this lock (enemy noise pressure reads this)
 var _step_t := 0.0
 var _prime_i := 0
 var _away := 0.0
+var _pattern_phase := 0.0
+var _fib_speed := 1.0
+var _drift_from := 0.5
+var _euler_dir := 1.0
+var _zeta_i := 2
+var _next_zeta_i := 3
+var _teleport_grace := 0.0
 var _font: Font
 
 
@@ -43,24 +54,114 @@ func _ready() -> void:
 	_font = Palette.mono_font
 
 
+func _tier_in_cycle() -> int:
+	return WorldLaws.tier_in_cycle(Depth.current_tier)
+
+
 func band_width() -> float:
-	return BASE_BAND * (1.35 if Game.upgrade == "drill2" else 1.0)
+	var base: float = BAND_BY_CYCLE[_tier_in_cycle() - 1]
+	return base * (1.35 if Game.upgrade == "drill2" else 1.0)
 
 
 func fill_rate() -> float:
 	return FILL * (1.45 if Game.upgrade == "drill2" else 1.0)
 
 
+func _band_speed_mult() -> float:
+	return SPEED_BY_CYCLE[_tier_in_cycle() - 1]
+
+
 ## Prompt shown by the HUD when a deposit is in range and no lock is running.
 func prompt() -> String:
-	if active or not sub or not deposits:
+	if active or not sub or not deposits or bool(Game.get("descent_active")):
 		return ""
 	var d: Dictionary = deposits.call("nearest", sub.position, RANGE_PX)
 	return "" if d.is_empty() else "[F] PHASE-LOCK %s" % d.name
 
 
+func _play_tick(pitch_offset := 0.0) -> void:
+	var audio := get_node_or_null("/root/Audio")
+	if audio:
+		audio.call("play_sfx", "lock_tick", 0.04 + pitch_offset, -5.0)
+
+
+func _step_band(delta: float, in_range: bool) -> void:
+	var hw := band_width() * 0.5
+	var spd := _band_speed_mult()
+	var mineral_id := str(dep.get("mineral", "primeite"))
+	_teleport_grace = maxf(0.0, _teleport_grace - delta)
+
+	match mineral_id:
+		"fibonite":
+			# Smooth spiral acceleration by phi (1.618) each swing, then reset.
+			var prev_half := int(floor(_pattern_phase / PI))
+			_pattern_phase += delta * 1.15 * spd * _fib_speed
+			var cur_half := int(floor(_pattern_phase / PI))
+			if cur_half != prev_half:
+				_fib_speed *= PHI
+				if _fib_speed > 4.5:
+					_fib_speed = 1.0
+				if in_range:
+					_play_tick()
+			band_center = clampf(0.5 + sin(_pattern_phase) * (0.5 - hw) * 0.88, hw, 1.0 - hw)
+			band_target = band_center
+		"eulerium":
+			# Exponential drift: slow start, then fast surge toward the next target.
+			var cycle_dur := 2.1 / spd
+			_step_t += delta
+			if _step_t >= cycle_dur:
+				_step_t = 0.0
+				_drift_from = band_center
+				if band_center > 0.72:
+					_euler_dir = -1.0
+				elif band_center < 0.28:
+					_euler_dir = 1.0
+				else:
+					_euler_dir = 1.0 if randf() < 0.5 else -1.0
+				band_target = clampf(band_center + _euler_dir * randf_range(0.28, 0.52), hw, 1.0 - hw)
+				if in_range:
+					_play_tick()
+			var u := clampf(_step_t / cycle_dur, 0.0, 1.0)
+			var exp_ease := (exp(3.2 * u) - 1.0) / (exp(3.2) - 1.0)
+			band_center = clampf(lerpf(_drift_from, band_target, exp_ease), hw, 1.0 - hw)
+		"mandelbrite":
+			# Nested jitter: small rapid wobbles riding inside wide slow waves.
+			_pattern_phase += delta * spd
+			var macro := sin(_pattern_phase * 1.15) * 0.28
+			var mid := sin(_pattern_phase * 2.9 + 0.7) * 0.075
+			var micro := sin(_pattern_phase * 7.5) * 0.042
+			band_center = clampf(0.5 + macro + mid + micro, hw, 1.0 - hw)
+			band_target = band_center
+		"zetacite":
+			# Critical-line teleports between discrete zeta-zero nodes (next target telegraphed).
+			_step_t -= delta
+			if _step_t <= 0.0:
+				_zeta_i = _next_zeta_i
+				_next_zeta_i = (_zeta_i + randi_range(1, ZETA_NODES.size() - 1)) % ZETA_NODES.size()
+				band_center = clampf(ZETA_NODES[_zeta_i], hw, 1.0 - hw)
+				band_target = clampf(ZETA_NODES[_next_zeta_i], hw, 1.0 - hw)
+				_step_t = 1.35 / spd
+				_teleport_grace = 0.35
+				if in_range:
+					_play_tick(0.03)
+		_:
+			# Primeite: steady prime-interval steps ([2, 3, 5, 7, 11] * 0.25s).
+			_step_t -= delta
+			if _step_t <= 0.0:
+				_prime_i = (_prime_i + 1) % PRIMES.size()
+				_step_t = PRIMES[_prime_i] * 0.25
+				band_target = clampf(band_center + randf_range(-0.45, 0.45), hw, 1.0 - hw)
+				if in_range:
+					_play_tick()
+			band_center = lerpf(band_center, band_target, 1.0 - exp(-3.0 * delta))
+
+
 func _process(delta: float) -> void:
-	if not sub or not deposits or Game.docked:
+	if not sub or not deposits or Game.docked or bool(Game.get("descent_active")):
+		if active:
+			active = false
+			lock_ended.emit("abandoned")
+			queue_redraw()
 		return
 	if not active:
 		if Input.is_action_just_pressed("interact") and Time.get_ticks_msec() - Game.undocked_at_ms > 600:
@@ -86,24 +187,12 @@ func _process(delta: float) -> void:
 	else:
 		_away += delta
 
-	# Primeite pattern: the band steps to a new target at prime-numbered
-	# intervals (in quarter seconds), easing between targets.
-	_step_t -= delta
-	if _step_t <= 0.0:
-		_prime_i = (_prime_i + 1) % PRIMES.size()
-		_step_t = PRIMES[_prime_i] * 0.25
-		var hw := band_width() * 0.5
-		band_target = clampf(band_center + randf_range(-0.45, 0.45), hw, 1.0 - hw)
-		if in_range:
-			var audio := get_node_or_null("/root/Audio")
-			if audio:
-				audio.call("play_sfx", "lock_tick", 0.04, -5.0)
-	band_center = lerpf(band_center, band_target, 1.0 - exp(-3.0 * delta))
+	_step_band(delta, in_range)
 
 	var inside := in_range and absf(marker - band_center) <= band_width() * 0.5
 	if inside:
 		yield_v += fill_rate() * delta
-	else:
+	elif _teleport_grace <= 0.0:
 		yield_v -= DRAIN * delta
 		if in_range:
 			perfect = false
@@ -121,8 +210,9 @@ func _process(delta: float) -> void:
 func _start(d: Dictionary) -> void:
 	active = true
 	dep = d
+	var k := _tier_in_cycle()
 	yield_v = 0.0
-	timer = TIMER_S
+	timer = TIMER_BY_CYCLE[k - 1]
 	marker = 0.5
 	marker_vel = 0.0
 	band_center = 0.5
@@ -130,7 +220,24 @@ func _start(d: Dictionary) -> void:
 	perfect = true
 	noise_s = 0.0
 	_away = 0.0
-	_step_t = 0.5
+	_prime_i = 0
+	_pattern_phase = 0.0
+	_fib_speed = 1.0
+	_drift_from = 0.5
+	_euler_dir = 1.0 if randf() < 0.5 else -1.0
+	_zeta_i = 2
+	_next_zeta_i = 3
+	_teleport_grace = 0.0
+	var mineral_id := str(dep.get("mineral", "primeite"))
+	if mineral_id == "eulerium":
+		_step_t = 0.0
+		var hw := band_width() * 0.5
+		band_target = clampf(0.5 + _euler_dir * 0.35, hw, 1.0 - hw)
+	elif mineral_id == "zetacite":
+		_step_t = 1.35 / _band_speed_mult()
+		band_target = ZETA_NODES[_next_zeta_i]
+	else:
+		_step_t = 0.5
 	Game.note("locks_attempted")
 	lock_started.emit()
 
@@ -144,12 +251,12 @@ func _finish(result: String) -> void:
 				ore = int(ceil(ore * 1.5))
 				Game.note("perfect_locks")
 			Game.note("locks_completed")
-			deposits.call("mine", dep, ore)
+			deposits.call("mine", dep, ore, perfect)
 		"timed_out":
 			var ore: int = int(floor(dep.amount * yield_v))
 			Game.note("locks_timed_out")
 			if ore > 0:
-				deposits.call("mine", dep, ore)
+				deposits.call("mine", dep, ore, false)
 		"abandoned":
 			Game.note("locks_abandoned")
 	lock_ended.emit(result)
@@ -186,26 +293,35 @@ func _draw() -> void:
 	var border_col := Palette.TEAL.lerp(Palette.AMBER, noise_k * (0.35 + 0.45 * pulse))
 	draw_rect(panel, Color(border_col, 0.4 + 0.35 * noise_k * pulse), false, 1.0 + 0.8 * noise_k)
 	var yb := "▓".repeat(int(yield_v * 12)) + "░".repeat(12 - int(yield_v * 12))
-	draw_string(_font, Vector2(x0, y0 - 10), "%s  ·  PRIMEITE  ·  TIER I" % dep.name,
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Palette.TEAL)
+	var mineral_id := str(dep.get("mineral", "primeite"))
+	var tier_num := int(dep.get("mineral_tier", Depth.current_tier))
+	var header := "%s  ·  %s · TIER %s" % [dep.name, mineral_id.to_upper(), WorldLaws.roman(tier_num)]
+	draw_string(_font, Vector2(x0, y0 - 10), header, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Palette.TEAL)
 	draw_string(_font, Vector2(x0 + width - 20 * cw, y0 - 10), "YIELD %s %3d%%" % [yb, int(yield_v * 100)],
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Palette.FOAM)
 	# The bar.
 	var hw := band_width() * 0.5
 	var bar := ""
 	var mk := clampi(int(marker * (BAR_CHARS - 1)), 0, BAR_CHARS - 1)
+	var next_zk := -1
+	if mineral_id == "zetacite":
+		next_zk = clampi(int(band_target * (BAR_CHARS - 1)), 0, BAR_CHARS - 1)
 	for i in BAR_CHARS:
 		var u := (i + 0.5) / BAR_CHARS
 		if i == mk:
 			bar += "╪"
 		elif absf(u - band_center) <= hw:
 			bar += "═"
+		elif i == next_zk:
+			bar += "◇"
 		else:
 			bar += "·"
 	var away := sub.position.distance_to(dep.pos) > BREAK_PX
 	var bar_col := Palette.AMBER if away else Palette.TEAL
 	draw_string(_font, Vector2(x0, y0 + 22), "│" + bar + "│", HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE, bar_col)
 	draw_string(_font, Vector2(x0 + (mk + 1) * cw, y0 + 46), "^", HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE, Palette.AMBER)
+	if next_zk >= 0:
+		draw_string(_font, Vector2(x0 + (next_zk + 1) * cw, y0 + 46), "◇", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(Palette.AMBER, 0.75))
 	var lock := "PERFECT ●" if perfect else "PERFECT ○"
 	var noise_lvl := clampi(int(round(noise_k * 3.0)), 0, 3)
 	var noise_bar := "▓".repeat(noise_lvl) + "░".repeat(3 - noise_lvl)

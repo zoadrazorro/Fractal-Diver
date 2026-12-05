@@ -73,7 +73,7 @@ func nearest(at: Vector2, max_dist: float) -> Dictionary:
 
 
 func _process(delta: float) -> void:
-	if not sub or Game.docked:
+	if not sub or Game.docked or bool(Game.get("descent_active")):
 		return
 	# Ambient trickle (faster and slightly larger cap when hauling ore home).
 	var heavy_cargo := Game.cargo_ore >= CARGO_ORE_THRESHOLD

@@ -1,5 +1,5 @@
 extends Node2D
-## Pilotfish drone (upgrade option): orbits the sub and snipes krill.
+## Pilotfish drone (upgrade option): orbits the sub and snipes enemies across all active managers.
 
 const ORBIT_R := 95.0
 const RANGE := 500.0
@@ -8,6 +8,8 @@ const DAMAGE := 8.0
 
 var sub: Node2D
 var krill: Node2D
+var enemy_nodes: Array[Node2D] = []
+
 var _angle := 0.0
 var _cd := 0.0
 var _target: Dictionary = {}
@@ -20,8 +22,40 @@ func _ready() -> void:
 	material = m
 
 
+func _active_enemies() -> Array[Node2D]:
+	if not enemy_nodes.is_empty():
+		return enemy_nodes
+	if krill:
+		return [krill]
+	return []
+
+
+func _nearest_enemy(at: Vector2, max_dist: float) -> Dictionary:
+	var best: Dictionary = {}
+	var bd := max_dist
+	for mgr in _active_enemies():
+		if mgr == null or not is_instance_valid(mgr) or not mgr.has_method("nearest"):
+			continue
+		var cand: Dictionary = mgr.call("nearest", at, bd)
+		if not cand.is_empty() and cand.has("pos"):
+			var d := at.distance_to(cand.pos as Vector2)
+			if d < bd:
+				bd = d
+				best = cand
+	return best
+
+
+func _has_drone() -> bool:
+	if Game.upgrade == "drone":
+		return true
+	var mods: Variant = Game.get("fitted_modules")
+	if mods is Array and ("pilotfish" in mods or "pilotfish_drone" in mods):
+		return true
+	return false
+
+
 func _process(delta: float) -> void:
-	visible = Game.upgrade == "drone"
+	visible = _has_drone()
 	if not visible or not sub or Game.docked:
 		_target = {}
 		_tracer = []
@@ -30,7 +64,7 @@ func _process(delta: float) -> void:
 	var want: Vector2 = sub.position + Vector2.RIGHT.rotated(_angle) * ORBIT_R
 	position = position.lerp(want, 1.0 - exp(-8.0 * delta)) if position != Vector2.ZERO else want
 	_cd = maxf(0.0, _cd - delta)
-	_target = krill.call("nearest", sub.position, RANGE) if krill else {}
+	_target = _nearest_enemy(sub.position, RANGE)
 	if _cd <= 0.0 and not _target.is_empty():
 		_cd = FIRE_EVERY
 		_target.hp -= DAMAGE

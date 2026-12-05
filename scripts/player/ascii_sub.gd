@@ -3,6 +3,7 @@ extends Node2D
 ## raw geometry. Twin-stick: left stick / WASD moves, mouse / right stick aims.
 
 signal hull_changed(integrity: float)
+signal charge_changed(current: float, maximum: float)
 signal rim_crossed(chirality: float)
 signal died
 
@@ -40,12 +41,21 @@ const MAX_ARMOR := 200.0
 const MAX_STRUCT := 200.0
 const SHIELD_REGEN := 14.0
 const SHIELD_DELAY := 3.0
+const BOOST_CHARGE_COST := 14.0
 var shield := MAX_SHIELD
 var armor := MAX_ARMOR
 var structure := MAX_STRUCT
+# Engine Charge & Pressure (GDD §4.3, §10)
+var max_charge := 100.0
+var charge := 100.0
+var charge_regen := 16.0
+var hull_rating := 1
+var fitting: Fitting
 var _since_hit := 99.0
 var _hit_flash := 0.0
 var _contact_t := 0.0
+var _pressure_over := 0
+var _pressure_sfx_cd := 0.0
 var _squeeze := 1.0      # collision hull scale; shrinks while wedged so you can always escape
 var _stuck_t := 0.0
 var _pen_here := -1.0   # cached overlap at the current pose (-1 = unknown)
@@ -73,6 +83,8 @@ func _ready() -> void:
 	var sz := _font.get_string_size("M", HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE)
 	_cell = Vector2(sz.x, FONT_SIZE * 1.05)
 	add_to_group("player_sub")
+	refresh_fitting()
+	repair_full()
 	position = Game.station_pos + Vector2(0, 14.0 * AbyssField.PX_PER_M)   # just below Station
 	aim_point = position + Vector2(200, 0)
 
@@ -83,7 +95,11 @@ func _input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
-	_handle_movement(delta)
+	var in_descent := _is_descent_active()
+	_tick_pressure(delta)
+	_tick_charge(delta, in_descent)
+	if not in_descent:
+		_handle_movement(delta)
 	_handle_aim(delta)
 	Depth.dive_input = Input.get_axis("ascend", "dive")
 
@@ -95,11 +111,112 @@ func _process(delta: float) -> void:
 	_hit_flash = maxf(0.0, _hit_flash - delta)
 	_contact_t = maxf(0.0, _contact_t - delta)
 	if _since_hit > SHIELD_DELAY:
-		shield = minf(MAX_SHIELD, shield + SHIELD_REGEN * delta)
+		var s_regen := SHIELD_REGEN * (fitting.shield_mult if fitting else 1.0)
+		shield = minf(_effective_max_shield(), shield + s_regen * delta)
 
 	_prop_phase += delta * (4.0 + thrust * 20.0)
 	_tick_corruption(delta)
 	queue_redraw()
+
+
+func _is_descent_active() -> bool:
+	return bool(Game.get("descent_active"))
+
+
+## Re-read Game.hull_id and Game.fitted_modules into active ship stats.
+func refresh_fitting() -> void:
+	var raw_hull: Variant = Game.get("hull_id")
+	var h_id: String = str(raw_hull) if raw_hull != null and str(raw_hull) != "" else "diver_mk1"
+	var raw_mods: Variant = Game.get("fitted_modules")
+	var m_ids: Array = raw_mods if raw_mods is Array else []
+	apply_fitting(h_id, m_ids)
+
+
+## Apply a HullDef + module id array to charge, rating, and defence caps.
+func apply_fitting(hull_id: String, module_ids: Array) -> void:
+	fitting = Fitting.from_ids(hull_id, module_ids)
+	max_charge = fitting.hull.max_charge * fitting.charge_mult
+	charge_regen = fitting.hull.charge_regen * fitting.charge_mult
+	hull_rating = fitting.hull.rating + fitting.pressure_bonus
+	charge = minf(charge, max_charge)
+	shield = minf(shield, _effective_max_shield())
+	armor = minf(armor, _effective_max_armor())
+	structure = minf(structure, _effective_max_struct())
+
+
+func _effective_max_shield() -> float:
+	var base := fitting.hull.max_shield if fitting and fitting.hull else MAX_SHIELD
+	return base * (fitting.shield_mult if fitting else 1.0)
+
+
+func _effective_max_armor() -> float:
+	return fitting.hull.max_armor if fitting and fitting.hull else MAX_ARMOR
+
+
+func _effective_max_struct() -> float:
+	return fitting.hull.max_struct if fitting and fitting.hull else MAX_STRUCT
+
+
+func _effective_max_speed() -> float:
+	var mult := fitting.speed_mult if fitting else 1.0
+	var pressure_pen := 0.9 if _pressure_over >= 1 else 1.0
+	return max_speed * mult * pressure_pen
+
+
+## Current Engine Charge fraction in [0, 1].
+func charge_ratio() -> float:
+	return clampf(charge / max_charge, 0.0, 1.0) if max_charge > 0.0 else 0.0
+
+
+## Spend `amt` Engine Charge if available; returns true when deducted.
+func consume_charge(amt: float) -> bool:
+	if amt <= 0.0:
+		return true
+	if charge + 1e-5 < amt:
+		return false
+	charge = maxf(0.0, charge - amt)
+	charge_changed.emit(charge, max_charge)
+	return true
+
+
+## Desperation Curve (GDD §10.3): 1.0 at >=50% charge, scaling smoothly to 1.85 at 0%.
+func desperation_mult() -> float:
+	var r := charge_ratio()
+	if r >= 0.5:
+		return 1.0
+	var t := clampf((0.5 - r) / 0.5, 0.0, 1.0)
+	return 1.0 + 0.85 * pow(t, 1.5)
+
+
+func _tick_charge(delta: float, in_descent: bool) -> void:
+	if Game.docked:
+		charge = max_charge
+		return
+	var boosting := not in_descent and Input.is_action_pressed("boost") and charge > 0.0
+	if boosting:
+		charge = maxf(0.0, charge - BOOST_CHARGE_COST * delta)
+	elif not Input.is_action_pressed("boost") or in_descent:
+		charge = minf(max_charge, charge + charge_regen * delta)
+	charge_changed.emit(charge, max_charge)
+
+
+func _tick_pressure(delta: float) -> void:
+	_pressure_over = maxi(0, Depth.current_tier - hull_rating)
+	if Game.docked or structure <= 0.0 or _pressure_over < 2:
+		return
+	var rate := 0.015 if _pressure_over == 2 else 0.05
+	var max_s := _effective_max_struct()
+	var dmg := max_s * rate * delta
+	Game.note_damage(dmg, "pressure")
+	structure = maxf(0.0, structure - dmg)
+	_pressure_sfx_cd = maxf(0.0, _pressure_sfx_cd - delta)
+	if _pressure_sfx_cd <= 0.0:
+		_pressure_sfx_cd = 1.2
+		_hit_flash = maxf(_hit_flash, 0.08)
+		Audio.play_sfx("hull_hit", 0.08, -6.0)
+	set_integrity(structure / max_s)
+	if structure <= 0.0:
+		died.emit()
 
 
 func take_damage(amount: float, source: String) -> void:
@@ -124,15 +241,16 @@ func take_damage(amount: float, source: String) -> void:
 			Audio.play_sfx("hull_hit", 0.06, -1.0)
 		elif s_used > 0.0:
 			Audio.play_sfx("hull_hit", 0.06, -7.0)
-	set_integrity(structure / MAX_STRUCT)
+	set_integrity(structure / _effective_max_struct())
 	if structure <= 0.0:
 		died.emit()
 
 
 func repair_full() -> void:
-	shield = MAX_SHIELD
-	armor = MAX_ARMOR
-	structure = MAX_STRUCT
+	shield = _effective_max_shield()
+	armor = _effective_max_armor()
+	structure = _effective_max_struct()
+	charge = max_charge
 	set_integrity(1.0)
 
 
@@ -158,11 +276,13 @@ func exhaust_point() -> Vector2:
 
 func _handle_movement(delta: float) -> void:
 	var move := Input.get_vector("move_left", "move_right", "move_up", "move_down")
-	var top := max_speed * (boost_mult if Input.is_action_pressed("boost") else 1.0)
+	var eff_speed := _effective_max_speed()
+	var can_boost := Input.is_action_pressed("boost") and charge > 0.0
+	var top := eff_speed * (boost_mult if can_boost else 1.0)
 	var target := move * top
 	var rate := accel if move != Vector2.ZERO else accel * 0.35   # glide when idle
 	velocity = velocity.move_toward(target, rate * delta)
-	thrust = clampf(velocity.length() / max_speed, 0.0, 2.0)
+	thrust = clampf(velocity.length() / maxf(1.0, eff_speed), 0.0, 2.0)
 
 	var current := Depth.flow_at(position) * current_push
 	_scrape_cooldown -= delta
@@ -285,7 +405,10 @@ func _handle_aim(delta: float) -> void:
 		new_facing = signf(aim_dir.x)
 	var target_tilt := atan2(aim_dir.y, absf(aim_dir.x))   # full rotation: -PI/2 (up) .. PI/2 (down)
 	var new_tilt := lerpf(tilt, target_tilt, 1.0 - exp(-10.0 * delta))
-	if new_facing == facing and absf(new_tilt - tilt) < 0.0005:
+	if _is_descent_active():
+		facing = new_facing
+		tilt = new_tilt
+	elif new_facing == facing and absf(new_tilt - tilt) < 0.0005:
 		tilt = new_tilt   # settled: no turn worth testing
 	else:
 		var pen_now := _pen_at_pose()
@@ -395,6 +518,12 @@ func _draw() -> void:
 				elif l < 0.36:
 					ch = SPARSE[hsh % SPARSE.length()]
 				col = Palette.TEAL.darkened(0.35).lerp(Palette.FOAM, clampf((l - 0.35) / 0.7, 0.0, 1.0))
+				if _pressure_over >= 3 and randf() < 0.22:
+					ch = CORRUPT[randi() % CORRUPT.length()]
+					col = Palette.AMBER if randf() < 0.6 else Palette.VIOLET
+				elif _pressure_over >= 1 and randf() < (0.08 if _pressure_over == 1 else 0.14):
+					col = col.lerp(Palette.AMBER, 0.45)
+					col.a *= 0.65
 			draw_string(_font, local + Vector2(-_cell.x * 0.5, FONT_SIZE * 0.35), ch,
 					HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE, col)
 
@@ -459,5 +588,5 @@ func _draw_backing(w: int, h: int) -> void:
 	draw_polyline(keel, Color(edge, 0.5), 1.3, true)
 	# Shield bubble when charged.
 	if shield > 1.0:
-		var sr := Color(Palette.TEAL, 0.10 + 0.12 * shield / MAX_SHIELD + _hit_flash)
+		var sr := Color(Palette.TEAL, 0.10 + 0.12 * shield / maxf(1.0, _effective_max_shield()) + _hit_flash)
 		draw_arc(Vector2.ZERO, absf(bow - stern) * 0.62, 0.0, TAU, 48, sr, 1.2, true)

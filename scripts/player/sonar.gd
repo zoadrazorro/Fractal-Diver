@@ -17,7 +17,7 @@ var _cool := 0.0
 
 func _process(delta: float) -> void:
 	_cool -= delta
-	if Input.is_action_just_pressed("sonar") and _cool <= 0.0 and sub and not Game.docked:
+	if Input.is_action_just_pressed("sonar") and _cool <= 0.0 and sub and not Game.docked and not bool(Game.get("descent_active")):
 		Game.note("sonar_pings")
 		origin = sub.position
 		_t = 0.0

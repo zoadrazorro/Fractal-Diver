@@ -6,12 +6,16 @@ extends Node
 signal tide_turned(tide: int)
 signal qbits_changed(qbits: int)
 signal cargo_changed(ore: int)
+signal crystals_changed(crystals: Dictionary)
+signal weapon_toggled(weapon_id: String)
+signal blueprint_bound(id: String)
 signal expedition_finished(summary: Dictionary)
 signal disc_built(tier: int, sublevel: int)
 
 const WorldLawsScript := preload("res://scripts/world/world_laws.gd")
 const BiomeDefScript := preload("res://scripts/world/biome_def.gd")
 const DiscLayoutScript := preload("res://scripts/world/disc_layout.gd")
+const MineralDBScript := preload("res://scripts/economy/mineral_db.gd")
 
 const PX := AbyssField.PX_PER_M
 const STATION_POS := Vector2(150.0, -100.0) * PX       # Station Primus (world px)
@@ -47,6 +51,13 @@ func tide_key() -> float:
 
 var qbits := 0
 var cargo_ore := 0
+var cargo_minerals: Dictionary = {"primeite": 0, "fibonite": 0, "eulerium": 0, "mandelbrite": 0, "zetacite": 0}
+var data_crystals: Dictionary = {1: 0, 2: 0, 3: 0, 4: 0, 5: 0}
+var equipped_weapon := "dart"
+var hull_id := "diver_mk1"
+var fitted_modules: Array[String] = []
+var descent_active := false
+var bound_blueprints: Array[String] = []
 var darts := MAX_DARTS
 var upgrade := ""            # "", "drill2" or "drone"
 var expedition_index := 0
@@ -94,6 +105,8 @@ func _process(delta: float) -> void:
 	if docked:
 		return
 	stats.duration_s += delta
+	if descent_active:
+		return
 	_route_t += delta
 	if _route_t >= ROUTE_SAMPLE_S:
 		_route_t = 0.0
@@ -141,10 +154,82 @@ func cove_uniforms() -> Array:
 
 # ── Economy & cargo ──────────────────────────────────────────────────────────
 
+func _clear_cargo() -> void:
+	cargo_ore = 0
+	for id in MineralDBScript.IDS:
+		cargo_minerals[id] = 0
+
+
+func _compute_cargo_sale() -> Dictionary:
+	var sold := {}
+	var tracked := 0
+	var earned := 0
+	for id in MineralDBScript.IDS:
+		var count := int(cargo_minerals.get(id, 0))
+		if count > 0:
+			sold[id] = count
+			tracked += count
+			earned += count * MineralDBScript.value_for(id, current_tier)
+	var untracked := maxi(0, cargo_ore - tracked)
+	if untracked > 0:
+		sold["primeite"] = int(sold.get("primeite", 0)) + untracked
+		earned += untracked * MineralDBScript.value_for("primeite", current_tier)
+	return {"earned": earned, "sold": sold, "units": tracked + untracked}
+
+
 func add_ore(n: int) -> void:
-	cargo_ore += n
-	stats.ore_mined += n
+	add_mineral("primeite", n)
+
+
+## Adds `amount` units of mineral `id` to cargo while keeping `cargo_ore` synced.
+func add_mineral(id: String, amount: int) -> void:
+	if amount <= 0:
+		return
+	var mid := id if MineralDBScript.has_mineral(id) else "primeite"
+	cargo_minerals[mid] = int(cargo_minerals.get(mid, 0)) + amount
+	cargo_ore += amount
+	stats.ore_mined += amount
 	cargo_changed.emit(cargo_ore)
+
+
+## Adds `count` tier-tagged Data Crystals (tier 1..5).
+func add_crystal(tier: int, count: int = 1) -> void:
+	if count <= 0:
+		return
+	var t := clampi(tier, 1, 5)
+	data_crystals[t] = int(data_crystals.get(t, 0)) + count
+	if stats.has("crystals"):
+		stats.crystals = data_crystals.duplicate(true)
+	crystals_changed.emit(data_crystals)
+
+
+## Total Qbit value of carried minerals priced at the active `current_tier`.
+func total_cargo_value() -> int:
+	return int(_compute_cargo_sale().earned)
+
+
+## Permanently binds a neural blueprint using tier-N Data Crystals.
+func bind_blueprint(id: String, tier: int, cost: int) -> bool:
+	if id == "" or id in bound_blueprints or cost < 0:
+		return false
+	var t := clampi(tier, 1, 5)
+	var avail := int(data_crystals.get(t, 0))
+	if avail < cost:
+		return false
+	data_crystals[t] = avail - cost
+	bound_blueprints.append(id)
+	if stats.has("crystals"):
+		stats.crystals = data_crystals.duplicate(true)
+	crystals_changed.emit(data_crystals)
+	blueprint_bound.emit(id)
+	return true
+
+
+## Toggles active weapon between "dart" and "pulse_laser".
+func toggle_weapon() -> String:
+	equipped_weapon = "pulse_laser" if equipped_weapon == "dart" else "dart"
+	weapon_toggled.emit(equipped_weapon)
+	return equipped_weapon
 
 
 func can_afford_upgrade() -> bool:
@@ -182,6 +267,7 @@ func _begin_expedition() -> void:
 	stats = {
 		"expedition": expedition_index, "tide": tide, "upgrade": upgrade,
 		"duration_s": 0.0, "ore_mined": 0, "ore_sold": 0, "qbits_earned": 0,
+		"minerals_sold": {}, "crystals": data_crystals.duplicate(true),
 		"damage_taken": 0.0, "damage_by_source": {}, "krill_killed": 0,
 		"locks_attempted": 0, "locks_completed": 0, "locks_timed_out": 0,
 		"locks_abandoned": 0, "perfect_locks": 0, "sonar_pings": 0,
@@ -198,13 +284,17 @@ func finish_expedition(outcome: String) -> Dictionary:
 		var sub := _sub()
 		if sub:
 			stats.death_positions.append([snappedf(sub.position.x / PX, 0.1), snappedf(sub.position.y / PX, 0.1)])
-		cargo_ore = 0
+		stats.minerals_sold = {}
+		_clear_cargo()
 	else:
-		var earned := cargo_ore * ORE_PRICE
-		stats.ore_sold = cargo_ore
+		var sale := _compute_cargo_sale()
+		var earned: int = sale.earned
+		stats.ore_sold = int(sale.units)
+		stats.minerals_sold = sale.sold
 		stats.qbits_earned = earned
 		qbits += earned
-		cargo_ore = 0
+		_clear_cargo()
+	stats.crystals = data_crystals.duplicate(true)
 	darts = MAX_DARTS
 	last_route = route.duplicate()
 	last_deaths = PackedVector2Array()

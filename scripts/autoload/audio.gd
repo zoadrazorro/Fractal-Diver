@@ -15,6 +15,8 @@ const SILENT_DB := -80.0
 const MUSIC_FILES := {
 	"explore": "res://audio/music/sunlit_lattice.wav",
 	"dock": "res://audio/music/primus_dock.wav",
+	"cantor_drop": "res://audio/music/cantor_drop.wav",
+	"descent": "res://audio/music/descent_rush.wav",
 }
 
 const SFX_FILES := {
@@ -33,6 +35,10 @@ const SFX_FILES := {
 	"rim_flip": "res://audio/sfx/rim_flip.wav",
 	"dock_chime": "res://audio/sfx/dock_chime.wav",
 	"undock_tide": "res://audio/sfx/undock_tide.wav",
+	"trench_dive": "res://audio/sfx/trench_dive.wav",
+	"up_current": "res://audio/sfx/up_current.wav",
+	"laser_pulse": "res://audio/sfx/laser_pulse.wav",
+	"crystal_drop": "res://audio/sfx/crystal_drop.wav",
 }
 
 ## When true (GDD §5.5 Silent Running), music stays silenced while SFX remain active.
@@ -184,9 +190,9 @@ func _acquire_sfx_player() -> AudioStreamPlayer:
 	return stolen
 
 
-## Switch music between "explore", "dock", and "silent" with smooth crossfading.
+## Switch music between "explore", "dock", "cantor_drop", "descent", and "silent" with smooth crossfading.
 func set_music_state(state: String) -> void:
-	if state in ["explore", "dock", "silent"]:
+	if state in ["explore", "dock", "cantor_drop", "descent", "silent"]:
 		music_state = state
 	else:
 		music_state = "silent"
@@ -230,6 +236,9 @@ func bind_world(world: Node) -> void:
 
 	_connect_safe(Game, &"tide_turned", _on_tide_turned)
 	_connect_safe(Game, &"expedition_finished", _on_expedition_finished)
+	_connect_safe(Depth, &"sublevel_changed", _on_sublevel_changed)
+	if music_state in ["explore", "cantor_drop"] and Depth.biome != null:
+		set_music_state(_explore_state_for_biome(Depth.biome))
 
 	var sub_node := world.get("sub") as Node
 	_connect_safe(sub_node, &"rim_crossed", _on_rim_crossed)
@@ -254,9 +263,27 @@ func _connect_safe(obj: Object, sig_name: StringName, cb: Callable) -> void:
 		obj.connect(sig_name, cb)
 
 
+func _explore_state_for_biome(biome_ref: Variant) -> String:
+	var biome_id := ""
+	if biome_ref is Object:
+		biome_id = str(biome_ref.get("id"))
+	elif biome_ref is Dictionary:
+		biome_id = str(biome_ref.get("id", ""))
+	return "cantor_drop" if biome_id == "cantor_drop" else "explore"
+
+
+func _on_sublevel_changed(_tier: int, _sublevel: int, biome_ref: Variant) -> void:
+	var target := _explore_state_for_biome(biome_ref)
+	if silent_running:
+		music_state = target
+		_apply_music_target()
+		return
+	set_music_state(target)
+
+
 func _on_tide_turned(_tide: int) -> void:
 	play_sfx("undock_tide", 0.02, 0.0)
-	set_music_state("explore")
+	set_music_state(_explore_state_for_biome(Depth.biome))
 
 
 func _on_expedition_finished(_summary: Dictionary) -> void:

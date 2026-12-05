@@ -1,9 +1,15 @@
 extends Label
-## Terminal-style HUD readout: depth, band, pressure, hull, tier, cargo tension.
+## Terminal-style HUD readout: tier/sublevel/biome, depth, hull defences,
+## Engine Charge & Desperation multiplier, portal lock/dive cues, and alerts.
+
+const WorldLawsScript := preload("res://scripts/world/world_laws.gd")
 
 const CARGO_RISK_THRESHOLD := 25
+const TRENCH_PORTAL_RADIUS_M := 65.0
+const UP_CURRENT_RADIUS_M := 42.0
 
 var sub: Node
+var trench_markers: Node
 var _panel: StyleBoxFlat
 var _alert: Label
 
@@ -37,50 +43,137 @@ func _ready() -> void:
 
 
 func _bar(v: float, n: int, on := "#", off := ".") -> String:
-	var k := clampi(int(round(v * n)), 0, n)
+	var k := clampi(int(round(clampf(v, 0.0, 1.0) * n)), 0, n)
 	return "[" + on.repeat(k) + off.repeat(n - k) + "]"
+
+
+func _sub_stat_max(prop: String, const_prop: String, fallback: float) -> float:
+	if not sub:
+		return fallback
+	var v: Variant = sub.get(prop)
+	if v != null and float(v) > 0.0:
+		return float(v)
+	var cv: Variant = sub.get(const_prop)
+	if cv != null and float(cv) > 0.0:
+		return float(cv)
+	return fallback
+
+
+## Determine portal action cue from TrenchMarkers if wired, else directly from Game.layout.
+func _portal_cue(world_pos: Vector2) -> Dictionary:
+	if bool(Game.get("descent_active")):
+		return {"text": "DESCENDING — TRENCH LOCK ACTIVE", "ready": false}
+	if trench_markers and trench_markers.has_method("nearest_portal"):
+		var portal: Dictionary = trench_markers.call("nearest_portal", world_pos)
+		if not portal.is_empty():
+			var k := String(portal.get("kind", ""))
+			if k == "up":
+				return {"text": "[E] UP-CURRENT", "ready": true}
+			if k == "great":
+				return {"text": "[Q] ENTER GREAT TRENCH", "ready": true}
+			return {"text": "[Q] DIVE TRENCH", "ready": true}
+		if trench_markers.has_method("prompt"):
+			var p := String(trench_markers.call("prompt", world_pos))
+			if p != "":
+				return {"text": p, "ready": false}
+
+	if Game.layout == null:
+		return {"text": "DIVE LOCKED: NO TRENCH", "ready": false}
+
+	var pos_m := world_pos / AbyssField.PX_PER_M
+	if Game.layout.has_great_trench:
+		if pos_m.distance_to(Game.layout.great_trench_pos_m) <= TRENCH_PORTAL_RADIUS_M:
+			return {"text": "[Q] ENTER GREAT TRENCH", "ready": true}
+
+	for tr in Game.layout.dive_trenches:
+		var mouth: Vector2 = tr.mouth
+		var tail: Vector2 = tr.tail
+		var seg := tail - mouth
+		var len_sq := seg.length_squared()
+		var t := clampf((pos_m - mouth).dot(seg) / maxf(len_sq, 1.0), 0.0, 1.0)
+		var closest := mouth + seg * t
+		if pos_m.distance_to(mouth) <= TRENCH_PORTAL_RADIUS_M or pos_m.distance_to(closest) <= TRENCH_PORTAL_RADIUS_M * 0.85:
+			return {"text": "[Q] DIVE TRENCH", "ready": true}
+
+	for up in Game.layout.up_currents:
+		if pos_m.distance_to(up.pos as Vector2) <= UP_CURRENT_RADIUS_M:
+			return {"text": "[E] UP-CURRENT", "ready": true}
+
+	return {"text": "DIVE LOCKED: NO TRENCH", "ready": false}
 
 
 func _process(_delta: float) -> void:
 	var hull := 1.0
-	if sub:
-		hull = float(sub.get("hull_integrity"))
+	var world_pos := Vector2.ZERO
 	var pos := Vector2.ZERO
 	var chir := "L"
-	if sub:
-		pos = (sub as Node2D).position / AbyssField.PX_PER_M
-		chir = "L" if float(sub.get("chirality")) > 0.0 else "R (mirrored)"
-	var sh := 0.0
+	var sh := 1.0
 	var sh_raw := 1.0
-	var ar := 0.0
-	if sub:
-		sh_raw = float(sub.get("shield"))
-		sh = sh_raw / float(sub.get("MAX_SHIELD"))
-		ar = float(sub.get("armor")) / float(sub.get("MAX_ARMOR"))
+	var ar := 1.0
 	var dist := 0.0
+
 	if sub:
-		dist = (sub as Node2D).position.distance_to(Game.station_pos) / AbyssField.PX_PER_M
+		hull = float(sub.get("hull_integrity"))
+		world_pos = (sub as Node2D).position
+		pos = world_pos / AbyssField.PX_PER_M
+		chir = "L" if float(sub.get("chirality")) > 0.0 else "R (mirrored)"
+		sh_raw = float(sub.get("shield"))
+		sh = sh_raw / _sub_stat_max("max_shield", "MAX_SHIELD", 150.0)
+		ar = float(sub.get("armor")) / _sub_stat_max("max_armor", "MAX_ARMOR", 200.0)
+		dist = world_pos.distance_to(Game.station_pos) / AbyssField.PX_PER_M
+
+	var tier_str := WorldLawsScript.roman(Depth.current_tier)
+	var sub_str := WorldLawsScript.sublevel_name(Depth.current_tier, Depth.current_sublevel).to_upper()
+	var biome_str := Depth.biome.title if Depth.biome else "UNKNOWN"
+	var station_name := WorldLawsScript.station_name(Depth.current_tier)
+	var station_str := "%s %4.0f m" % [station_name, dist] if (Game.layout == null or Game.layout.has_station) else "NO STATION"
+
 	var up: String = Game.UPGRADES[Game.upgrade].name if Game.upgrade != "" else "none"
 	var shield_exposed := sub != null and sh_raw <= 0.0
 	var sh_str := "[EXPOSED!]" if shield_exposed else _bar(sh, 8, "≈", "·")
-	text = "EXPEDITION %02d   TIDE %02d   PRIMUS %4.0f m\nPOS %+06.0f %+06.0f m   R %04.0f/%04.0f   CHIRALITY %s\nSHIELD %s  ARMOR %s  HULL %s\nCARGO %3d ore   QBITS %4d   DARTS %02d   UTILITY %s\n%s" % [
-		Game.expedition_index, Game.tide, dist,
-		pos.x, -pos.y, pos.length(), AbyssField.MAP_RADIUS_M, chir,
+
+	var charge_line := ""
+	var desp := 1.0
+	if sub and sub.get("charge") != null:
+		var max_c: float = maxf(1.0, float(sub.get("max_charge"))) if sub.get("max_charge") != null else 100.0
+		var cr: float = clampf(float(sub.call("charge_ratio")) if sub.has_method("charge_ratio") else float(sub.get("charge")) / max_c, 0.0, 1.0)
+		desp = float(sub.call("desperation_mult")) if sub.has_method("desperation_mult") else 1.0
+		var desp_str := "  ▲DESPERATION ×%.2f" % desp if desp > 1.01 else ""
+		charge_line = "CHRG %s %3d%%%s\n" % [_bar(cr, 10, "▓", "░"), int(round(cr * 100.0)), desp_str]
+
+	var weap_v: Variant = Game.get("equipped_weapon")
+	var weap_str := "LASER" if String(weap_v) == "pulse_laser" else ("DART %02d" % Game.darts)
+	var cue := _portal_cue(world_pos)
+	var cue_str: String = cue.text
+
+	text = "TIER %s · %s · %s   DEPTH %06.1f m   EXP %02d   TIDE %02d\nPOS %+06.0f %+06.0f m   R %04.0f/%04.0f   CHIR %s   %s\nSHLD %s  ARMR %s  HULL %s\n%sCARGO %3d ore   QBITS %4d   %s   UTILITY %s   [TAB] FIT\n%s  ·  WASD move · LMB fire · SPACE sonar · F lock/dock · SHIFT boost" % [
+		tier_str, sub_str, biome_str, Depth.depth_m, Game.expedition_index, Game.tide,
+		pos.x, -pos.y, pos.length(), AbyssField.MAP_RADIUS_M, chir, station_str,
 		sh_str, _bar(ar, 8, "#", "·"), _bar(hull, 8, "=", "-"),
-		Game.cargo_ore, Game.qbits, Game.darts, up,
-		"WASD move · MOUSE aim · LMB fire · SPACE sonar · F lock/dock · SHIFT boost",
+		charge_line,
+		Game.cargo_ore, Game.qbits, weap_str, up,
+		cue_str,
 	]
-	var danger := hull <= 0.35 or shield_exposed
+
+	var crush_danger := false
+	if sub and sub.get("hull_rating") != null:
+		crush_danger = Depth.current_tier > int(sub.get("hull_rating")) + 1
+
+	var danger := hull <= 0.35 or shield_exposed or crush_danger
 	add_theme_color_override("font_color", Palette.AMBER if danger else Palette.TEAL)
 	if _panel:
-		_panel.border_color = Color(Palette.AMBER, 0.75) if (danger or Game.cargo_ore >= CARGO_RISK_THRESHOLD) else Color(Palette.TEAL, 0.35)
+		_panel.border_color = Color(Palette.AMBER, 0.75) if (danger or cue.ready or Game.cargo_ore >= CARGO_RISK_THRESHOLD) else Color(Palette.TEAL, 0.35)
 
 	if _alert:
 		var alerts := PackedStringArray()
+		if crush_danger:
+			alerts.append("! CRUSH DEPTH — HULL RATING EXCEEDED")
 		if shield_exposed:
 			alerts.append("! ARMOR EXPOSED")
+		if cue.ready:
+			alerts.append(cue_str)
 		if Game.cargo_ore >= CARGO_RISK_THRESHOLD:
-			alerts.append("CARGO %d ore — RETURN TO PRIMUS (%d m)" % [Game.cargo_ore, int(round(dist))])
+			alerts.append("CARGO %d ore — RETURN TO %s (%d m)" % [Game.cargo_ore, station_name, int(round(dist))])
 		if alerts.is_empty():
 			_alert.visible = false
 		else:

@@ -107,6 +107,17 @@ func _apply_biome(b: BiomeDefScript) -> void:
 	julia_c = b.julia_c
 
 
+## Return the BiomeDef for the next deeper sublevel (or next tier's first sublevel).
+func next_biome() -> BiomeDefScript:
+	var n_sub: int = WorldLawsScript.sublevel_count(current_tier)
+	var b: BiomeDefScript = null
+	if current_sublevel + 1 < n_sub:
+		b = BiomeDefScript.for_sublevel(current_tier, current_sublevel + 1)
+	else:
+		b = BiomeDefScript.for_sublevel(current_tier + 1, 0)
+	return b if b != null else biome
+
+
 ## Unbounded difficulty scalar: 0 at the surface, +1 per 1000 m.
 func difficulty() -> float:
 	return depth_m / 1000.0

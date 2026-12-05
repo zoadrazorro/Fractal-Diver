@@ -1,7 +1,8 @@
 extends Control
-## Local sonar radar (±450 m around the sub): Primus, known deposits, the
-## LAST expedition's route ghost and death markers, this route, the rim and
-## the direction of the Eye.
+## Local sonar radar (±450 m around the sub): Primus, fixed Game.layout
+## landmarks (Dive Trenches, Great Trench, Up-currents, Landing Basins),
+## known deposits, the LAST expedition's route ghost and death markers,
+## this route, the rim and the direction of the Eye.
 
 const RADIUS := 110.0
 const RANGE_M := 450.0
@@ -34,7 +35,7 @@ func _inside(c: Vector2, p: Vector2) -> bool:
 	return p.distance_to(c) <= RADIUS
 
 
-func _polyline_clipped(c: Vector2, pts: PackedVector2Array, col: Color) -> void:
+func _polyline_clipped(c: Vector2, pts: PackedVector2Array, col: Color, width := 1.2) -> void:
 	var seg := PackedVector2Array()
 	for wp in pts:
 		var mp := _to_map(c, wp)
@@ -42,10 +43,65 @@ func _polyline_clipped(c: Vector2, pts: PackedVector2Array, col: Color) -> void:
 			seg.append(mp)
 		else:
 			if seg.size() >= 2:
-				draw_polyline(seg, col, 1.2, true)
+				draw_polyline(seg, col, width, true)
 			seg = PackedVector2Array()
 	if seg.size() >= 2:
-		draw_polyline(seg, col, 1.2, true)
+		draw_polyline(seg, col, width, true)
+
+
+func _next_rim_color() -> Color:
+	if Depth.has_method("next_biome"):
+		var nb: Variant = Depth.call("next_biome")
+		if nb != null and nb.get("rim") != null:
+			return nb.get("rim") as Color
+	return Palette.AMBER
+
+
+func _draw_layout_landmarks(font: Font, c: Vector2) -> void:
+	if Game.layout == null:
+		return
+	var px := AbyssField.PX_PER_M
+	var next_rim := _next_rim_color()
+
+	# Landing Basins (○) on arrival shelves.
+	for lb in Game.layout.landing_basins:
+		var wp: Vector2 = (lb.pos as Vector2) * px
+		var mp := _to_map(c, wp)
+		if _inside(c, mp):
+			_glyph(font, mp, "○", Color(Palette.TEAL, 0.7), 13)
+
+	# Up-currents (△ in FOAM) near the rim.
+	for up in Game.layout.up_currents:
+		var wp: Vector2 = (up.pos as Vector2) * px
+		var mp := _to_map(c, wp)
+		if _inside(c, mp):
+			_glyph(font, mp, "△", Palette.FOAM, 15)
+		else:
+			var dir := (wp - sub.position).normalized()
+			_glyph(font, c + dir * (RADIUS - 6.0), "△", Color(Palette.FOAM, 0.55), 11)
+
+	# Dive Trenches: channel axis in next biome rim + mouth marker ▽ in AMBER.
+	for tr in Game.layout.dive_trenches:
+		var m_wp: Vector2 = (tr.mouth as Vector2) * px
+		var mid_wp: Vector2 = (tr.mid as Vector2) * px
+		var t_wp: Vector2 = (tr.tail as Vector2) * px
+		_polyline_clipped(c, PackedVector2Array([m_wp, mid_wp, t_wp]), Color(next_rim, 0.6), 2.0)
+		var mp := _to_map(c, m_wp)
+		if _inside(c, mp):
+			_glyph(font, mp, "▽", Palette.AMBER, 16)
+		else:
+			var dir := (m_wp - sub.position).normalized()
+			_glyph(font, c + dir * (RADIUS - 6.0), "▽", Color(Palette.AMBER, 0.78), 12)
+
+	# Great Trench (◎ at Eye) on each tier's deepest sublevel.
+	if Game.layout.has_great_trench:
+		var gp_wp: Vector2 = Game.layout.great_trench_pos_m * px
+		var gp := _to_map(c, gp_wp)
+		if _inside(c, gp):
+			_glyph(font, gp, "◎", Palette.AMBER, 18)
+		else:
+			var dir := (gp_wp - sub.position).normalized()
+			_glyph(font, c + dir * (RADIUS - 6.0), "◎", Color(Palette.AMBER, 0.85), 13)
 
 
 func _draw() -> void:
@@ -74,6 +130,9 @@ func _draw() -> void:
 			rim_pts.append(mp)
 	for p in rim_pts:
 		draw_circle(p, 1.0, Color(Palette.TEAL, 0.6))
+
+	# Fixed DiscLayout landmarks (basins, up-currents, dive trenches, great trench).
+	_draw_layout_landmarks(font, c)
 
 	# Station + cargo home-bearing chevron when carrying ore.
 	if Game.layout == null or Game.layout.has_station:
@@ -119,5 +178,5 @@ func _draw() -> void:
 	_glyph(font, c, "@", Palette.FOAM, 17)
 	var aim: Vector2 = sub.get("aim_dir")
 	_glyph(font, c + aim * 11.0, "·", Palette.AMBER, 12)
-	draw_string(font, c + Vector2(-RADIUS, RADIUS + 30), "RADAR ±%d m   ◇ ghost = last run" % int(RANGE_M),
+	draw_string(font, c + Vector2(-RADIUS, RADIUS + 30), "RADAR ±%d m  ▽dive △up ○basin ◇ghost" % int(RANGE_M),
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Palette.TEAL, 0.7))
