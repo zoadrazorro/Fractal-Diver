@@ -305,12 +305,14 @@ func _on_dock() -> void:
 	warp_spool_t = -1.0
 	var s: Dictionary = Game.finish_expedition("docked")
 	sub.call("repair_full")
+	title_card.call("dismiss")
 	dock_screen.call("open", s)
 
 
 func _on_pod_dock(pod: Dictionary) -> void:
 	warp_spool_t = -1.0
 	Game.dock_pod(pod)
+	title_card.call("dismiss")
 	dock_screen.call("open_pod", pod)
 
 
@@ -327,6 +329,7 @@ func _on_died() -> void:
 		loot_drops.call("clear_drops")
 	sub.call("refresh_fitting")
 	sub.call("respawn_at", Game.station_pos + Vector2(0, 14.0 * AbyssField.PX_PER_M))
+	title_card.call("dismiss")
 	dock_screen.call("open", s)
 
 

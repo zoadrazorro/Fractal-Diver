@@ -58,6 +58,11 @@ func tide_key() -> float:
 	return WorldLawsScript.tide_key_from_disc(disc_seed, tide)
 
 
+## False for scripted runs (tests, screenshot tools): no save slots or expedition
+## logs are written, so automation can never overwrite a player's files.
+## Any `-s`/`--script` launch or a `--no-persist` user arg turns it off.
+var persist_enabled := _persist_default()
+
 var qbits := 0                 # Banked Qbits stored safely at Benthic Stations
 var wallet_qbits := 0          # Carried wallet Qbits; banked on dock, lost on death (§8.4)
 var cargo_ore := 0
@@ -321,6 +326,43 @@ func bank_wallet_qbits() -> int:
 	return moved
 
 
+## True while docked at a Benthic Station (not a Habitation Pod): the only place
+## the Station Bank is reachable (§6.1, §8.4).
+func at_station_bank() -> bool:
+	return docked and dock_kind == "station"
+
+
+## Station Bank teller: move up to `amount` Qbits from the wallet into the bank.
+## Returns the Qbits actually moved (0 away from a Station).
+func deposit_qbits(amount: int) -> int:
+	if not at_station_bank():
+		return 0
+	var moved := clampi(amount, 0, wallet_qbits)
+	if moved == 0:
+		return 0
+	wallet_qbits -= moved
+	qbits += moved
+	wallet_changed.emit(wallet_qbits)
+	qbits_changed.emit(qbits)
+	return moved
+
+
+## Station Bank teller: move up to `amount` banked Qbits into the carried wallet,
+## where they can pay Peddlers and tolls at sea but are lost on death.
+## Returns the Qbits actually moved (0 away from a Station).
+func withdraw_qbits(amount: int) -> int:
+	if not at_station_bank():
+		return 0
+	var moved := clampi(amount, 0, qbits)
+	if moved == 0:
+		return 0
+	qbits -= moved
+	wallet_qbits += moved
+	wallet_changed.emit(wallet_qbits)
+	qbits_changed.emit(qbits)
+	return moved
+
+
 ## Drop local/tier contracts whenever changing tier; Honor Guard cross-tier chains persist.
 func drop_tier_contracts(new_tier: int) -> int:
 	if active_contracts.is_empty():
@@ -546,9 +588,14 @@ func reset_new_game(slot_idx: int, new_seed: float = 1337.0) -> void:
 	inventory_changed.emit()
 
 
+static func _persist_default() -> bool:
+	var args := OS.get_cmdline_args()
+	return not ("-s" in args or "--script" in args or "--no-persist" in OS.get_cmdline_user_args())
+
+
 func save_slot(slot_idx: int = -1) -> bool:
 	var s := active_slot if slot_idx < 1 else clampi(slot_idx, 1, NUM_SAVE_SLOTS)
-	if s < 1:
+	if s < 1 or not persist_enabled:
 		return false
 	active_slot = s
 	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
@@ -687,7 +734,7 @@ func load_slot(slot_idx: int) -> bool:
 func delete_slot(slot_idx: int) -> bool:
 	var s := clampi(slot_idx, 1, NUM_SAVE_SLOTS)
 	var path := _slot_path(s)
-	if not FileAccess.file_exists(path):
+	if not persist_enabled or not FileAccess.file_exists(path):
 		return false
 	var err := DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	if active_slot == s:
@@ -733,6 +780,8 @@ func slot_summary(slot_idx: int) -> Dictionary:
 
 
 func _write_log(summary: Dictionary) -> void:
+	if not persist_enabled:
+		return
 	var dir := "user://expeditions"
 	DirAccess.make_dir_recursive_absolute(dir)
 	var path_m := []

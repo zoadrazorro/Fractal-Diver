@@ -34,6 +34,17 @@ func show_zone(zone_id: String) -> void:
 	modulate.a = 1.0
 
 
+## Drop the card immediately (e.g. a dock screen is opening and pauses the tree,
+## which would otherwise freeze the card on top of it).
+func dismiss() -> void:
+	if _t < 0.0:
+		return
+	_t = -1.0
+	modulate.a = 1.0
+	queue_redraw()
+	finished.emit()
+
+
 func _process(delta: float) -> void:
 	if _t < 0.0:
 		return

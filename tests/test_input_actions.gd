@@ -102,6 +102,31 @@ func _process(_d: float) -> bool:
 			_pad(JOY_BUTTON_DPAD_DOWN)
 		15:
 			check("pad d-pad down moves agent cursor", int(main.dock_screen.selected_agent_idx) != int(get_meta("ag")))
+			main.dock_screen.active_tab = main.dock_screen.TAB_BANK
+			main.dock_screen._bank_step_idx = 2   # 100 qb
+			game.qbits = 1000
+			game.wallet_qbits = 0
+			_pad(JOY_BUTTON_RIGHT_SHOULDER)
+		16:
+			check("bank: RB withdraws 100", game.qbits == 900 and game.wallet_qbits == 100)
+			_key(KEY_1)
+		17:
+			check("bank: 1 deposits 100", game.qbits == 1000 and game.wallet_qbits == 0)
+			_pad(JOY_BUTTON_DPAD_UP)
+		18:
+			check("bank: d-pad up raises step to 500", main.dock_screen._bank_step() == 500)
+			_key(KEY_4)
+		19:
+			check("bank: 4 withdraws all", game.qbits == 0 and game.wallet_qbits == 1000)
+			_key(KEY_2)
+		20:
+			check("bank: withdraw from empty bank moves nothing", game.qbits == 0 and game.wallet_qbits == 1000)
+			_key(KEY_3)
+		21:
+			check("bank: 3 deposits all", game.qbits == 1000 and game.wallet_qbits == 0)
+			game.dock_kind = "pod"
+			check("bank: no teller at a pod", game.withdraw_qbits(100) == 0 and game.qbits == 1000)
+			game.dock_kind = "station"
 			print("DONE fails=%d" % fails)
 			quit(1 if fails > 0 else 0)
 	step += 1

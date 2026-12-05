@@ -56,10 +56,12 @@ The scene is assembled in code (`scripts/main.gd`), so `main.tscn` looks empty i
   - Tab/Back opens Fitting (read-only away from a dock). I/Start opens Inventory, and U/Y there uses an Analysis Ping.
   - Inside every menu: arrows/WASD/d-pad move, Enter/Space/A confirm, Esc/B go back, and 1–9 pick numbered rows.
 - **Dock screen:**
-  - Station tabs are SUMMARY, AGENTS, MARKET, FABRICATOR, HANGAR and VIP HUB. Pods have HANGAR and POD BAY. Left/right switches tabs.
+  - Station tabs are SUMMARY, AGENTS, MARKET, BANK, FABRICATOR, HANGAR and VIP HUB. Pods have HANGAR and POD BAY. Left/right switches tabs.
   - On SUMMARY, 1/LB and 2/RB buy the M2 upgrade, and S saves.
   - On AGENTS, Space/Y accepts and T/B turns in.
   - On MARKET, U identifies stored items. On HANGAR, H cycles the hull.
+  - On BANK, up/down picks the transfer size, 1/LB deposits and 2/RB withdraws. 3 and 4 move everything.
+  - Station tabs are named by the `TAB_*` constants in `dock_screen.gd`. Don't compare `active_tab` to raw numbers.
   - Enter/A or F/X undocks. M saves and returns to the main menu.
 - **Main menu:** N/Y starts a new game. Backspace/X erases a slot (press twice).
 - **Debug:** H damages the hull, R repairs it.
@@ -80,6 +82,14 @@ There is no unit-test framework. Verify with headless `SceneTree` scripts and re
 - `$GODOT --headless --path . -s tests/test_input_actions.gd` sends key and joypad events through the input map and checks the HUD, overlays and dock react. It should print `fails=0`.
 
 Throwaway checks go in the scratchpad. When one guards something worth keeping, promote it into `tests/`.
+
+**Scripted runs never write player data.** Any `-s`/`--script` launch, or a `--no-persist` user arg, sets `Game.persist_enabled = false`, so no save slots are written or deleted and no expedition logs are written. Keep it that way: a render that docks through `main._on_dock()` once overwrote a real `exp_001.json`.
+
+**Screenshot suite:** `$GODOT --path . -s tools/screenshots/capture_suite.gd [-- --out=/abs/dir]`.
+- Needs a display. It takes about two minutes and writes 22 PNGs plus `00_contact_sheet.png` to `docs/screenshots/`.
+- It stages each feature through real code paths: menu, title card, sonar, krill, Phase-Lock, bestiary, Grouper, comms, fitting, inventory, trench, Descent, three biomes, and the dock tabs.
+- Biome shots use `scenic_spot()`, which picks reef-framed open water from `Depth.density_at`.
+- Rerun it after visual changes and compare the contact sheet.
 
 - **Logic tests:** write a script that `extends SceneTree`, run it with `$GODOT --headless --path . -s path/to/test.gd`, and `print` the results.
   - Autoloads are **not ready in `_init`**. Instantiate `res://scenes/main.tscn` on the first `_process` frame, and reach autoloads with `root.get_node("Game")` / `root.get_node("Depth")`.

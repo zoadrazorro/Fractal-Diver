@@ -245,7 +245,7 @@ func _draw() -> void:
 
 	if _switch_toast_t > 0.0 and sub:
 		var k_t := clampf(_switch_toast_t / 1.4, 0.0, 1.0)
-		draw_string(font, sub.position + Vector2(-56, -54), "[TAB] %s" % _switch_label,
+		draw_string(font, sub.position + Vector2(-56, -54), "[V] %s" % _switch_label,
 				HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(Palette.TEAL, k_t))
 
 

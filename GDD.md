@@ -430,6 +430,7 @@ There's one per Abyss tier at a fixed depth (see §4.1). They're large, complete
 | **Fitting Bay** | Fit modules, grafts and Core systems. Shows PG / Logic / Charge budgets live. |
 | **Neural Fabricator** | Craft modules, hulls, ammo and grafts from **neural blueprints** plus minerals plus Qbits. |
 | **Market** | Buy and sell minerals, modules, ammo, Charge Cells and Temporal Anchors. Stock scales with station tier. |
+| **Bank** | A teller between **Banked** and **Wallet** Qbits (§8.4). Withdraw cash to carry to sea, or deposit it back before undocking. The transfer size is 10 / 50 / 100 / 500 / 1000 / ALL. Stations only; Habitation Pods have no teller. |
 | **Repair Dock** | Full repair of shields, armour, structure and Strain-damaged modules. |
 | **Contract Board** | Standard layout across every station: **4 procedurally generated Specialist Agents** + **2 bespoke Generalist Agents** (each with a 5-mission quest chain + finale payoff), up to **7 active contracts** at once (tier contracts drop if you leave the tier). Completing 3 chains unlocks the **Honor Guard Agent** (optional cross-tier main mission chain, invokes **Faction Enforcement** pirate lockout). Completing all 6 unlocks the **VIP Trading Hub** (better rates + rare Tier + 1 stock). |
 | **VIP Trading Hub** | Unlocked by finishing all 6 agent chains at that station: discounted buy / boosted sell prices plus rare items one tier ahead (`T+1`). |
@@ -567,7 +568,8 @@ Everything available in Station progression (modules, consumables, Lemmas, and D
 | **Gambling** [PROPOSED] | A **Sealed Lattice** vendor at Benthic Stations sells unidentified modules of a chosen base type for Qbits (a D2 gambling homage) |
 
 **Rules**
-- Qbits are split between **Banked Qbits** (stored safely at Benthic Stations; kept on death) and **Wallet Qbits** (carried mid-run from world `¤` drops and Peddler trades; **lost on death** alongside carried cargo, and banked automatically when you dock).
+- Qbits are split between **Banked Qbits** (stored safely at Benthic Stations; kept on death) and **Wallet Qbits** (carried mid-run from world `¤` drops and Peddler trades; **lost on death** alongside carried cargo, and banked automatically when you dock at a Station).
+- The Station **Bank** tab moves Qbits both ways. Station services spend Banked Qbits, while Peddlers, Drifter trades and pirate tolls at sea spend Wallet Qbits. So carrying cash out is a deliberate risk: withdraw what you expect to spend and bank the rest.
 - All prices scale with tier: `price(T) = P₁ · 1.55^(T−1)` (§20).
 
 ### 8.5 Grudge bounties
