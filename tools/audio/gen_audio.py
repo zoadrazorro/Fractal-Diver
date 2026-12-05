@@ -1053,6 +1053,221 @@ def sfx_sonic_pulse() -> list[float]:
 	return sl.normalize_peak(sl.hpf_dc(sl.lpf(crushed, 2800.0), 28.0), 0.86)
 
 
+def sfx_artifact_enter() -> list[float]:
+	"""Deep fractal resonance portal chord for entering an Artifact Dive."""
+	n = int(round(1.15 * SR))
+	buf = sl.make_silence(n)
+	# Sub-bass portal fold sweep
+	sub = sl.triangle_4bit(lambda _i, t: 48.0 + 52.0 * math.sin(math.pi * min(1.0, t / 1.15)), n)
+	esub = sl.adsr(n, attack_s=0.08, decay_s=0.40, sustain=0.45, release_s=0.45)
+	sl.place_note(buf, sl.apply_env(sub, esub), 0, gain=0.68)
+
+	# Staggered fractal resonance chord (D3, A3, E4, F4, C5, G5)
+	chord = [
+		("D3", 0.00, 0.95), ("A3", 0.045, 0.92), ("E4", 0.09, 0.88),
+		("F4", 0.135, 0.85), ("C5", 0.18, 0.80), ("G5", 0.225, 0.78),
+	]
+	for name, start_s, dur_s in chord:
+		ln = int(round(dur_s * SR))
+		hz = sl.note_to_hz(name)
+		p = sl.pulse_osc(lambda _i, t, f=hz: f * (1.0 + 0.008 * math.sin(2.0 * math.pi * 4.5 * t)), ln, duty=0.25)
+		b = sl.fm_bell(hz, 1.5, 1.7, ln, mod_decay=2.8)
+		e = sl.adsr(ln, attack_s=0.05, decay_s=dur_s * 0.38, sustain=0.35, release_s=dur_s * 0.42)
+		sl.place_note(buf, [0.38 * p[i] * e[i] + 0.56 * b[i] * e[i] for i in range(ln)], int(round(start_s * SR)), gain=0.34)
+
+	breath = sl.lpf(sl.lfsr_noise(n, rate_hz=3600.0, mode_short=False, seed=0xA471), 1250.0)
+	eb = sl.adsr(n, attack_s=0.10, decay_s=0.45, sustain=0.15, release_s=0.40)
+	sl.place_note(buf, sl.apply_env(breath, eb), 0, gain=0.18)
+
+	wet = sl.echo_delay(buf, int(round(0.15 * SR)), feedback=0.34, wet=0.34, loop=False)
+	crushed = sl.bitcrush(wet, hold_samples=2, bits=8)
+	return sl.normalize_peak(sl.hpf_dc(sl.lpf(crushed, 2600.0), 24.0), 0.85)
+
+
+def sfx_jump_gate() -> list[float]:
+	"""Shimmering ascending warp-out cadence for Jump Gate stratum traversal."""
+	n = int(round(0.95 * SR))
+	buf = sl.make_silence(n)
+	# Slipstream warp pitch sweep
+	warp = sl.sine_osc(lambda _i, t: 185.0 * (2.0 ** (2.5 * min(1.0, t / 0.85))), n)
+	ew = sl.adsr(n, attack_s=0.03, decay_s=0.35, sustain=0.30, release_s=0.35)
+	sl.place_note(buf, sl.apply_env(warp, ew), 0, gain=0.38)
+
+	hiss = sl.lfsr_noise(n, rate_hz=lambda _i, t: 2200.0 + 7600.0 * min(1.0, t / 0.75), mode_short=False, seed=0x5A7E)
+	eh = sl.adsr(n, attack_s=0.05, decay_s=0.35, sustain=0.20, release_s=0.32)
+	sl.place_note(buf, sl.lpf(sl.apply_env(hiss, eh), 2600.0), 0, gain=0.22)
+
+	# Shimmering ascending warp cadence
+	cadence = [
+		("D4", 0.00, 0.22), ("A4", 0.06, 0.24), ("D5", 0.12, 0.26),
+		("F#5", 0.18, 0.28), ("A5", 0.24, 0.30), ("D6", 0.30, 0.34), ("A6", 0.36, 0.52),
+	]
+	for name, start_s, dur_s in cadence:
+		ln = int(round(dur_s * SR))
+		hz = sl.note_to_hz(name)
+		p = sl.pulse_osc(hz, ln, duty=0.125)
+		b = sl.fm_bell(hz, 2.0, 1.5, ln, mod_decay=4.2)
+		e = sl.adsr(ln, attack_s=0.004, decay_s=dur_s * 0.48, sustain=0.24, release_s=dur_s * 0.38)
+		sl.place_note(buf, [0.42 * p[i] * e[i] + 0.58 * b[i] * e[i] for i in range(ln)], int(round(start_s * SR)), gain=0.45)
+
+	wet = sl.echo_delay(buf, int(round(0.095 * SR)), feedback=0.30, wet=0.30, loop=False)
+	crushed = sl.bitcrush(wet, hold_samples=2, bits=8)
+	return sl.normalize_peak(sl.hpf_dc(sl.lpf(crushed, 3700.0), 28.0), 0.86)
+
+
+def sfx_restore_beacon() -> list[float]:
+	"""Warm temporal anchor bell chime for Restore Beacons."""
+	n = int(round(1.05 * SR))
+	buf = sl.make_silence(n)
+	# Warm triangle anchor root
+	anchor = sl.triangle_4bit(sl.note_to_hz("F3"), n)
+	ea = sl.adsr(n, attack_s=0.025, decay_s=0.35, sustain=0.35, release_s=0.45)
+	sl.place_note(buf, sl.apply_env(anchor, ea), 0, gain=0.46)
+
+	# Warm golden bell triad + resolving fifth
+	bells = [("F4", 0.00, 0.52), ("C5", 0.10, 0.54), ("A5", 0.20, 0.58), ("G5", 0.34, 0.65)]
+	for name, start_s, dur_s in bells:
+		ln = int(round(dur_s * SR))
+		hz = sl.note_to_hz(name)
+		b = sl.fm_bell(hz, 2.0, 1.1, ln, mod_decay=3.2)
+		p = sl.pulse_osc(hz, ln, duty=0.50)
+		e = sl.adsr(ln, attack_s=0.008, decay_s=dur_s * 0.45, sustain=0.25, release_s=dur_s * 0.42)
+		sl.place_note(buf, [0.68 * b[i] * e[i] + 0.26 * p[i] * e[i] for i in range(ln)], int(round(start_s * SR)), gain=0.48)
+
+	wet = sl.echo_delay(buf, int(round(0.14 * SR)), feedback=0.32, wet=0.30, loop=False)
+	crushed = sl.bitcrush(wet, hold_samples=2, bits=8)
+	return sl.normalize_peak(sl.hpf_dc(sl.lpf(crushed, 2800.0), 24.0), 0.85)
+
+
+def sfx_substation_hum() -> list[float]:
+	"""Soft low-tech dock pulse for Artifact Substations."""
+	dur_s = 1.15
+	n = int(round(dur_s * SR))
+	tau = 2.0 * math.pi
+	t_fund = sl.triangle_4bit(58.0, n)
+	p_oct = sl.pulse_osc(116.0, n, duty=0.50)
+	s_harm = sl.sine_osc(174.0, n)
+	env = sl.adsr(n, attack_s=0.14, decay_s=0.30, sustain=0.65, release_s=0.42)
+	buf = [
+		(0.56 * t_fund[i] + 0.26 * p_oct[i] + 0.22 * s_harm[i])
+		* (0.58 + 0.42 * math.sin(tau * 3.5 * (i / SR)))
+		* env[i]
+		for i in range(n)
+	]
+	# Soft low-tech telemetry dock pulses
+	for note, start_s in [("A3", 0.14), ("E4", 0.42), ("A3", 0.70)]:
+		ln = int(round(0.24 * SR))
+		bell = sl.fm_bell(sl.note_to_hz(note), 2.0, 0.8, ln, mod_decay=6.0)
+		eb = sl.adsr(ln, attack_s=0.015, decay_s=0.12, sustain=0.10, release_s=0.10)
+		sl.place_note(buf, sl.apply_env(bell, eb), int(round(start_s * SR)), gain=0.28)
+
+	crushed = sl.bitcrush(buf, hold_samples=2, bits=8)
+	return sl.normalize_peak(sl.hpf_dc(sl.lpf(crushed, 1150.0), 24.0), 0.78)
+
+
+def sfx_boss_roar() -> list[float]:
+	"""Pixel-crushed sub-bass fractal Depth Warden / Seed roar."""
+	n = int(round(1.45 * SR))
+	tau = 2.0 * math.pi
+	sub = sl.triangle_4bit(
+		lambda _i, t: 74.0 + 38.0 * math.sin(math.pi * min(1.0, t / 0.85)) - 32.0 * min(1.0, t / 1.45),
+		n,
+	)
+	fm_growl = sl.fm_bell(
+		lambda _i, t: (92.0 - 44.0 * min(1.0, t / 1.45)) * (1.0 + 0.055 * math.sin(tau * 6.5 * t)),
+		1.414,
+		3.4,
+		n,
+		mod_decay=1.1,
+	)
+	tritone_a = sl.pulse_osc(lambda _i, t: 92.5 * (1.0 - 0.28 * min(1.0, t / 1.45)), n, duty=0.25)
+	tritone_b = sl.pulse_osc(lambda _i, t: 130.8 * (1.0 - 0.30 * min(1.0, t / 1.45)), n, duty=0.25)
+	rumble = sl.lfsr_noise(n, rate_hz=lambda _i, t: 3800.0 * math.exp(-1.1 * t) + 600.0, mode_short=False, seed=0xB055)
+
+	es = sl.adsr(n, attack_s=0.04, decay_s=0.45, sustain=0.55, release_s=0.55)
+	ef = sl.adsr(n, attack_s=0.06, decay_s=0.50, sustain=0.48, release_s=0.52)
+	er = sl.adsr(n, attack_s=0.03, decay_s=0.42, sustain=0.35, release_s=0.50)
+
+	mix = [
+		0.72 * sub[i] * es[i]
+		+ 0.62 * fm_growl[i] * ef[i]
+		+ 0.28 * (tritone_a[i] + tritone_b[i]) * ef[i]
+		+ 0.34 * rumble[i] * er[i]
+		for i in range(n)
+	]
+	wet = sl.echo_delay(mix, int(round(0.17 * SR)), feedback=0.32, wet=0.28, loop=False)
+	crushed = sl.bitcrush(wet, hold_samples=3, bits=7)
+	return sl.normalize_peak(sl.hpf_dc(sl.lpf(crushed, 1650.0), 22.0), 0.87)
+
+
+def sfx_lore_chime() -> list[float]:
+	"""Crystalline data archive unlock triad."""
+	n = int(round(0.92 * SR))
+	buf = sl.make_silence(n)
+	triad = [("E5", 0.00, 0.34), ("B5", 0.08, 0.36), ("F#6", 0.16, 0.40), ("E6", 0.24, 0.62)]
+	for name, start_s, dur_s in triad:
+		ln = int(round(dur_s * SR))
+		hz = sl.note_to_hz(name)
+		b = sl.fm_bell(hz, 2.0, 1.5, ln, mod_decay=4.5)
+		p = sl.pulse_osc(hz, ln, duty=0.125)
+		e = sl.adsr(ln, attack_s=0.003, decay_s=dur_s * 0.45, sustain=0.24, release_s=dur_s * 0.42)
+		sl.place_note(buf, [0.68 * b[i] * e[i] + 0.32 * p[i] * e[i] for i in range(ln)], int(round(start_s * SR)), gain=0.52)
+
+	wet = sl.echo_delay(buf, int(round(0.10 * SR)), feedback=0.28, wet=0.28, loop=False)
+	crushed = sl.bitcrush(wet, hold_samples=2, bits=8)
+	return sl.normalize_peak(sl.hpf_dc(sl.lpf(crushed, 4000.0), 30.0), 0.85)
+
+
+def sfx_mastery_ding() -> list[float]:
+	"""Crisp ascending arpeggio on skill/mastery rank up."""
+	n = int(round(0.78 * SR))
+	buf = sl.make_silence(n)
+	arp = [
+		("D5", 0.00, 0.14), ("F#5", 0.055, 0.14), ("A5", 0.11, 0.16),
+		("D6", 0.165, 0.18), ("F#6", 0.22, 0.20), ("A6", 0.275, 0.46),
+	]
+	for name, start_s, dur_s in arp:
+		ln = int(round(dur_s * SR))
+		hz = sl.note_to_hz(name)
+		p = sl.pulse_osc(hz, ln, duty=0.25)
+		b = sl.fm_bell(hz, 2.0, 1.3, ln, mod_decay=5.0)
+		e = sl.adsr(ln, attack_s=0.002, decay_s=dur_s * 0.45, sustain=0.25, release_s=dur_s * 0.38)
+		sl.place_note(buf, [0.54 * p[i] * e[i] + 0.50 * b[i] * e[i] for i in range(ln)], int(round(start_s * SR)), gain=0.54)
+
+	wet = sl.echo_delay(buf, int(round(0.085 * SR)), feedback=0.22, wet=0.22, loop=False)
+	crushed = sl.bitcrush(wet, hold_samples=2, bits=8)
+	return sl.normalize_peak(sl.hpf_dc(sl.lpf(crushed, 4100.0), 30.0), 0.86)
+
+
+def sfx_mindvirus_alert() -> list[float]:
+	"""Harsh glitchy warning sweep for Mindvirus infection / breach alerts."""
+	n = int(round(0.68 * SR))
+	# Stepped dissonant glitch pulse + sweeping tritone alert
+	glitch = sl.pulse_osc(
+		lambda _i, t: (1174.7 if int(t * 38.0) % 3 == 0 else (830.6 if int(t * 38.0) % 3 == 1 else 1568.0))
+		* (1.0 - 0.18 * (t / 0.68)),
+		n,
+		duty=0.125,
+	)
+	siren = sl.pulse_osc(
+		lambda _i, t: 340.0 + 1140.0 * math.sin(math.pi * min(1.0, t / 0.52)),
+		n,
+		duty=0.25,
+	)
+	eg = sl.adsr(n, attack_s=0.002, decay_s=0.22, sustain=0.45, release_s=0.18)
+	buf = [0.62 * glitch[i] * eg[i] + 0.42 * siren[i] * eg[i] for i in range(n)]
+
+	# Three sharp short-mode LFSR static warning bursts
+	for start_s in (0.00, 0.21, 0.42):
+		ln = int(round(0.085 * SR))
+		st = sl.lfsr_noise(ln, rate_hz=9600.0, mode_short=True, seed=0xD15E + int(start_s * 100))
+		est = sl.adsr(ln, attack_s=0.001, decay_s=0.055, sustain=0.0, release_s=0.025)
+		sl.place_note(buf, sl.apply_env(st, est), int(round(start_s * SR)), gain=0.48)
+
+	crushed = sl.bitcrush(buf, hold_samples=3, bits=6)
+	return sl.normalize_peak(sl.hpf_dc(sl.lpf(crushed, 3400.0), 32.0), 0.86)
+
+
 def main() -> int:
 	root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 	music_dir = os.path.join(root, "audio", "music")
@@ -1094,9 +1309,17 @@ def main() -> int:
 		("turbine_hum.wav", sfx_turbine_hum),
 		("turbine_boost.wav", sfx_turbine_boost),
 		("sonic_pulse.wav", sfx_sonic_pulse),
+		("artifact_enter.wav", sfx_artifact_enter),
+		("jump_gate.wav", sfx_jump_gate),
+		("restore_beacon.wav", sfx_restore_beacon),
+		("substation_hum.wav", sfx_substation_hum),
+		("boss_roar.wav", sfx_boss_roar),
+		("lore_chime.wav", sfx_lore_chime),
+		("mastery_ding.wav", sfx_mastery_ding),
+		("mindvirus_alert.wav", sfx_mindvirus_alert),
 	]
 
-	print("=== Fractal Diver Audio M3 Verification Report ===")
+	print("=== Fractal Diver Audio Verification Report ===")
 	failed = False
 	for fname, builder in music_specs:
 		path = os.path.join(music_dir, fname)

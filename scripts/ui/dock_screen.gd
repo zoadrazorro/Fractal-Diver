@@ -18,6 +18,7 @@ const AsciiPortraitScript := preload("res://scripts/ui/ascii_portrait.gd")
 const AgentSystemScript := preload("res://scripts/quests/agent_system.gd")
 const LootGenScript := preload("res://scripts/economy/loot_gen.gd")
 const ArtifactStubScript := preload("res://scripts/world/artifact_dive_stub.gd")
+const ArtifactSystemScript := preload("res://scripts/world/artifact_system.gd")
 
 const FONT_SIZE := 16
 const TABS := ["SUMMARY", "AGENTS", "MARKET", "BANK", "FABRICATOR", "HANGAR", "VIP HUB"]
@@ -68,6 +69,8 @@ var _anim_t := 0.0
 var _flash := ""
 var _pod_mode := false
 var _pod_info: Dictionary = {}
+var _substation_mode := false
+var _substation_data: Dictionary = {}
 var _fallback_weapon := "dart"
 var _market_stock: Array[Dictionary] = []
 var _vip_stock: Array[Dictionary] = []
@@ -89,6 +92,8 @@ func open(s: Dictionary) -> void:
 	summary = s
 	_pod_mode = false
 	_pod_info = {}
+	_substation_mode = false
+	_substation_data = {}
 	Game.docked = true
 	Game.dock_kind = "station"
 	Game.docked_pod = {}
@@ -111,8 +116,31 @@ func open_pod(pod: Dictionary) -> void:
 	summary = {}
 	_pod_mode = true
 	_pod_info = pod.duplicate(true)
+	_substation_mode = false
+	_substation_data = {}
 	if not Game.docked or Game.dock_kind != "pod":
 		Game.dock_pod(pod)
+	active_tab = 0
+	_open_t = 0.0
+	_flash = ""
+	_scrolls.clear()
+	visible = true
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	get_tree().paused = true
+	queue_redraw()
+
+
+## Open Substation Terminal inside an active Artifact Dive (no Abyss Tide turn).
+func open_substation(station_data: Dictionary) -> void:
+	summary = {}
+	_pod_mode = false
+	_pod_info = {}
+	_substation_mode = true
+	_substation_data = station_data.duplicate(true)
+	Game.docked = true
+	Game.dock_kind = "substation"
+	Game.docked_pod = {}
 	active_tab = 0
 	_open_t = 0.0
 	_flash = ""
@@ -171,6 +199,18 @@ func _input(event: InputEvent) -> void:
 		return
 	if event.is_pressed() and not event.is_echo():
 		var k := event
+		if _substation_mode:
+			if k.is_action_pressed("menu_back"):
+				_undock_now()
+				get_viewport().set_input_as_handled()
+				return
+			var sc := InputSetup.choice_index(k)
+			if sc >= 0 and sc <= 2:
+				_run_substation_service(sc)
+				queue_redraw()
+				get_viewport().set_input_as_handled()
+				return
+			return
 		var tab_count := POD_TABS.size() if _pod_mode else TABS.size()
 		if k.is_action_pressed("menu_right"):
 			active_tab = (active_tab + 1) % tab_count
@@ -223,13 +263,21 @@ func _process(delta: float) -> void:
 
 func _undock_now() -> void:
 	var was_pod := _pod_mode
+	var was_substation := _substation_mode
 	_pod_mode = false
 	_pod_info = {}
+	_substation_mode = false
+	_substation_data = {}
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 	get_tree().paused = false
-	if was_pod:
+	if was_substation:
+		Game.docked = false
+		Game.dock_kind = "station"
+		Game.docked_pod = {}
+		Game.undocked_at_ms = Time.get_ticks_msec()
+	elif was_pod:
 		Game.undock_pod()
 	else:
 		Game.undock()
@@ -405,6 +453,30 @@ func _market_buy_consumable(cid: String, cost: int, label: String) -> void:
 		Game.qbits_changed.emit(Game.qbits)
 		Game.inventory_changed.emit()
 		_flash = "Purchased %s (-%d qb)." % [label, cost]
+
+
+func _market_buy_artifact_key() -> void:
+	const COST := 260
+	if Game.qbits < COST:
+		_flash = "Need %d Bank Qbits." % COST
+		return
+	Game.qbits -= COST
+	var art := ArtifactSystemScript.roll_artifact(maxi(1, Depth.current_tier), false, int(Time.get_ticks_usec()) ^ int(Game.tide * 997), "common")
+	Game.grant_artifact(art)
+	Game.qbits_changed.emit(Game.qbits)
+	_flash = "Purchased %s (-%d qb) -> Inventory [A]." % [str(art.get("title", "Common Artifact Key")), COST]
+
+
+func _run_substation_service(idx: int) -> void:
+	var svcs: Array = _substation_data.get("services", [])
+	if idx < 0 or idx >= svcs.size():
+		return
+	var svc := svcs[idx] as Dictionary
+	var svc_id := str(svc.get("id", ""))
+	var art_tier := maxi(1, int(Game.active_artifact.get("tier", Depth.current_tier)))
+	var free_flag := bool(svc.get("free", false))
+	var res := ArtifactSystemScript.execute_substation_service(svc_id, Game, sub, art_tier, free_flag)
+	_flash = str(res.get("message", "Service complete." if bool(res.get("ok", false)) else "Service unavailable."))
 
 
 func _market_buy_module(idx: int, is_vip: bool) -> void:
@@ -827,7 +899,13 @@ func _draw() -> void:
 
 	var station_title := WorldLawsScript.station_name(Depth.current_tier)
 	var vip_open := AgentSystemScript.is_vip_unlocked(Depth.current_tier)
-	if _pod_mode:
+	if _substation_mode:
+		var sub_name := str(_substation_data.get("name", "OUTPOST"))
+		var art_stratum := maxi(1, int(Game.active_artifact.get("current_stratum", 1)))
+		UiText.draw_fit(self, font, Vector2(x, top_y + 32.0),
+				"ARTIFACT SUBSTATION · %s · STRATUM %d" % [sub_name, art_stratum],
+				w, 20, Palette.AMBER, 13)
+	elif _pod_mode:
 		var pod_name := str(_pod_info.get("name", "HABITATION POD"))
 		UiText.draw_fit(self, font, Vector2(x, top_y + 32.0),
 				"HABITATION %s  ·  TIER %s %s  ·  FIELD REFIT BAY (NO CARGO SALE)" % [
@@ -847,50 +925,102 @@ func _draw() -> void:
 	_body_bottom = frame.end.y - 84.0
 	var tx := x
 	var ty := top_y + 48.0
-	var active_tabs: Array = POD_TABS if _pod_mode else TABS
-	for i in active_tabs.size():
-		var tab_name: String = str(active_tabs[i])
-		if not _pod_mode and i == TAB_VIP and not vip_open:
-			tab_name = "VIP [LOCKED]"
-		var tw := minf(168.0, (w - 10.0 * float(active_tabs.size() - 1)) / float(active_tabs.size()))
-		var tr := Rect2(tx, ty, tw, 30.0)
-		_tab_rects.append(tr)
-		var sel := (i == active_tab)
-		draw_rect(tr, Color(Palette.VIOLET_DEEP if sel else Palette.NAVY_DEEP, 0.85), true)
-		draw_rect(tr, Palette.AMBER if sel else Color(Palette.TEAL, 0.45), false, 1.5 if sel else 1.0)
-		UiText.draw_fit(self, font, Vector2(tx + 12.0, ty + 20.0), tab_name, tw - 20.0,
-				13, Palette.AMBER if sel else Palette.FOAM, 10)
-		tx += tw + 10.0
-
-	var body_y := ty + 54.0
-	if _pod_mode:
-		match active_tab:
-			POD_TAB_HANGAR:
-				_draw_hangar_tab(font, x, body_y, w)
-			_:
-				_draw_pod_bay_tab(font, x, body_y, w, station_title)
+	if _substation_mode:
+		_draw_substation_body(font, x, ty + 18.0, w)
 	else:
-		match active_tab:
-			TAB_SUMMARY:
-				_draw_summary_tab(font, x, body_y, w, station_title)
-			TAB_AGENTS:
-				_draw_agents_tab(font, frame, x, body_y, w)
-			TAB_MARKET:
-				_draw_market_tab(font, x, body_y, w)
-			TAB_BANK:
-				_draw_bank_tab(font, x, body_y, w)
-			TAB_FABRICATOR:
-				_draw_fabricator_tab(font, x, body_y, w)
-			TAB_HANGAR:
-				_draw_hangar_tab(font, x, body_y, w)
-			TAB_VIP:
-				_draw_vip_tab(font, x, body_y, w)
+		var active_tabs: Array = POD_TABS if _pod_mode else TABS
+		for i in active_tabs.size():
+			var tab_name: String = str(active_tabs[i])
+			if not _pod_mode and i == TAB_VIP and not vip_open:
+				tab_name = "VIP [LOCKED]"
+			var tw := minf(168.0, (w - 10.0 * float(active_tabs.size() - 1)) / float(active_tabs.size()))
+			var tr := Rect2(tx, ty, tw, 30.0)
+			_tab_rects.append(tr)
+			var sel := (i == active_tab)
+			draw_rect(tr, Color(Palette.VIOLET_DEEP if sel else Palette.NAVY_DEEP, 0.85), true)
+			draw_rect(tr, Palette.AMBER if sel else Color(Palette.TEAL, 0.45), false, 1.5 if sel else 1.0)
+			UiText.draw_fit(self, font, Vector2(tx + 12.0, ty + 20.0), tab_name, tw - 20.0,
+					13, Palette.AMBER if sel else Palette.FOAM, 10)
+			tx += tw + 10.0
+
+		var body_y := ty + 54.0
+		if _pod_mode:
+			match active_tab:
+				POD_TAB_HANGAR:
+					_draw_hangar_tab(font, x, body_y, w)
+				_:
+					_draw_pod_bay_tab(font, x, body_y, w, station_title)
+		else:
+			match active_tab:
+				TAB_SUMMARY:
+					_draw_summary_tab(font, x, body_y, w, station_title)
+				TAB_AGENTS:
+					_draw_agents_tab(font, frame, x, body_y, w)
+				TAB_MARKET:
+					_draw_market_tab(font, x, body_y, w)
+				TAB_BANK:
+					_draw_bank_tab(font, x, body_y, w)
+				TAB_FABRICATOR:
+					_draw_fabricator_tab(font, x, body_y, w)
+				TAB_HANGAR:
+					_draw_hangar_tab(font, x, body_y, w)
+				TAB_VIP:
+					_draw_vip_tab(font, x, body_y, w)
 
 	if _flash != "":
 		UiText.draw_wrapped(self, font, Vector2(x, frame.end.y - 72.0), _flash, w, 15, Palette.AMBER, 20.0, 2)
 
-	var foot_hint := "[LEFT/RIGHT or Click Tab] Switch Section   [ENTER / F] Undock Pod (Resume Traversal)   [M] Save & Main Menu" if _pod_mode else "[LEFT/RIGHT or Click Tab] Switch Section   [ENTER / F] Undock (Tide turns)   [M] Save & Main Menu"
+	var foot_hint := "[1..3] Use Substation Service   [ENTER / F / ESC] Undock Substation" if _substation_mode else (
+		"[LEFT/RIGHT or Click Tab] Switch Section   [ENTER / F] Undock Pod (Resume Traversal)   [M] Save & Main Menu" if _pod_mode else
+		"[LEFT/RIGHT or Click Tab] Switch Section   [ENTER / F] Undock (Tide turns)   [M] Save & Main Menu"
+	)
 	UiText.draw_fit(self, font, Vector2(x, frame.end.y - 24.0), foot_hint, w, 13, Palette.TEAL)
+
+
+func _draw_substation_body(font: Font, x: float, y: float, w: float) -> void:
+	var art_title := str(Game.active_artifact.get("title", "ACTIVE ARTIFACT"))
+	var art_tier := maxi(1, int(Game.active_artifact.get("tier", Depth.current_tier)))
+	y = _line(font, y, x, "SECTOR: %s (Tier %s)   ·   WALLET %d ¤   ·   BANK %d qb" % [
+		art_title, WorldLawsScript.roman(art_tier), Game.wallet_qbits, Game.qbits
+	], Palette.TEAL, 16)
+	y = _line(font, y + 2.0, x, "CARGO %d ore (est. %d qb)   ·   DARTS %d/%d   CELLS %d   PINGS %d   ANCHORS %d" % [
+		Game.cargo_ore, Game.total_cargo_value(), Game.darts, Game.MAX_DARTS,
+		int(Game.consumables.get("charge_cell", 0)),
+		int(Game.consumables.get("analysis_ping", 0)),
+		int(Game.consumables.get("temporal_anchor", 0)),
+	], Palette.FOAM, 14)
+
+	var cm_parts: Array[String] = []
+	for mid in MINERAL_ORDER:
+		var qty := int(Game.cargo_minerals.get(mid, 0))
+		if qty > 0:
+			cm_parts.append("%s x%d" % [_mineral_meta(mid).name, qty])
+	if not cm_parts.is_empty():
+		y = _line(font, y + 2.0, x, "CARGO MANIFEST: " + "  ·  ".join(cm_parts), Color(Palette.FOAM, 0.8), 13)
+
+	var beacon_txt := "RESTORE BEACON: ARMED (STRATUM %d)" % int(Game.restore_beacon.get("stratum", 1)) if not Game.restore_beacon.is_empty() else "RESTORE BEACON: NOT SET"
+	y = _line(font, y + 2.0, x, beacon_txt, Palette.AMBER if not Game.restore_beacon.is_empty() else Color(Palette.TEAL, 0.75), 13)
+	y += 14.0
+
+	y = _line(font, y, x, "AVAILABLE SUBSTATION SERVICES (Click or press [1..3]):", Palette.AMBER, 15)
+	y += 6.0
+	var svcs: Array = _substation_data.get("services", [])
+	if svcs.is_empty():
+		y = _line(font, y, x, "No active services rolled on this Substation.", Color(Palette.FOAM, 0.6), 14)
+	else:
+		var max_svcs := mini(3, svcs.size())
+		for i in max_svcs:
+			var svc := svcs[i] as Dictionary
+			var s_name := str(svc.get("name", str(svc.get("id", "Service"))))
+			var s_desc := str(svc.get("desc", ""))
+			var free_tag := " [FREE]" if bool(svc.get("free", false)) else ""
+			var idx_ref := i
+			var btn_lbl := "[%d] %s%s — %s" % [i + 1, s_name, free_tag, s_desc]
+			_add_button(Rect2(x, y, minf(820.0, w), 36.0), btn_lbl, Palette.TEAL, func() -> void: _run_substation_service(idx_ref))
+			y += 46.0
+
+	y += 12.0
+	_add_button(Rect2(x, y, 280.0, 32.0), "[ENTER / F / ESC] UNDOCK SUBSTATION", Palette.AMBER, _undock_now)
 
 
 func _draw_summary_tab(font: Font, x: float, y: float, w: float, station_title: String) -> void:
@@ -1056,8 +1186,9 @@ func _draw_agents_tab(font: Font, frame: Rect2, x: float, y: float, w: float) ->
 
 
 func _draw_market_tab(font: Font, x: float, y: float, w: float) -> void:
-	y = _line(font, y, x, "STATION MARKET  ·  BANK %d qb   PINGS %d   CELLS %d   (Bought items are FIXED · 0 sockets)" % [
-		Game.qbits, int(Game.consumables.get("analysis_ping", 0)), int(Game.consumables.get("charge_cell", 0))
+	y = _line(font, y, x, "STATION MARKET  ·  BANK %d qb   PINGS %d   CELLS %d   ANCHORS %d   KEYS %d   (FIXED · 0 sockets)" % [
+		Game.qbits, int(Game.consumables.get("analysis_ping", 0)), int(Game.consumables.get("charge_cell", 0)),
+		int(Game.consumables.get("temporal_anchor", 0)), Game.stored_artifacts.size()
 	], Palette.TEAL, 15)
 	y += 6.0
 	_add_button(Rect2(x, y, 220.0, 28.0), "[1] Buy +20 Darts (30 qb)", Palette.FOAM, _market_buy_darts)
@@ -1065,7 +1196,10 @@ func _draw_market_tab(font: Font, x: float, y: float, w: float) -> void:
 	_add_button(Rect2(x + 464.0, y, 220.0, 28.0), "[3] Analysis Ping (30 qb)", Palette.FOAM, func() -> void: _market_buy_consumable("analysis_ping", 30, "Analysis Ping"))
 	_add_button(Rect2(x + 696.0, y, 280.0, 28.0), "Buy Diver Mk II Hull (720 qb)" if not ("diver_mk2" in Game.owned_hulls) else "Diver Mk II Hull [OWNED]",
 			Palette.AMBER if not ("diver_mk2" in Game.owned_hulls) else Color(Palette.FOAM, 0.45), func() -> void: _market_buy_hull("diver_mk2", 720))
-	y += 28.0 + 26.0   # button height, then the next header's baseline
+	y += 34.0
+	_add_button(Rect2(x, y, 290.0, 28.0), "Buy Temporal Anchor (45 qb)", Palette.TEAL, func() -> void: _market_buy_consumable("temporal_anchor", 45, "Temporal Anchor"))
+	_add_button(Rect2(x + 302.0, y, 320.0, 28.0), "Buy Common Artifact Key (260 qb)", Palette.AMBER, _market_buy_artifact_key)
+	y += 28.0 + 22.0   # button height, then the next header's baseline
 	y = _line(font, y, x, "READY-MADE MODULES [FIXED · 0 SOCKETS] & LEMMAS:", Palette.TEAL, 14)
 	var max_top_rows := maxi(4, floori((_body_bottom - y - 140.0) / 30.0))
 	var vis_m := mini(_market_stock.size(), max_top_rows)

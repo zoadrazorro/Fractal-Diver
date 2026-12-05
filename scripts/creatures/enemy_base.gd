@@ -279,10 +279,14 @@ func _record_kill_and_loot(e: Dictionary, tier: int) -> void:
 		loot_drops.call("spawn_qbits", e.pos, 26 + tier * 10)
 		loot_drops.call("spawn_crystal", e.pos, tier, 1)
 		loot_drops.call("spawn_module", e.pos, tier, "uncommon", false, "uncommon")
+		if loot_drops.has_method("spawn_artifact"):
+			loot_drops.call("spawn_artifact", e.pos + Vector2(20, 0), tier, false)
 		return
 	if rarity == "unique":
 		loot_drops.call("spawn_qbits", e.pos, randi_range(18, 32) * tier)
 		loot_drops.call("spawn_module", e.pos, tier, "", false, "magic")
+		if loot_drops.has_method("spawn_artifact") and LootDrops.roll(0.55):
+			loot_drops.call("spawn_artifact", e.pos + Vector2(20, 0), tier, randf() < 0.15)
 		if Depth.current_sublevel >= 2 or tier >= 2 or randf() < 0.45:
 			loot_drops.call("spawn_crystal", e.pos, tier, 1)
 		return
@@ -327,6 +331,15 @@ func _process(delta: float) -> void:
 			_on_killed(e)
 			Game.note("krill_killed")
 			_record_kill_and_loot(e, tier)
+			if Game.has_method("in_artifact") and Game.in_artifact() and not bool(e.get("is_echo", false)):
+				var mods: Variant = Game.active_artifact.get("modifiers", [])
+				if mods is Array and ("recursive_echo" in (mods as Array)) and randf() < 0.25:
+					for dx: float in [-20.0, 20.0]:
+						var echo := _make_entity(e.pos + Vector2(dx, 0.0), tier)
+						echo["hp"] = float(echo.hp) * 0.5
+						echo["max_hp"] = echo.hp
+						echo["is_echo"] = true
+						enemies.append(echo)
 			Audio.play_sfx("krill_pop", 0.08, -3.0)
 			enemies.remove_at(i)
 			continue

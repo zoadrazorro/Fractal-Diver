@@ -7,6 +7,7 @@ extends Node2D
 
 const LootGenScript := preload("res://scripts/economy/loot_gen.gd")
 const AgentSystemScript := preload("res://scripts/quests/agent_system.gd")
+const ArtifactSystemScript := preload("res://scripts/world/artifact_system.gd")
 
 const PICKUP_R := 54.0
 ## Scales every random enemy drop chance (M2 playtest 2026-12-05: drops were
@@ -85,6 +86,21 @@ func spawn_module(pos: Vector2, tier: int, forced_rarity: String = "", identifie
 	return item
 
 
+func spawn_artifact(pos: Vector2, tier: int, elite: bool = false) -> Dictionary:
+	var art := ArtifactSystemScript.roll_artifact(tier, elite, int(Time.get_ticks_usec()) ^ int(pos.x))
+	var col := ArtifactSystemScript.rarity_color(str(art.get("rarity", "common")))
+	drops.append({
+		"kind": "artifact",
+		"pos": pos + Vector2(randf_range(-24.0, 24.0), randf_range(-24.0, 24.0)),
+		"artifact": art,
+		"t": 0.0,
+		"color": col,
+		"glyph": "❖",
+		"label": "%s [T%d %s]" % [str(art.get("title", "ARTIFACT")), int(art.get("tier", tier)), str(art.get("rarity", "common")).to_upper()],
+	})
+	return art
+
+
 func _process(delta: float) -> void:
 	if Game.docked or bool(Game.get("descent_active")):
 		return
@@ -116,6 +132,9 @@ func _collect(d: Dictionary) -> void:
 			Game.grant_module_item(d.item as Dictionary)
 			AgentSystemScript.record_event("pick_drop", 1)
 			Audio.play_sfx("lock_complete", 0.04, -2.0)
+		"artifact":
+			Game.grant_artifact(d.artifact as Dictionary)
+			Audio.play_sfx("lock_complete", 0.04, 2.0)
 	_toasts.append({"pos": d.pos, "text": str(d.label), "color": d.color, "t": 2.0})
 
 
@@ -130,7 +149,7 @@ func _draw() -> void:
 		draw_line(pos + Vector2(0.0, 12.0), pos + Vector2(0.0, -58.0 * pulse), Color(col, 0.35), 2.0, true)
 		draw_circle(pos, 10.0 * pulse, Color(col, 0.16))
 		draw_string(font, pos + Vector2(-7.0, 7.0), str(d.glyph), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, col)
-		if str(d.kind) == "module":
+		if str(d.kind) == "module" or str(d.kind) == "artifact":
 			draw_string(font, pos + Vector2(-46.0, 24.0), str(d.label), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(col, 0.9))
 
 	for toast in _toasts:

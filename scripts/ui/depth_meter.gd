@@ -3,6 +3,7 @@ extends Label
 ## Engine Charge & Desperation multiplier, portal lock/dive cues, and alerts.
 
 const WorldLawsScript := preload("res://scripts/world/world_laws.gd")
+const ArtifactSystemScript := preload("res://scripts/world/artifact_system.gd")
 
 const CARGO_RISK_THRESHOLD := 25
 const TRENCH_PORTAL_RADIUS_M := 65.0
@@ -11,6 +12,7 @@ const UP_CURRENT_RADIUS_M := 42.0
 var sub: Node
 var trench_markers: Node
 var main_ref: Node
+var artifact_ctrl: Node = null
 var _panel: StyleBoxFlat
 var _alert: Label
 var _bg_layer: Control
@@ -75,6 +77,16 @@ func _sub_stat_max(prop: String, const_prop: String, fallback: float) -> float:
 
 ## Determine portal action cue from TrenchMarkers if wired, else directly from Game.layout.
 func _portal_cue(world_pos: Vector2) -> Dictionary:
+	if Game.in_artifact():
+		if artifact_ctrl != null and artifact_ctrl.has_method("prompt"):
+			var ap := String(artifact_ctrl.call("prompt", world_pos))
+			if ap != "":
+				return {"text": ap, "ready": not ap.begins_with("JUMP GATE LOCKED")}
+		var beacon_armed := not Game.restore_beacon.is_empty()
+		return {
+			"text": "RESTORE BEACON ARMED (STRATUM %d)" % int(Game.restore_beacon.get("stratum", 1)) if beacon_armed else "[B] PLANT RESTORE BEACON",
+			"ready": false,
+		}
 	if bool(Game.get("descent_active")):
 		return {"text": "DESCENDING — TRENCH LOCK ACTIVE", "ready": false}
 	if trench_markers and trench_markers.has_method("nearest_portal"):
@@ -168,14 +180,40 @@ func _process(_delta: float) -> void:
 	var cell_str := "   [C]CELL:%d" % cell_cnt if cell_cnt > 0 else ""
 
 	var lv_str := "LV %d (+%d)" % [Game.pilot_level, Game.pilot_unspent] if Game.pilot_unspent > 0 else "LV %d" % Game.pilot_level
+	var in_art := Game.in_artifact()
+	var top_line := ""
+	var right_loc_str := station_str
+	var radius_m := AbyssField.MAP_RADIUS_M
+	if in_art:
+		var art: Dictionary = Game.active_artifact
+		var art_title := str(art.get("title", "ARTIFACT"))
+		var total_strata := maxi(1, int(art.get("strata_count", 4)))
+		var cur_stratum := (int(artifact_ctrl.get("stratum_idx")) + 1) if (artifact_ctrl != null and artifact_ctrl.get("stratum_idx") != null) else clampi(int(art.get("current_stratum", 1)), 1, total_strata)
+		var topo := str(art.get("topology", "sphere")).replace("_", " ").to_upper()
+		var mods_str := str(art.get("sonar_summary", ""))
+		if mods_str == "":
+			mods_str = ArtifactSystemScript.sonar_modifier_summary(art.get("modifiers", []))
+		mods_str = UiText.clip(Palette.mono_font, mods_str, 480.0, 16)
+		top_line = "ART: %s · STRATUM %d/%d · %s · MODS: %s" % [
+			art_title, cur_stratum, total_strata, topo, mods_str
+		]
+		var anchors := int(Game.consumables.get("temporal_anchor", 0)) if Game.get("consumables") is Dictionary else 0
+		right_loc_str = "BEACON: SET ([B] OVERWRITE)" if not Game.restore_beacon.is_empty() else "[B] PLANT BEACON (%d ANCHORS)" % anchors
+		if sub and sub.get("artifact_radius_px") != null and float(sub.get("artifact_radius_px")) > 0.0:
+			radius_m = float(sub.get("artifact_radius_px")) / AbyssField.PX_PER_M
+	else:
+		top_line = "TIER %s · %s · %s   DEPTH %06.1f m   EXP %02d   TIDE %02d   %s" % [
+			tier_str, sub_str, biome_str, Depth.depth_m, Game.expedition_index, Game.tide, lv_str
+		]
 
-	text = "TIER %s · %s · %s   DEPTH %06.1f m   EXP %02d   TIDE %02d   %s\nPOS %+06.0f %+06.0f m   R %04.0f/%04.0f   CHIR %s   %s\nSHLD %s  ARMR %s  HULL %s\n%sCARGO %3d ore   BANK %4d qb   WALLET %3d ¤   %s%s   UTILITY %s   [TAB] FIT/PILOT  [I] INV\n%s  ·  WASD move · LMB fire · SPACE sonar · F lock/dock · T warp · V wpn" % [
-		tier_str, sub_str, biome_str, Depth.depth_m, Game.expedition_index, Game.tide, lv_str,
-		pos.x, -pos.y, pos.length(), AbyssField.MAP_RADIUS_M, chir, station_str,
+	var nav_hint := "WASD move · LMB fire · SPACE sonar · F/Q gate · B beacon" if in_art else "WASD move · LMB fire · SPACE sonar · F lock/dock · T warp · V wpn"
+	text = "%s\nPOS %+06.0f %+06.0f m   R %04.0f/%04.0f   CHIR %s   %s\nSHLD %s  ARMR %s  HULL %s\n%sCARGO %3d ore   BANK %4d qb   WALLET %3d ¤   %s%s   UTILITY %s   [TAB] FIT/PILOT  [I] INV\n%s  ·  %s" % [
+		top_line,
+		pos.x, -pos.y, pos.length(), radius_m, chir, right_loc_str,
 		sh_str, _bar(ar, 8, "#", "·"), _bar(hull, 8, "=", "-"),
 		charge_line,
 		Game.cargo_ore, Game.qbits, wallet_qb, weap_str, cell_str, up,
-		cue_str,
+		cue_str, nav_hint,
 	]
 
 	var crush_danger := false
@@ -205,15 +243,18 @@ func _process(_delta: float) -> void:
 			var more := " (+%d)" % (Game.active_contracts.size() - 2) if Game.active_contracts.size() > 2 else ""
 			alerts.append("CONTRACTS %d/%d: %s%s" % [Game.active_contracts.size(), Game.MAX_CONTRACTS, ", ".join(parts), more])
 		if Game.cargo_ore >= CARGO_RISK_THRESHOLD:
-			var has_station_here := Game.layout == null or Game.layout.has_station
-			if has_station_here:
-				alerts.append("CARGO %d ore — RETURN TO %s (%d m)" % [Game.cargo_ore, station_name, int(round(dist))])
+			if in_art:
+				alerts.append("CARGO %d ore — EXTRACT AT JUMP GATE" % Game.cargo_ore)
 			else:
-				var st_sub := WorldLawsScript.station_sublevel(Depth.current_tier)
-				if Depth.current_sublevel < st_sub:
-					alerts.append("CARGO %d ore — DIVE TRENCH TO %s (1 SUBLEVEL DOWN)" % [Game.cargo_ore, station_name])
+				var has_station_here := Game.layout == null or Game.layout.has_station
+				if has_station_here:
+					alerts.append("CARGO %d ore — RETURN TO %s (%d m)" % [Game.cargo_ore, station_name, int(round(dist))])
 				else:
-					alerts.append("CARGO %d ore — RIDE UP-CURRENT TO %s" % [Game.cargo_ore, station_name])
+					var st_sub := WorldLawsScript.station_sublevel(Depth.current_tier)
+					if Depth.current_sublevel < st_sub:
+						alerts.append("CARGO %d ore — DIVE TRENCH TO %s (1 SUBLEVEL DOWN)" % [Game.cargo_ore, station_name])
+					else:
+						alerts.append("CARGO %d ore — RIDE UP-CURRENT TO %s" % [Game.cargo_ore, station_name])
 		if alerts.is_empty():
 			_alert.visible = false
 		else:

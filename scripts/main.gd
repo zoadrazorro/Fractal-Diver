@@ -40,6 +40,7 @@ const MainMenuScript := preload("res://scripts/ui/main_menu.gd")
 const AgentSystemScript := preload("res://scripts/quests/agent_system.gd")
 const BiomeDefScript := preload("res://scripts/world/biome_def.gd")
 const WorldLawsScript := preload("res://scripts/world/world_laws.gd")
+const ArtifactControllerScript := preload("res://scripts/world/artifact_controller.gd")
 
 const PIXEL_SHRINK := 4   # 1920x1080 -> 480x270 fractal
 const WARP_SPOOL_S := 10.0
@@ -54,8 +55,10 @@ var station: Node2D
 var habitation_pods: Node2D
 var trench_markers: Node2D
 var descent_mode: Node2D
+var artifact_ctrl: Node2D
 var krill: Node2D
 var grouper: Node2D
+var barracuda: Node2D
 var npc_divers: Node2D
 var loot_drops: Node2D
 var enemy_nodes: Array[Node2D] = []
@@ -138,6 +141,8 @@ func _build_world() -> void:
 		enemy_nodes.append(emgr)
 		if escript == ApollonianGrouperScript:
 			grouper = emgr
+		elif escript == BayesianBarracudaScript:
+			barracuda = emgr
 
 	npc_divers = NpcDiverScript.new()
 	add_child(npc_divers)
@@ -150,6 +155,8 @@ func _build_world() -> void:
 	add_child(sub)
 	descent_mode = DescentModeScript.new()
 	add_child(descent_mode)
+	artifact_ctrl = ArtifactControllerScript.new()
+	add_child(artifact_ctrl)
 	weapons = WeaponsScript.new()
 	add_child(weapons)
 	pilotfish = PilotfishScript.new()
@@ -187,6 +194,7 @@ func _build_world() -> void:
 	station.connect("dock_requested", _on_dock)
 	habitation_pods.connect("dock_requested", _on_pod_dock)
 	descent_mode.connect("descent_finished", _on_descent_finished)
+	artifact_ctrl.connect("dive_ended", _on_artifact_dive_ended)
 
 
 func _build_ui() -> void:
@@ -248,12 +256,26 @@ func _build_ui() -> void:
 	)
 	inventory_screen = InventoryScreenScript.new()
 	inventory_screen.set("sub", sub)
+	inventory_screen.connect("dive_artifact_requested", func(idx: int) -> void:
+		inventory_screen.call("close")
+		if artifact_ctrl != null:
+			artifact_ctrl.call("begin_artifact_run", idx, false)
+	)
 	var blk: Array[Control] = [dock_screen, fitting_screen, npc_comms, main_menu]
 	inventory_screen.set("blocked_nodes", blk)
 	depth_meter.set("main_ref", self)
+	depth_meter.set("artifact_ctrl", artifact_ctrl)
 	# The zone title card sits over the HUD but under every panel, so opening the
 	# inventory, fitting, comms or dock mid-reveal never hides the panel's text.
 	title_card = TitleCardScript.new()
+	artifact_ctrl.set("sub", sub)
+	artifact_ctrl.set("deposits", deposits)
+	artifact_ctrl.set("loot_drops", loot_drops)
+	artifact_ctrl.set("dock_screen", dock_screen)
+	artifact_ctrl.set("title_card", title_card)
+	artifact_ctrl.set("enemy_nodes", enemy_nodes)
+	artifact_ctrl.set("grouper_node", grouper)
+	artifact_ctrl.set("barracuda_node", barracuda)
 	layer.add_child(title_card)
 	layer.add_child(agent_mission)
 	layer.add_child(dock_screen)
@@ -323,6 +345,11 @@ func _on_died() -> void:
 	warp_spool_t = -1.0
 	if descent_mode and bool(descent_mode.get("active")):
 		descent_mode.call("_cleanup_inactive")
+	if Game.has_method("in_artifact") and Game.in_artifact() and artifact_ctrl != null:
+		if bool(artifact_ctrl.call("restore_from_beacon")):
+			sub.call("refresh_fitting")
+			sub.call("repair_full")
+			return
 	var s: Dictionary = Game.finish_expedition("died")
 	var st_sub: int = WorldLawsScript.station_sublevel(Depth.current_tier)
 	if Depth.current_sublevel != st_sub:
@@ -391,17 +418,37 @@ func _ascend_up_current() -> void:
 	title_card.call("show_zone", Depth.biome.id)
 
 
+func _on_artifact_dive_ended(_outcome: String, detail: Dictionary) -> void:
+	Depth.set_sublevel(Game.current_tier, Game.current_sublevel, true)
+	var ret_pos: Vector2 = detail.get("return_pos", Game.station_pos + Vector2(0, 14.0 * AbyssField.PX_PER_M))
+	if sub != null:
+		sub.call("refresh_fitting")
+		sub.call("repair_full")
+		sub.call("respawn_at", ret_pos)
+	if deposits != null and deposits.has_method("regenerate"):
+		deposits.call("regenerate")
+	if loot_drops != null and loot_drops.has_method("clear_drops"):
+		loot_drops.call("clear_drops")
+	if title_card != null and Depth.biome != null:
+		title_card.call("show_zone", Depth.biome.id)
+
+
 func _process(delta: float) -> void:
 	var in_descent := bool(descent_mode and descent_mode.get("active"))
+	var in_art := Game.has_method("in_artifact") and Game.in_artifact()
+	for abyss_prop in [station, habitation_pods, trench_markers, npc_divers]:
+		if abyss_prop != null:
+			abyss_prop.visible = not in_art
 	var modal := Game.docked or (fitting_screen != null and fitting_screen.visible) or (inventory_screen != null and inventory_screen.visible) or (npc_comms != null and npc_comms.visible) or (main_menu != null and main_menu.visible)
 	if not modal and not in_descent and sub and not bool(phase_lock.get("active")):
-		var portal: Dictionary = trench_markers.call("nearest_portal", sub.position)
-		if not portal.is_empty():
-			var kind := str(portal.get("kind", ""))
-			if kind in ["dive", "great"] and Input.is_action_just_pressed("dive"):
-				descent_mode.call("start_descent", portal, Depth.current_tier, Depth.current_sublevel)
-			elif kind == "up" and Input.is_action_just_pressed("ascend"):
-				_ascend_up_current()
+		if not in_art:
+			var portal: Dictionary = trench_markers.call("nearest_portal", sub.position)
+			if not portal.is_empty():
+				var kind := str(portal.get("kind", ""))
+				if kind in ["dive", "great"] and Input.is_action_just_pressed("dive"):
+					descent_mode.call("start_descent", portal, Depth.current_tier, Depth.current_sublevel)
+				elif kind == "up" and Input.is_action_just_pressed("ascend"):
+					_ascend_up_current()
 
 		# Charge Cell quick refill ([C]).
 		if Input.is_action_pressed("use_charge_cell") and int(Game.consumables.get("charge_cell", 0)) > 0:
@@ -413,7 +460,7 @@ func _process(delta: float) -> void:
 				Game.inventory_changed.emit()
 
 		# 10 s Warp Home spool ([T]) to current tier's registered Station (§4.4).
-		var has_st := Game.layout == null or Game.layout.has_station
+		var has_st := not in_art and (Game.layout == null or Game.layout.has_station)
 		if warp_spool_t < 0.0:
 			if Input.is_action_pressed("warp_home") and has_st and sub.position.distance_to(Game.station_pos) > 360.0:
 				warp_spool_t = WARP_SPOOL_S
@@ -437,16 +484,19 @@ func _process(delta: float) -> void:
 
 	var p := ""
 	if not in_descent and not modal:
-		if npc_divers != null:
+		if in_art and artifact_ctrl != null:
+			p = str(artifact_ctrl.call("prompt", sub.position))
+		elif npc_divers != null:
 			p = str(npc_divers.call("prompt", sub.position))
 		if p == "":
 			p = phase_lock.call("prompt")
-		if p == "":
-			p = station.call("prompt")
-		if p == "":
-			p = habitation_pods.call("prompt")
-		if p == "":
-			p = trench_markers.call("prompt", sub.position)
+		if not in_art:
+			if p == "":
+				p = station.call("prompt")
+			if p == "":
+				p = habitation_pods.call("prompt")
+			if p == "":
+				p = trench_markers.call("prompt", sub.position)
 	prompt_label.text = p
 
 	var cu: Array = Game.cove_uniforms()

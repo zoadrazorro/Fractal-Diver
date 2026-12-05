@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/fitting/module_def.gd" id="1_beacon"]
+
+[resource]
+script = ExtResource("1_beacon")
+id = "restore_beacon"
+name = "Restore Beacon Projector"
+slot = "mid"
+stack_group = "beacon"
+pg = 6.0
+logic = 6.0
+charge_cost = 6.0
+rating = 1
+desc = "Plants a Restore Beacon in Artifact Dives [B] consuming 1 Temporal Anchor."

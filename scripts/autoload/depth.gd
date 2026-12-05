@@ -91,6 +91,15 @@ func set_sublevel(t: int, s: int, rebuild_world: bool = true) -> void:
 	sublevel_changed.emit(current_tier, current_sublevel, biome)
 
 
+## Apply a custom BiomeDef for procedural Artifact Dive strata (without touching Abyss Disc layout).
+func apply_external_biome(b: BiomeDefScript, ext_tier: int, _ext_sub: int = 0) -> void:
+	if b == null:
+		return
+	current_tier = maxi(1, ext_tier)
+	_apply_biome(b)
+	sublevel_changed.emit(current_tier, current_sublevel, biome)
+
+
 func _apply_biome(b: BiomeDefScript) -> void:
 	biome = b
 	warp_amt = b.warp_amt
@@ -167,7 +176,12 @@ func raw_density_at(world_pos: Vector2) -> float:
 
 ## Current velocity in field units / s at a world point (slack at the rim).
 func flow_at(world_pos: Vector2) -> Vector2:
-	return AbyssField.flow_disc(to_field(world_pos), time, biome.current_mode, biome.current_amt) * biome.flow_mult
+	var f := AbyssField.flow_disc(to_field(world_pos), time, biome.current_mode, biome.current_amt) * biome.flow_mult
+	if Game.has_method("in_artifact") and Game.in_artifact():
+		var mods: Variant = Game.active_artifact.get("modifiers", [])
+		if mods is Array and ("strange_attractor" in (mods as Array)):
+			f *= 2.0
+	return f
 
 
 ## Scale a world point with this frame's zoom (the Bloom).

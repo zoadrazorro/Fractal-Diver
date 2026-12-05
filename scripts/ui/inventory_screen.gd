@@ -5,16 +5,20 @@ extends Control
 ## plus mid-run Analysis Ping identification and Charge Cell use.
 
 signal closed
+signal dive_artifact_requested(idx: int)
 
 const LootGenScript := preload("res://scripts/economy/loot_gen.gd")
 const MineralDBScript := preload("res://scripts/economy/mineral_db.gd")
 const WorldLawsScript := preload("res://scripts/world/world_laws.gd")
+const ArtifactSystemScript := preload("res://scripts/world/artifact_system.gd")
 
 const MINERALS := ["primeite", "fibonite", "eulerium", "mandelbrite", "zetacite"]
 const MAX_ROWS := 8
 
 var sub: Node2D
 var blocked_nodes: Array[Control] = []
+var show_artifacts := false
+var selected_art_idx := 0
 
 var _paused_by_me := false
 var _scroll := 0
@@ -62,6 +66,8 @@ func open() -> void:
 	_flash = ""
 	_scroll = 0
 	_scrolls.clear()
+	show_artifacts = false
+	selected_art_idx = 0
 	visible = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -129,6 +135,19 @@ func _identify_first_unidentified() -> void:
 	_flash = "No unidentified (???) modules in storage."
 
 
+func _dive_selected_artifact() -> void:
+	if Game.stored_artifacts.is_empty():
+		_flash = "No Artifact Keys in inventory."
+		return
+	if Game.in_artifact():
+		_flash = "Already inside an active Artifact Dive."
+		return
+	selected_art_idx = clampi(selected_art_idx, 0, Game.stored_artifacts.size() - 1)
+	var idx := selected_art_idx
+	close()
+	dive_artifact_requested.emit(idx)
+
+
 func _gui_input(event: InputEvent) -> void:
 	if not visible:
 		return
@@ -161,14 +180,27 @@ func _input(event: InputEvent) -> void:
 		if event.is_action_pressed("fitting"):
 			close()
 			return
-		if event.is_action_pressed("menu_back"):
+		if event is InputEventKey and ((event as InputEventKey).physical_keycode == KEY_A or (event as InputEventKey).keycode == KEY_A):
+			show_artifacts = not show_artifacts
+			_flash = ""
+		elif event.is_action_pressed("menu_back"):
 			close()
 		elif event.is_action_pressed("menu_up"):
-			_scroll = maxi(0, _scroll - 1)
-			_scrolls["inv_stored"] = _scroll
+			if show_artifacts:
+				if not Game.stored_artifacts.is_empty():
+					selected_art_idx = wrapi(selected_art_idx - 1, 0, Game.stored_artifacts.size())
+			else:
+				_scroll = maxi(0, _scroll - 1)
+				_scrolls["inv_stored"] = _scroll
 		elif event.is_action_pressed("menu_down"):
-			_scroll = mini(maxi(0, Game.stored_modules.size() - MAX_ROWS), _scroll + 1)
-			_scrolls["inv_stored"] = _scroll
+			if show_artifacts:
+				if not Game.stored_artifacts.is_empty():
+					selected_art_idx = (selected_art_idx + 1) % Game.stored_artifacts.size()
+			else:
+				_scroll = mini(maxi(0, Game.stored_modules.size() - MAX_ROWS), _scroll + 1)
+				_scrolls["inv_stored"] = _scroll
+		elif show_artifacts and (event.is_action_pressed("menu_confirm") or event.is_action_pressed("undock")):
+			_dive_selected_artifact()
 		elif event.is_action_pressed("identify"):
 			_identify_first_unidentified()
 		elif event.is_action_pressed("use_charge_cell"):
@@ -238,11 +270,12 @@ func _draw() -> void:
 
 	var cells := int(Game.consumables.get("charge_cell", 0))
 	var pings := int(Game.consumables.get("analysis_ping", 0))
+	var anchors := int(Game.consumables.get("temporal_anchor", 0))
 	_txt(Vector2(x, ly), "CONSUMABLES & ORDNANCE:", 14, Palette.TEAL)
 	ly += 20.0
 	_txt(Vector2(x + 8.0, ly), "Kinetic Darts: %d / %d" % [Game.darts, Game.MAX_DARTS], 13, Palette.FOAM)
 	ly += 20.0
-	_txt(Vector2(x + 8.0, ly), "Charge Cells: %d   Analysis Pings: %d" % [cells, pings], 13, Palette.FOAM)
+	_txt(Vector2(x + 8.0, ly), "Charge Cells: %d   Analysis Pings: %d   Temporal Anchors: %d" % [cells, pings, anchors], 13, Palette.FOAM)
 	ly += 14.0
 	_add_button(Rect2(x, ly, 195.0, 26.0), "[C] USE CHARGE CELL", Palette.TEAL if cells > 0 else Color(Palette.FOAM, 0.4), _use_charge_cell)
 	_add_button(Rect2(x + 208.0, ly, 210.0, 26.0), "[U] IDENTIFY ??? ITEM", Palette.AMBER if pings > 0 else Color(Palette.FOAM, 0.4), _identify_first_unidentified)
@@ -317,41 +350,92 @@ func _draw() -> void:
 		UiText.draw_scrollbar(self, f_rect, fs0, Game.fitted_modules.size(), vis_f, Palette.TEAL)
 
 	ry += 14.0
-	var sto_hdr_y := ry
-	ry += 22.0
-	if Game.stored_modules.is_empty():
-		_txt(Vector2(rx, sto_hdr_y), "MODULE STORAGE VAULT (%d)  [UP/DOWN or Wheel to scroll]:" % Game.stored_modules.size(), 14, Palette.AMBER)
-		_txt(Vector2(rx + 8.0, ry), "Vault empty — collect drops or buy/craft at Station.", 13, Color(Palette.FOAM, 0.55))
-	else:
-		var vis_st := clampi(floori((frame.end.y - 76.0 - ry) / 44.0), 3, MAX_ROWS)
-		_scroll = UiText.clamp_scroll(_scroll, Game.stored_modules.size(), vis_st)
-		_scrolls["inv_stored"] = _scroll
-		var st_rect := Rect2(rx, ry - 14.0, rw, float(mini(vis_st, Game.stored_modules.size())) * 44.0)
-		_scroll_zones.append({"rect": st_rect, "key": "inv_stored", "total": Game.stored_modules.size(), "visible": vis_st})
-		var st_tag := " [%d-%d/%d]" % [_scroll + 1, mini(Game.stored_modules.size(), _scroll + vis_st), Game.stored_modules.size()] if Game.stored_modules.size() > vis_st else ""
-		_txt(Vector2(rx, sto_hdr_y), "MODULE STORAGE VAULT (%d)%s  [UP/DOWN or Wheel]:" % [Game.stored_modules.size(), st_tag], 14, Palette.AMBER)
-		var end_i := mini(Game.stored_modules.size(), _scroll + vis_st)
-		var item_w := rw - 10.0
-		for idx in range(_scroll, end_i):
-			var sm := Game.stored_modules[idx]
-			var is_id := bool(sm.get("identified", true))
-			var rcol := LootGenScript.rarity_color(str(sm.get("rarity", "standard")))
-			var box := Rect2(rx, ry - 14.0, item_w - (110.0 if not is_id else 0.0), 38.0)
-			draw_rect(box, Color(Palette.NAVY_DEEP, 0.72), true)
-			draw_rect(box, Color(rcol, 0.45), false, 1.0)
-			_txt(Vector2(rx + 8.0, ry + 2.0), LootGenScript.display_name(sm), 13, rcol)
-			var desc := str(sm.get("affix_desc", "")) if is_id else "Unidentified — use Analysis Ping [U] or identify at Station"
-			_txt(Vector2(rx + 8.0, ry + 18.0), desc, 11, Color(Palette.FOAM, 0.75))
-			if not is_id:
+	var tog_w := minf(220.0, (rw - 12.0) * 0.48)
+	_add_button(Rect2(rx, ry - 12.0, tog_w, 24.0), "VAULT (%d)" % Game.stored_modules.size(),
+			Palette.AMBER if not show_artifacts else Color(Palette.FOAM, 0.55), func() -> void: show_artifacts = false)
+	_add_button(Rect2(rx + tog_w + 10.0, ry - 12.0, minf(260.0, rw - tog_w - 10.0), 24.0), "[A] ARTIFACT KEYS (%d)" % Game.stored_artifacts.size(),
+			Palette.AMBER if show_artifacts else Color(Palette.FOAM, 0.55), func() -> void: show_artifacts = true)
+	ry += 26.0
+
+	if show_artifacts:
+		var art_hdr_y := ry
+		ry += 22.0
+		if Game.stored_artifacts.is_empty():
+			_txt(Vector2(rx, art_hdr_y), "ARTIFACT KEYS (0) — [A] Back to Module Vault:", 14, Palette.AMBER)
+			_txt(Vector2(rx + 8.0, ry), "No Artifact Keys — defeat Abyss bosses or buy at Station Market.", 13, Color(Palette.FOAM, 0.55))
+		else:
+			selected_art_idx = clampi(selected_art_idx, 0, Game.stored_artifacts.size() - 1)
+			var list_bottom := frame.end.y - 116.0
+			var vis_a := clampi(floori((list_bottom - ry) / 58.0), 2, 6)
+			var a_s0 := UiText.clamp_scroll(int(_scrolls.get("inv_artifacts", 0)), Game.stored_artifacts.size(), vis_a)
+			if selected_art_idx < a_s0:
+				a_s0 = selected_art_idx
+			elif selected_art_idx >= a_s0 + vis_a:
+				a_s0 = selected_art_idx - vis_a + 1
+			a_s0 = UiText.clamp_scroll(a_s0, Game.stored_artifacts.size(), vis_a)
+			_scrolls["inv_artifacts"] = a_s0
+			var a_rect := Rect2(rx, ry - 14.0, rw, float(mini(vis_a, Game.stored_artifacts.size())) * 58.0)
+			_scroll_zones.append({"rect": a_rect, "key": "inv_artifacts", "total": Game.stored_artifacts.size(), "visible": vis_a})
+			var a_tag := " [%d-%d/%d]" % [a_s0 + 1, mini(Game.stored_artifacts.size(), a_s0 + vis_a), Game.stored_artifacts.size()] if Game.stored_artifacts.size() > vis_a else ""
+			_txt(Vector2(rx, art_hdr_y), "ARTIFACT KEYS (%d)%s  [UP/DOWN/Click to select]:" % [Game.stored_artifacts.size(), a_tag], 14, Palette.AMBER)
+			var end_a := mini(Game.stored_artifacts.size(), a_s0 + vis_a)
+			var item_w := rw - 10.0
+			for idx in range(a_s0, end_a):
+				var art := Game.stored_artifacts[idx]
+				var rarity := str(art.get("rarity", "common"))
+				var rcol := ArtifactSystemScript.rarity_color(rarity)
+				var is_sel := (idx == selected_art_idx)
+				var box := Rect2(rx, ry - 14.0, item_w, 52.0)
+				draw_rect(box, Color(Palette.VIOLET_DEEP if is_sel else Palette.NAVY_DEEP, 0.85 if is_sel else 0.72), true)
+				draw_rect(box, Palette.AMBER if is_sel else Color(rcol, 0.5), false, 1.8 if is_sel else 1.0)
+				var elite_tag := " · RE-DIVEABLE" if bool(art.get("elite", false)) else ""
+				var title_line := "[T%d %s%s] %s" % [int(art.get("tier", 1)), rarity.to_upper(), elite_tag, str(art.get("title", "UNKNOWN ARTIFACT"))]
+				_txt(Vector2(rx + 8.0, ry + 1.0), title_line, 13, rcol)
+				var topo := str(art.get("topology", "sphere")).replace("_", " ").to_upper()
+				_txt(Vector2(rx + 8.0, ry + 16.0), "Topology: %s · %d strata · %dm" % [topo, int(art.get("strata_count", 4)), int(art.get("run_depth_m", 1000))], 11, Palette.FOAM)
+				var mods_txt := ArtifactSystemScript.sonar_modifier_summary(art.get("modifiers", []))
+				_txt(Vector2(rx + 8.0, ry + 31.0), "Mods: " + mods_txt, 11, Color(Palette.TEAL, 0.88))
 				var idx_ref := idx
-				_add_button(Rect2(box.end.x + 8.0, box.position.y + 4.0, 100.0, 28.0), "[IDENTIFY]", Palette.AMBER, func() -> void: _identify_item_at(idx_ref))
-			ry += 44.0
-		UiText.draw_scrollbar(self, st_rect, _scroll, Game.stored_modules.size(), vis_st, Palette.AMBER)
+				_click_actions.append({"rect": box, "cb": func() -> void: selected_art_idx = idx_ref})
+				ry += 58.0
+			UiText.draw_scrollbar(self, a_rect, a_s0, Game.stored_artifacts.size(), vis_a, Palette.AMBER)
+			_add_button(Rect2(rx, ry + 2.0, minf(280.0, rw), 28.0), "[ENTER] DIVE ARTIFACT", Palette.AMBER, _dive_selected_artifact)
+	else:
+		var sto_hdr_y := ry
+		ry += 22.0
+		if Game.stored_modules.is_empty():
+			_txt(Vector2(rx, sto_hdr_y), "MODULE STORAGE VAULT (%d)  [UP/DOWN or Wheel to scroll]:" % Game.stored_modules.size(), 14, Palette.AMBER)
+			_txt(Vector2(rx + 8.0, ry), "Vault empty — collect drops or buy/craft at Station.", 13, Color(Palette.FOAM, 0.55))
+		else:
+			var vis_st := clampi(floori((frame.end.y - 76.0 - ry) / 44.0), 3, MAX_ROWS)
+			_scroll = UiText.clamp_scroll(_scroll, Game.stored_modules.size(), vis_st)
+			_scrolls["inv_stored"] = _scroll
+			var st_rect := Rect2(rx, ry - 14.0, rw, float(mini(vis_st, Game.stored_modules.size())) * 44.0)
+			_scroll_zones.append({"rect": st_rect, "key": "inv_stored", "total": Game.stored_modules.size(), "visible": vis_st})
+			var st_tag := " [%d-%d/%d]" % [_scroll + 1, mini(Game.stored_modules.size(), _scroll + vis_st), Game.stored_modules.size()] if Game.stored_modules.size() > vis_st else ""
+			_txt(Vector2(rx, sto_hdr_y), "MODULE STORAGE VAULT (%d)%s  [UP/DOWN or Wheel]:" % [Game.stored_modules.size(), st_tag], 14, Palette.AMBER)
+			var end_i := mini(Game.stored_modules.size(), _scroll + vis_st)
+			var item_w := rw - 10.0
+			for idx in range(_scroll, end_i):
+				var sm := Game.stored_modules[idx]
+				var is_id := bool(sm.get("identified", true))
+				var rcol := LootGenScript.rarity_color(str(sm.get("rarity", "standard")))
+				var box := Rect2(rx, ry - 14.0, item_w - (110.0 if not is_id else 0.0), 38.0)
+				draw_rect(box, Color(Palette.NAVY_DEEP, 0.72), true)
+				draw_rect(box, Color(rcol, 0.45), false, 1.0)
+				_txt(Vector2(rx + 8.0, ry + 2.0), LootGenScript.display_name(sm), 13, rcol)
+				var desc := str(sm.get("affix_desc", "")) if is_id else "Unidentified — use Analysis Ping [U] or identify at Station"
+				_txt(Vector2(rx + 8.0, ry + 18.0), desc, 11, Color(Palette.FOAM, 0.75))
+				if not is_id:
+					var idx_ref := idx
+					_add_button(Rect2(box.end.x + 8.0, box.position.y + 4.0, 100.0, 28.0), "[IDENTIFY]", Palette.AMBER, func() -> void: _identify_item_at(idx_ref))
+				ry += 44.0
+			UiText.draw_scrollbar(self, st_rect, _scroll, Game.stored_modules.size(), vis_st, Palette.AMBER)
 
 	if _flash != "":
 		UiText.draw_wrapped(self, _font, Vector2(x, frame.end.y - 62.0), _flash, _right_x - x, 14, Palette.AMBER, 18.0, 2)
 	UiText.draw_fit(self, _font, Vector2(x, frame.end.y - 20.0),
-			"[I / ESC] Close Inventory   [TAB] Fitting View   [U] Identify ???   [C] Charge Cell   Refit at Station or Hab Pod [F]",
+			"[I / ESC] Close   [TAB] Fitting   [A] Vault/Artifacts   [U] Identify ???   [C] Charge Cell   Refit at Station/Pod [F]",
 			_right_x - x, 12, Color(Palette.TEAL, 0.8))
 
 

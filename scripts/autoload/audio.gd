@@ -49,6 +49,14 @@ const SFX_FILES := {
 	"turbine_hum": "res://audio/sfx/turbine_hum.wav",
 	"turbine_boost": "res://audio/sfx/turbine_boost.wav",
 	"sonic_pulse": "res://audio/sfx/sonic_pulse.wav",
+	"artifact_enter": "res://audio/sfx/artifact_enter.wav",
+	"jump_gate": "res://audio/sfx/jump_gate.wav",
+	"restore_beacon": "res://audio/sfx/restore_beacon.wav",
+	"substation_hum": "res://audio/sfx/substation_hum.wav",
+	"boss_roar": "res://audio/sfx/boss_roar.wav",
+	"lore_chime": "res://audio/sfx/lore_chime.wav",
+	"mastery_ding": "res://audio/sfx/mastery_ding.wav",
+	"mindvirus_alert": "res://audio/sfx/mindvirus_alert.wav",
 }
 
 const LOOPING_SFX := ["ocean_bed", "turbine_hum", "turbine_boost"]
@@ -90,6 +98,12 @@ var _turbine_hum_gain := 0.0
 var _turbine_boost_gain := 0.0
 var _whale_timer := 8.0
 var _ocean_accent_timer := 6.0
+var _cached_silent_mod := false
+var _pilot_level_ready := false
+var _last_pilot_level := 1
+var _last_sub_hull := -1.0
+var _last_mindvirus_ms := -10000
+var _warden_roared := false
 
 
 func _ready() -> void:
@@ -220,10 +234,26 @@ func _process(delta: float) -> void:
 
 
 func _step_underwater_audio(delta: float) -> void:
+	var silent_mod := _has_silent_artifact_modifier()
+	if silent_mod != _cached_silent_mod:
+		_cached_silent_mod = silent_mod
+		_apply_music_target()
+
 	var tree := get_tree()
 	var paused := tree != null and tree.paused
 	var underwater := _bound_world_id != 0 and is_instance_valid(_sub_ref) and not Game.docked and not paused
 	var in_descent := underwater and bool(Game.get("descent_active"))
+
+	if in_descent and is_instance_valid(_descent_ref):
+		var cryptids := _descent_ref.get("cryptids") as Object
+		var w_active := cryptids != null and cryptids.has_method("warden_is_active") and bool(cryptids.call("warden_is_active"))
+		if w_active and not _warden_roared:
+			_warden_roared = true
+			play_sfx("boss_roar", 0.03, 0.0)
+		elif not w_active:
+			_warden_roared = false
+	else:
+		_warden_roared = false
 
 	# 1. Pixel-crushed oceanic bed loop.
 	var target_ocean := (0.26 if in_descent else 0.20) if underwater else 0.0
@@ -335,6 +365,45 @@ func _acquire_sfx_player() -> AudioStreamPlayer:
 	return stolen
 
 
+## Play an M4-M6 or world cue SFX from the 12-voice pool with low pitch variance.
+func play_cue(id: String, pitch_jitter := 0.02, vol_db := 0.0) -> void:
+	play_sfx(id, pitch_jitter, vol_db)
+
+
+## Toggle Silent Running music suppression while keeping SFX and hydrophone audio active.
+func set_silent_running(enabled: bool) -> void:
+	silent_running = enabled
+
+
+## True when music is suppressed via silent_running, "silent" state, or an active silent_running artifact modifier.
+func is_silent_mode() -> bool:
+	return silent_running or music_state == "silent" or _has_silent_artifact_modifier()
+
+
+func _has_silent_artifact_modifier() -> bool:
+	var sr: Variant = Game.get("silent_running")
+	if sr is bool and sr:
+		return true
+	if Game.has_method("has_run_modifier"):
+		var has_mod: Variant = Game.call("has_run_modifier", "silent_running")
+		if has_mod is bool and has_mod:
+			return true
+	for prop in [&"run_modifiers", &"active_modifiers"]:
+		var mods: Variant = Game.get(prop)
+		if mods is Array and (mods as Array).has("silent_running"):
+			return true
+	var art: Variant = Game.get("active_artifact")
+	if art is Object:
+		var art_mods: Variant = (art as Object).get("modifiers")
+		if art_mods is Array and (art_mods as Array).has("silent_running"):
+			return true
+	elif art is Dictionary:
+		var dict_mods: Variant = (art as Dictionary).get("modifiers", [])
+		if dict_mods is Array and (dict_mods as Array).has("silent_running"):
+			return true
+	return false
+
+
 ## Switch music between "explore", "dock", "cantor_drop", "descent", and "silent" with smooth crossfading.
 func set_music_state(state: String) -> void:
 	if state in ["explore", "dock", "cantor_drop", "descent", "silent"]:
@@ -347,7 +416,7 @@ func set_music_state(state: String) -> void:
 func _apply_music_target() -> void:
 	if _music_players.is_empty():
 		return
-	var desired := "silent" if silent_running else music_state
+	var desired := "silent" if is_silent_mode() else music_state
 	if desired == "silent" or not _music_streams.has(desired):
 		_target_track_id = ""
 		return
@@ -383,17 +452,26 @@ func bind_world(world: Node) -> void:
 	_connect_safe(Game, &"pod_docked", _on_pod_dock_requested)
 	_connect_safe(Game, &"pod_undocked", _on_pod_undocked)
 	_connect_safe(Game, &"expedition_finished", _on_expedition_finished)
+	_connect_safe(Game, &"pilot_changed", _on_pilot_changed)
 	_connect_safe(Depth, &"sublevel_changed", _on_sublevel_changed)
+	_last_pilot_level = maxi(1, int(Game.get("pilot_level")))
+	_pilot_level_ready = true
+	_cached_silent_mod = _has_silent_artifact_modifier()
 	if music_state in ["explore", "cantor_drop"] and Depth.biome != null:
 		set_music_state(_explore_state_for_biome(Depth.biome))
+	elif _cached_silent_mod or music_state == "silent":
+		_apply_music_target()
 
 	var sub_node := world.get("sub") as Node
 	_sub_ref = sub_node
+	var hi: Variant = sub_node.get("hull_integrity") if is_instance_valid(sub_node) else null
+	_last_sub_hull = float(hi) if (hi is float or hi is int) else -1.0
 	_descent_ref = world.get("descent_mode") as Node
 	_whale_timer = randf_range(6.0, 12.0)
 	_ocean_accent_timer = randf_range(3.5, 7.0)
 	_connect_safe(sub_node, &"rim_crossed", _on_rim_crossed)
 	_connect_safe(sub_node, &"died", _on_sub_died)
+	_connect_safe(sub_node, &"hull_changed", _on_sub_hull_changed)
 
 	var station_node := world.get("station") as Node
 	_connect_safe(station_node, &"dock_requested", _on_dock_requested)
@@ -405,6 +483,23 @@ func bind_world(world: Node) -> void:
 
 	var deposits_node := world.get("deposits") as Node
 	_connect_safe(deposits_node, &"deposit_mined", _on_deposit_mined)
+
+	# Optional M4-M6 cue signals on Game, world, and artifact dive controller.
+	for src in [Game, world, world.get("artifact_dive")]:
+		_bind_m4_m6_signals(src as Object)
+
+
+func _bind_m4_m6_signals(src: Object) -> void:
+	if src == null:
+		return
+	_connect_safe(src, &"artifact_entered", _on_artifact_entered)
+	_connect_safe(src, &"jump_gate_activated", _on_jump_gate_activated)
+	_connect_safe(src, &"restore_beacon_activated", _on_restore_beacon_activated)
+	_connect_safe(src, &"substation_docked", _on_substation_docked)
+	_connect_safe(src, &"boss_roared", _on_boss_roared)
+	_connect_safe(src, &"lore_unlocked", _on_lore_unlocked)
+	_connect_safe(src, &"mastery_ranked_up", _on_mastery_ranked_up)
+	_connect_safe(src, &"mindvirus_alert", _on_mindvirus_alert)
 
 
 func _connect_safe(obj: Object, sig_name: StringName, cb: Callable) -> void:
@@ -424,8 +519,11 @@ func _explore_state_for_biome(biome_ref: Variant) -> String:
 
 
 func _on_sublevel_changed(_tier: int, _sublevel: int, biome_ref: Variant) -> void:
+	if music_state == "silent":
+		_apply_music_target()
+		return
 	var target := _explore_state_for_biome(biome_ref)
-	if silent_running:
+	if silent_running or _has_silent_artifact_modifier():
 		music_state = target
 		_apply_music_target()
 		return
@@ -434,10 +532,16 @@ func _on_sublevel_changed(_tier: int, _sublevel: int, biome_ref: Variant) -> voi
 
 func _on_tide_turned(_tide: int) -> void:
 	play_sfx("undock_tide", 0.02, 0.0)
+	if music_state == "silent":
+		_apply_music_target()
+		return
 	set_music_state(_explore_state_for_biome(Depth.biome))
 
 
 func _on_expedition_finished(_summary: Dictionary) -> void:
+	if music_state == "silent":
+		_apply_music_target()
+		return
 	set_music_state("dock")
 
 
@@ -449,19 +553,81 @@ func _on_sub_died() -> void:
 	play_sfx("shield_break", 0.02, 0.0)
 
 
+func _on_sub_hull_changed(integrity: float) -> void:
+	var prev := _last_sub_hull
+	_last_sub_hull = integrity
+	if prev >= 0.0 and integrity < prev and str(Game.get("last_damage_source")) == "mindvirus":
+		var now_ms := Time.get_ticks_msec()
+		if now_ms - _last_mindvirus_ms >= 1500:
+			_last_mindvirus_ms = now_ms
+			play_sfx("mindvirus_alert", 0.02, 0.0)
+
+
+func _on_pilot_changed() -> void:
+	var cur_lvl := maxi(1, int(Game.get("pilot_level")))
+	if _pilot_level_ready and cur_lvl > _last_pilot_level:
+		play_sfx("mastery_ding", 0.02, 0.0)
+	_last_pilot_level = cur_lvl
+	_pilot_level_ready = true
+
+
 func _on_dock_requested() -> void:
 	play_sfx("dock_chime", 0.01, 0.0)
+	if music_state == "silent":
+		_apply_music_target()
+		return
 	set_music_state("dock")
 
 
 func _on_pod_dock_requested(_pod: Dictionary) -> void:
 	play_sfx("dock_chime", 0.01, 0.0)
+	if music_state == "silent":
+		_apply_music_target()
+		return
 	set_music_state("dock")
 
 
 func _on_pod_undocked() -> void:
 	play_sfx("undock_tide", 0.02, -4.0)
+	if music_state == "silent":
+		_apply_music_target()
+		return
 	set_music_state(_explore_state_for_biome(Depth.biome))
+
+
+func _on_artifact_entered(_artifact: Variant = null) -> void:
+	play_sfx("artifact_enter", 0.02, 0.0)
+	if _has_silent_artifact_modifier():
+		_cached_silent_mod = true
+		_apply_music_target()
+
+
+func _on_jump_gate_activated(_target: Variant = null) -> void:
+	play_sfx("jump_gate", 0.02, 0.0)
+
+
+func _on_restore_beacon_activated(_snapshot: Variant = null) -> void:
+	play_sfx("restore_beacon", 0.02, 0.0)
+
+
+func _on_substation_docked(_substation: Variant = null) -> void:
+	play_sfx("substation_hum", 0.02, -1.0)
+
+
+func _on_boss_roared(_boss_id: Variant = null) -> void:
+	play_sfx("boss_roar", 0.03, 0.0)
+
+
+func _on_lore_unlocked(_entry_id: Variant = null) -> void:
+	play_sfx("lore_chime", 0.02, 0.0)
+
+
+func _on_mastery_ranked_up(_rank: Variant = null) -> void:
+	play_sfx("mastery_ding", 0.02, 0.0)
+
+
+func _on_mindvirus_alert(_severity: Variant = null) -> void:
+	play_sfx("mindvirus_alert", 0.02, 0.0)
 
 
 func _on_lock_started() -> void:

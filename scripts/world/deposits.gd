@@ -200,6 +200,28 @@ func regenerate() -> void:
 	Game.set_deposit_coves(spots)
 
 
+## Populate mineral & cache veins for an M4 Artifact Stratum layout.
+func load_artifact_deposits(dep_list: Array, mods: Dictionary = {}) -> void:
+	deposits.clear()
+	var spots: Array = []
+	var y_mult := float(mods.get("yield_mult", 1.0))
+	for raw in dep_list:
+		if not (raw is Dictionary):
+			continue
+		var d := raw as Dictionary
+		var pos := (d.get("pos_m", Vector2.ZERO) as Vector2) * PX
+		var m_id := str(d.get("mineral", "primeite"))
+		var mt := _mineral_tier(m_id)
+		var amt := maxi(4, roundi(float(d.get("amount", 12)) * y_mult))
+		var rare := bool(d.get("rare", false))
+		var lbl := "%s %s" % ["RARE" if rare else "STRATUM", _mineral_display_name(m_id)]
+		var entry := _make(pos, false, lbl, amt, m_id, mt, rare)
+		entry["reveal"] = 15.0 if bool(d.get("revealed", false)) else 0.0
+		deposits.append(entry)
+		spots.append(pos)
+	Game.set_deposit_coves(spots)
+
+
 func _make(pos: Vector2, landmark: bool, label: String, amount: int, mineral_id := "primeite", mineral_tier := 1, rare := false) -> Dictionary:
 	return {
 		"pos": pos, "landmark": landmark, "name": label, "amount": amount,

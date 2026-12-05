@@ -59,6 +59,20 @@ const TITLES := {
 	},
 }
 
+static var _dynamic_titles: Dictionary = {}
+
+
+## Register a runtime title banner for an artifact dive or procedural zone.
+static func register_artifact_title(zone_id: String, title: String, subtitle: String) -> void:
+	if zone_id.is_empty():
+		return
+	_dynamic_titles[zone_id] = {
+		"title": title,
+		"subtitle": subtitle,
+	}
+
 
 static func get_title(zone_id: String) -> Dictionary:
+	if _dynamic_titles.has(zone_id):
+		return _dynamic_titles[zone_id]
 	return TITLES.get(zone_id, {"title": zone_id.to_upper(), "subtitle": ""})

@@ -18,12 +18,14 @@ signal disc_built(tier: int, sublevel: int)
 signal pod_docked(pod: Dictionary)
 signal pod_undocked
 signal pilot_changed
+signal artifact_changed
 
 const WorldLawsScript := preload("res://scripts/world/world_laws.gd")
 const BiomeDefScript := preload("res://scripts/world/biome_def.gd")
 const DiscLayoutScript := preload("res://scripts/world/disc_layout.gd")
 const MineralDBScript := preload("res://scripts/economy/mineral_db.gd")
 const PilotStatsScript := preload("res://scripts/fitting/pilot_stats.gd")
+const ArtifactSystemScript := preload("res://scripts/world/artifact_system.gd")
 
 const PX := AbyssField.PX_PER_M
 const STATION_POS := Vector2(150.0, -100.0) * PX       # Station Primus (world px)
@@ -77,7 +79,12 @@ var fitted_modules: Array[String] = []
 var fitted_items: Array[Dictionary] = []
 var stored_modules: Array[Dictionary] = []
 var stored_lemmas: Array[String] = []
-var consumables: Dictionary = {"charge_cell": 1, "analysis_ping": 1}
+var stored_artifacts: Array[Dictionary] = []
+var active_artifact: Dictionary = {}
+var artifact_stack: Array[Dictionary] = []
+var restore_beacon: Dictionary = {}
+var artifact_entry_snapshot: Dictionary = {}
+var consumables: Dictionary = {"charge_cell": 1, "analysis_ping": 1, "temporal_anchor": 1}
 var descent_active := false
 var tutorial_completed := false
 var bound_blueprints: Array[String] = []
@@ -463,6 +470,215 @@ func steal_random_fitted_module() -> String:
 	return mod_id
 
 
+# ── Artifact Dives & Restore Beacons (GDD §5, §7.2, §7.4) ────────────────────
+
+func grant_artifact(art: Dictionary) -> Dictionary:
+	var rec := art.duplicate(true)
+	if not rec.has("uid"):
+		rec["uid"] = _next_item_uid
+		_next_item_uid += 1
+	if str(rec.get("label", "")) == "":
+		rec["label"] = ArtifactSystemScript.describe_artifact(rec)
+	if str(rec.get("sonar_summary", "")) == "":
+		rec["sonar_summary"] = ArtifactSystemScript.sonar_modifier_summary(rec.get("modifiers", []))
+	stored_artifacts.append(rec)
+	artifact_changed.emit()
+	inventory_changed.emit()
+	return rec
+
+
+func in_artifact() -> bool:
+	return not active_artifact.is_empty()
+
+
+func _consume_stored_artifact(art: Dictionary) -> bool:
+	var src_uid := int(art.get("_source_uid", art.get("uid", -1)))
+	if src_uid >= 0:
+		for i in stored_artifacts.size():
+			if int(stored_artifacts[i].get("uid", -1)) == src_uid:
+				stored_artifacts.remove_at(i)
+				return true
+	var art_id := str(art.get("id", ""))
+	if art_id != "":
+		for i in stored_artifacts.size():
+			if str(stored_artifacts[i].get("id", "")) == art_id:
+				stored_artifacts.remove_at(i)
+				return true
+	return false
+
+
+func enter_artifact(idx_or_art, return_pos: Vector2, is_nested: bool = false) -> Dictionary:
+	var art: Dictionary = {}
+	if idx_or_art is int:
+		var idx := int(idx_or_art)
+		if idx < 0 or idx >= stored_artifacts.size():
+			return {"ok": false, "reason": "Invalid artifact index %d." % idx}
+		art = stored_artifacts[idx].duplicate(true)
+		art["_source_uid"] = int(art.get("uid", -1))
+	elif idx_or_art is Dictionary:
+		if (idx_or_art as Dictionary).is_empty():
+			return {"ok": false, "reason": "Artifact key dictionary is empty."}
+		art = (idx_or_art as Dictionary).duplicate(true)
+		if art.has("uid"):
+			art["_source_uid"] = int(art.get("uid", -1))
+	else:
+		return {"ok": false, "reason": "Unsupported artifact key argument."}
+
+	if in_artifact():
+		if not is_nested:
+			return {"ok": false, "reason": "Already inside an active Artifact Dive."}
+		artifact_stack.append({
+			"artifact": active_artifact.duplicate(true),
+			"restore_beacon": restore_beacon.duplicate(true),
+			"entry_snapshot": artifact_entry_snapshot.duplicate(true),
+			"return_pos_x": return_pos.x,
+			"return_pos_y": return_pos.y,
+		})
+
+	var entry_snap := ArtifactSystemScript.make_restore_snapshot(self, 0, return_pos, false)
+	entry_snap["return_pos_x"] = return_pos.x
+	entry_snap["return_pos_y"] = return_pos.y
+	entry_snap["return_tier"] = current_tier
+	entry_snap["return_sublevel"] = current_sublevel
+
+	art["current_stratum"] = 1
+	art["mods_summary"] = ArtifactSystemScript.modifier_summary(art.get("modifiers", []))
+	art["return_pos_x"] = return_pos.x
+	art["return_pos_y"] = return_pos.y
+
+	artifact_entry_snapshot = entry_snap
+	restore_beacon = {}
+	active_artifact = art
+	if not is_nested:
+		var is_el := bool(art.get("elite", false)) or bool(art.get("re_diveable", false))
+		if not is_el:
+			_consume_stored_artifact(art)
+	artifact_changed.emit()
+	return {"ok": true, "artifact": active_artifact, "nested": is_nested}
+
+
+func plant_restore_beacon(stratum: int, sub_pos: Vector2, free_shrine: bool = false) -> Dictionary:
+	if not in_artifact():
+		return {"ok": false, "reason": "Restore Beacons can only be planted inside an Artifact Dive."}
+	var mods: Array = active_artifact.get("modifiers", [])
+	var is_free := free_shrine or bool(ArtifactSystemScript.modifier_summary(mods).get("temporal_fray", false))
+	if not is_free:
+		var anchors := int(consumables.get("temporal_anchor", 0))
+		if anchors <= 0:
+			return {"ok": false, "reason": "No Temporal Anchors remaining to plant Restore Beacon."}
+		consumables["temporal_anchor"] = anchors - 1
+	restore_beacon = ArtifactSystemScript.make_restore_snapshot(self, stratum, sub_pos, is_free)
+	inventory_changed.emit()
+	artifact_changed.emit()
+	return {"ok": true, "beacon": restore_beacon, "free": is_free}
+
+
+func extract_artifact(clean_completion: bool = true) -> Dictionary:
+	if not in_artifact():
+		return {"ok": false, "reason": "Not currently inside an Artifact Dive."}
+	var finished_art := active_artifact.duplicate(true)
+	var is_elite := bool(finished_art.get("elite", false)) or bool(finished_art.get("re_diveable", false))
+	var consumed := false
+	if not is_elite:
+		consumed = _consume_stored_artifact(finished_art)
+	var ret_pos := Vector2(
+		float(finished_art.get("return_pos_x", station_pos.x)),
+		float(finished_art.get("return_pos_y", station_pos.y))
+	)
+	if not artifact_stack.is_empty():
+		var parent: Dictionary = artifact_stack.pop_back()
+		active_artifact = (parent.get("artifact", {}) as Dictionary).duplicate(true)
+		restore_beacon = (parent.get("restore_beacon", {}) as Dictionary).duplicate(true)
+		artifact_entry_snapshot = (parent.get("entry_snapshot", {}) as Dictionary).duplicate(true)
+		ret_pos = Vector2(float(parent.get("return_pos_x", ret_pos.x)), float(parent.get("return_pos_y", ret_pos.y)))
+	else:
+		active_artifact = {}
+		restore_beacon = {}
+		artifact_entry_snapshot = {}
+
+	var sub := _sub()
+	if sub != null:
+		sub.position = ret_pos
+	if clean_completion:
+		add_xp(50 * clampi(int(finished_art.get("tier", 1)), 1, 5), "artifact")
+	artifact_changed.emit()
+	inventory_changed.emit()
+	return {
+		"ok": true,
+		"clean": clean_completion,
+		"artifact": finished_art,
+		"consumed": consumed,
+		"elite": is_elite,
+		"return_pos": ret_pos,
+		"nested_remaining": artifact_stack.size(),
+	}
+
+
+func handle_artifact_death() -> Dictionary:
+	if not in_artifact():
+		return {"ok": false, "in_artifact": false, "reason": "Not inside an active Artifact Dive."}
+
+	if not restore_beacon.is_empty():
+		var snap := restore_beacon.duplicate(true)
+		ArtifactSystemScript.restore_snapshot_to_game(self, snap)
+		var b_stratum := int(snap.get("stratum", 1))
+		var b_pos := Vector2(float(snap.get("pos_x", 0.0)), float(snap.get("pos_y", 0.0)))
+		active_artifact["current_stratum"] = b_stratum
+		restore_beacon = {}
+		var sub := _sub()
+		if sub != null and sub.has_method("respawn_at"):
+			sub.call("respawn_at", b_pos)
+		_sync_player_sub()
+		cargo_changed.emit(cargo_ore)
+		wallet_changed.emit(wallet_qbits)
+		crystals_changed.emit(data_crystals)
+		inventory_changed.emit()
+		artifact_changed.emit()
+		return {
+			"ok": true,
+			"restored_from": "restore_beacon",
+			"stratum": b_stratum,
+			"pos": b_pos,
+			"in_artifact": true,
+			"consumed_artifact": false,
+		}
+
+	var failed_art := active_artifact.duplicate(true)
+	var is_elite := bool(failed_art.get("elite", false)) or bool(failed_art.get("re_diveable", false))
+	var consumed := false
+	if not is_elite:
+		consumed = _consume_stored_artifact(failed_art)
+
+	var ret_pos := Vector2(
+		float(artifact_entry_snapshot.get("return_pos_x", station_pos.x)),
+		float(artifact_entry_snapshot.get("return_pos_y", station_pos.y))
+	)
+	ArtifactSystemScript.restore_snapshot_to_game(self, artifact_entry_snapshot)
+	active_artifact = {}
+	artifact_stack.clear()
+	restore_beacon = {}
+	artifact_entry_snapshot = {}
+
+	var sub := _sub()
+	if sub != null and sub.has_method("respawn_at"):
+		sub.call("respawn_at", ret_pos)
+	_sync_player_sub()
+	cargo_changed.emit(cargo_ore)
+	wallet_changed.emit(wallet_qbits)
+	crystals_changed.emit(data_crystals)
+	inventory_changed.emit()
+	artifact_changed.emit()
+	return {
+		"ok": true,
+		"restored_from": "entry_snapshot",
+		"in_artifact": false,
+		"consumed_artifact": consumed,
+		"elite": is_elite,
+		"artifact": failed_art,
+		"return_pos": ret_pos,
+	}
+
+
 # ── Expedition lifecycle ─────────────────────────────────────────────────────
 
 func _begin_expedition() -> void:
@@ -601,7 +817,12 @@ func reset_new_game(slot_idx: int, new_seed: float = 1337.0) -> void:
 	fitted_items.clear()
 	stored_modules.clear()
 	stored_lemmas.clear()
-	consumables = {"charge_cell": 1, "analysis_ping": 1}
+	stored_artifacts.clear()
+	active_artifact.clear()
+	artifact_stack.clear()
+	restore_beacon.clear()
+	artifact_entry_snapshot.clear()
+	consumables = {"charge_cell": 1, "analysis_ping": 1, "temporal_anchor": 1}
 	descent_active = false
 	tutorial_completed = false
 	bound_blueprints.clear()
@@ -633,6 +854,7 @@ func reset_new_game(slot_idx: int, new_seed: float = 1337.0) -> void:
 	wallet_changed.emit(wallet_qbits)
 	contracts_changed.emit()
 	inventory_changed.emit()
+	artifact_changed.emit()
 	pilot_changed.emit()
 
 
@@ -669,6 +891,7 @@ func save_slot(slot_idx: int = -1) -> bool:
 		"fitted_items": fitted_items,
 		"stored_modules": stored_modules,
 		"stored_lemmas": Array(stored_lemmas),
+		"stored_artifacts": stored_artifacts,
 		"consumables": consumables,
 		"tutorial_completed": tutorial_completed,
 		"bound_blueprints": Array(bound_blueprints),
@@ -686,10 +909,20 @@ func save_slot(slot_idx: int = -1) -> bool:
 		"pilot_unspent": pilot_unspent,
 		"pilot_attrs": pilot_attrs,
 	}
-	var f := FileAccess.open(_slot_path(s), FileAccess.WRITE)
+	var path := _slot_path(s)
+	var tmp_path := path + ".tmp"
+	var f := FileAccess.open(tmp_path, FileAccess.WRITE)
 	if not f:
 		return false
 	f.store_string(JSON.stringify(payload, "  "))
+	f.flush()
+	f.close()
+	var err := DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp_path), ProjectSettings.globalize_path(path))
+	if err != OK:
+		var f2 := FileAccess.open(path, FileAccess.WRITE)
+		if not f2:
+			return false
+		f2.store_string(JSON.stringify(payload, "  "))
 	return true
 
 
@@ -743,7 +976,15 @@ func load_slot(slot_idx: int) -> bool:
 	stored_lemmas.clear()
 	for sl in d.get("stored_lemmas", []):
 		stored_lemmas.append(str(sl))
-	consumables = {"charge_cell": 1, "analysis_ping": 1}
+	stored_artifacts.clear()
+	for sa in d.get("stored_artifacts", []):
+		if sa is Dictionary:
+			stored_artifacts.append((sa as Dictionary).duplicate(true))
+	active_artifact.clear()
+	artifact_stack.clear()
+	restore_beacon.clear()
+	artifact_entry_snapshot.clear()
+	consumables = {"charge_cell": 1, "analysis_ping": 1, "temporal_anchor": 1}
 	var cns: Variant = d.get("consumables", {})
 	if cns is Dictionary:
 		for ck in cns:
@@ -784,6 +1025,7 @@ func load_slot(slot_idx: int) -> bool:
 	wallet_changed.emit(wallet_qbits)
 	contracts_changed.emit()
 	inventory_changed.emit()
+	artifact_changed.emit()
 	pilot_changed.emit()
 	return true
 

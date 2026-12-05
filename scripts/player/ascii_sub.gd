@@ -7,6 +7,8 @@ signal charge_changed(current: float, maximum: float)
 signal rim_crossed(chirality: float)
 signal died
 
+const ArtifactLayoutScript := preload("res://scripts/world/artifact_layout.gd")
+
 # Facing right. '*' = animated propeller, 'o' = the tiny pilot.
 const HULL := [
 	"    __/^\\__     ",
@@ -68,6 +70,10 @@ const HULL_PROBES := [
 var _contact_dir := Vector2.RIGHT
 ## +1 = original handedness, -1 = mirror image (after crossing the rim).
 var chirality := 1.0
+# Artifact Dive chamber state (GDD §4.5, §5.5).
+var artifact_radius_px := 0.0
+var artifact_topology := "sphere"
+var artifact_mods: Dictionary = {}
 
 var _font: Font
 var _cell := Vector2(11, 19)
@@ -204,34 +210,56 @@ func consume_charge(amt: float) -> bool:
 	return true
 
 
+## Visibility multiplier from active Artifact Dive modifiers (1.0 outside Artifacts).
+func effective_visibility_mult() -> float:
+	if not Game.in_artifact() or artifact_mods.is_empty():
+		return 1.0
+	return float(artifact_mods.get("vis_mult", 1.0))
+
+
 ## Desperation Curve (GDD §10.3): 1.0 at >=50% charge, scaling smoothly to 1.85 at 0%.
 func desperation_mult() -> float:
 	var r := charge_ratio()
 	if r >= 0.5:
 		return 1.0
 	var t := clampf((0.5 - r) / 0.5, 0.0, 1.0)
-	return 1.0 + 0.85 * pow(t, 1.5)
+	var desp_scale := float(artifact_mods.get("desp_mult", 1.0)) if Game.in_artifact() and not artifact_mods.is_empty() else 1.0
+	return 1.0 + 0.85 * pow(t, 1.5) * desp_scale
 
 
 func _tick_charge(delta: float, in_descent: bool) -> void:
 	if Game.docked:
 		charge = max_charge
 		return
+	var in_art := Game.in_artifact() and not artifact_mods.is_empty()
+	var regen_mult := float(artifact_mods.get("charge_regen_mult", 1.0)) if in_art else 1.0
 	var boosting := not in_descent and Input.is_action_pressed("boost") and charge > 0.0
 	if boosting:
 		charge = maxf(0.0, charge - BOOST_CHARGE_COST * delta)
 	elif not Input.is_action_pressed("boost") or in_descent:
-		charge = minf(max_charge, charge + charge_regen * delta)
+		charge = minf(max_charge, charge + charge_regen * regen_mult * delta)
+	if in_art and bool(artifact_mods.get("voidic_storm", false)):
+		charge = maxf(0.0, charge - 1.5 * delta)
 	charge_changed.emit(charge, max_charge)
 
 
 func _tick_pressure(delta: float) -> void:
 	_pressure_over = maxi(0, Depth.current_tier - hull_rating)
-	if Game.docked or structure <= 0.0 or _pressure_over < 2:
+	if Game.docked or structure <= 0.0:
 		return
-	var rate := 0.015 if _pressure_over == 2 else 0.05
 	var max_s := _effective_max_struct()
-	var dmg := max_s * rate * delta
+	var dmg := 0.0
+	if _pressure_over >= 2:
+		var rate := 0.015 if _pressure_over == 2 else 0.05
+		dmg += max_s * rate * delta
+	if Game.in_artifact() and not artifact_mods.is_empty():
+		var p_tick := float(artifact_mods.get("pressure_tick_per_s", 0.0))
+		if p_tick > 0.0:
+			dmg += p_tick * 0.005 * max_s * delta
+		if bool(artifact_mods.get("temporal_fray_overtime", false)):
+			dmg += 0.005 * max_s * delta
+	if dmg <= 0.0:
+		return
 	Game.note_damage(dmg, "pressure")
 	structure = maxf(0.0, structure - dmg)
 	_pressure_sfx_cd = maxf(0.0, _pressure_sfx_cd - delta)
@@ -364,9 +392,16 @@ func _handle_movement(delta: float) -> void:
 			_touch(n)
 		_pen_here = -1.0
 
-	# The rim of the Abyss Disc is glued to its antipode (real projective
-	# plane): cross it and you re-emerge opposite, mirrored.
-	if position.length() > AbyssField.MAP_RADIUS_PX:
+	# Artifact Dive chamber wrap (GDD §4.5) or Abyss Disc projective wrap.
+	if Game.in_artifact() and artifact_radius_px > 0.0:
+		var wrapped: Dictionary = ArtifactLayoutScript.wrap_topology(position, artifact_radius_px, artifact_topology, velocity)
+		position = wrapped.get("pos", position)
+		velocity = wrapped.get("vel", velocity)
+		if bool(wrapped.get("chirality_flip", false)):
+			chirality = -chirality
+			rim_crossed.emit(chirality)
+			Audio.play_sfx("rim_flip", 0.03, 0.0)
+	elif position.length() > AbyssField.MAP_RADIUS_PX:
 		var at_rim := position
 		position = AbyssField.wrap_disc(position, AbyssField.MAP_RADIUS_PX)
 		velocity = AbyssField.mirror_velocity(velocity, at_rim)
