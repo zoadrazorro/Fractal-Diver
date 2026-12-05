@@ -247,10 +247,10 @@ Phase-Lock is an alignment minigame: hold to raise your drill-phase marker, rele
 | Mineral | Tier | Band pattern | Base value |
 |---|---|---|---|
 | 🟦 **Primeite** | I | Jumps at prime-numbered intervals | 8 qb |
-| 🟨 **Fibonite** | II | Accelerates by φ each cycle | 11 qb |
-| 🟩 **Eulerium** | III | Exponential drift | 30 qb |
-| ⬛ **Mandelbrite** | IV | Nested jitter | 80 qb |
-| 🟪 **Zetacite** | V | Teleports between "zeros" | 210 qb |
+| 🟨 **Fibonite** | II | Accelerates by φ each cycle | 22 qb |
+| 🟩 **Eulerium** | III | Exponential drift | 60 qb |
+| ⬛ **Mandelbrite** | IV | Nested jitter | 160 qb |
+| 🟪 **Zetacite** | V | Teleports between "zeros" | 420 qb |
 
 **Data Crystals** also drop from deposits and fights; they are the currency of blueprints and crafting.
 
