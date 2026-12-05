@@ -23,6 +23,10 @@ const ART := {
 	"wanderer": preload("res://data/portraits/wanderer_art.gd"),
 	"surveyor": preload("res://data/portraits/surveyor_art.gd"),
 	"salvager": preload("res://data/portraits/salvager_art.gd"),
+	"corsair": preload("res://data/portraits/corsair_art.gd"),
+	"warlord_dominion": preload("res://data/portraits/warlord_dominion_art.gd"),
+	"warlord_covenant": preload("res://data/portraits/warlord_covenant_art.gd"),
+	"warlord_clans": preload("res://data/portraits/warlord_clans_art.gd"),
 }
 ## Standard portrait frame, used by every screen that shows a portrait. Art
 ## portraits (about 200 columns) are fitted to it at the scale set by Vesper's.
@@ -159,16 +163,49 @@ const ROLE_CONFIG := {
 		"trim": "violet",
 		"crest_char": "x",
 	},
-	"warlord": {
-		"tag": "RADIANT WARLORD",
+	# Radiant Warlords: one portrait per warband faction (GDD §17.4). Use
+	# warlord_role(faction) rather than these ids directly.
+	"warlord_dominion": {
+		"tag": "DOMINION WARLORD",
 		"badge": "[W]",
 		"visor": "[@]=[@]",
 		"crest": "/\\===@@@===/\\",
 		"accent": "amber",
-		"trim": "foam",
+		"trim": "amber",
 		"crest_char": "@",
 	},
+	"warlord_covenant": {
+		"tag": "NULL WARLORD",
+		"badge": "[N]",
+		"visor": "(0)=(0)",
+		"crest": "/\\===000===/\\",
+		"accent": "amber",
+		"trim": "violet",
+		"crest_char": "0",
+	},
+	"warlord_clans": {
+		"tag": "VOIDBOUND WARLORD",
+		"badge": "[V]",
+		"visor": "[>]=[<]",
+		"crest": "/\\===>>>===/\\",
+		"accent": "amber",
+		"trim": "teal",
+		"crest_char": ">",
+	},
 }
+
+## Warband factions (GDD §17.4) -> their Warlord portrait role.
+const WARLORD_ROLES := {
+	"dominion": "warlord_dominion",   # The Recursive Dominion
+	"covenant": "warlord_covenant",   # The Null Covenant
+	"clans": "warlord_clans",         # The Voidbound Clans
+}
+
+
+## Portrait role for a warband faction's Warlord. Unknown factions get the
+## Dominion's, never the ROLE_CONFIG fallback (which is Vesper).
+static func warlord_role(faction: String) -> String:
+	return str(WARLORD_ROLES.get(faction, "warlord_dominion"))
 
 
 static func _color_for(key: String) -> Color:
