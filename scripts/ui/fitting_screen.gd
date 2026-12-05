@@ -304,7 +304,7 @@ func _draw_budget_bar(font: Font, pos: Vector2, width: float, label: String, use
 	var ratio := used / maxf(total, 1.0)
 	var over := used > total
 	var col := Palette.AMBER if (over or ratio > 0.9) else Palette.TEAL
-	draw_string(font, pos, "%-14s %5.1f / %5.1f %s" % [label, used, total, unit], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, col)
+	UiText.draw_fit(self, font, pos, "%-14s %5.1f / %5.1f %s" % [label, used, total, unit], width, 16, col, 11)
 	var bar_r := Rect2(pos.x, pos.y + 8.0, width, 12.0)
 	draw_rect(bar_r, Palette.NAVY_DEEP, true)
 	draw_rect(bar_r, Color(col, 0.5), false, 1.0)
@@ -332,9 +332,9 @@ func _draw() -> void:
 	_selected_idx = clampi(_selected_idx, 0, maxi(0, slots.size() - 1))
 
 	# Header
-	draw_string(font, Vector2(ox + 28, oy + 38), "SHIP FITTING BAY  ·  %s  ·  PRESSURE MK %s (SAFE TO TIER %s)" % [
+	UiText.draw_fit(self, font, Vector2(ox + 28, oy + 38), "SHIP FITTING BAY  ·  %s  ·  PRESSURE MK %s (SAFE TO TIER %s)" % [
 		data.hull_name, WorldLaws.roman(data.pressure_rating), WorldLaws.roman(data.pressure_rating + 1)],
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Palette.TEAL)
+		pw - 210.0 - 28.0 - 20.0, 22, Palette.TEAL, 14)
 	_close_rect = Rect2(ox + pw - 210, oy + 14, 184, 32)
 	draw_rect(_close_rect, Palette.NAVY, true)
 	draw_rect(_close_rect, Palette.AMBER, false, 1.2)
@@ -418,25 +418,26 @@ func _draw() -> void:
 		draw_line(anchor, ring_pt, Color(Palette.AMBER if selected else Palette.TEAL, 0.55 if selected else 0.25), 1.2)
 		draw_circle(ring_pt, 3.0, Palette.AMBER if selected else Palette.TEAL)
 
-		draw_string(font, Vector2(cx + 10, cy + 20), "[%s] %s" % [sl.code, sl.slot],
-				HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Palette.AMBER if selected else Color(Palette.TEAL, 0.8))
-		draw_string(font, Vector2(cx + 10, cy + 40), String(sl.name),
-				HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(Palette.FOAM, 0.45) if empty else Palette.FOAM)
-		draw_string(font, Vector2(cx + 10, cy + 58), "PG %.0f MW  ·  LU %.0f" % [float(sl.pg), float(sl.lu)],
-				HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(Palette.TEAL, 0.7))
+		var inner := card_w - 20.0
+		UiText.draw_fit(self, font, Vector2(cx + 10, cy + 20), "[%s] %s" % [sl.code, sl.slot],
+				inner, 13, Palette.AMBER if selected else Color(Palette.TEAL, 0.8))
+		UiText.draw_fit(self, font, Vector2(cx + 10, cy + 40), String(sl.name),
+				inner, 16, Color(Palette.FOAM, 0.45) if empty else Palette.FOAM, 11)
+		UiText.draw_fit(self, font, Vector2(cx + 10, cy + 58), "PG %.0f MW  ·  LU %.0f" % [float(sl.pg), float(sl.lu)],
+				inner, 13, Color(Palette.TEAL, 0.7))
 
 	# Bottom inspector & quick actions
 	var foot_y := oy + ph - 82.0
 	draw_line(Vector2(ox + 28, foot_y), Vector2(ox + pw - 28, foot_y), Color(Palette.TEAL, 0.35), 1.0)
 	if slots.size() > 0:
 		var sel: Dictionary = slots[_selected_idx]
-		draw_string(font, Vector2(ox + 28, foot_y + 26), "SELECTED [%s] %s — %s" % [sel.code, sel.name, sel.desc],
-				HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Palette.FOAM)
+		UiText.draw_fit(self, font, Vector2(ox + 28, foot_y + 26), "SELECTED [%s] %s — %s" % [sel.code, sel.name, sel.desc],
+				pw - 56.0, 15, Palette.FOAM, 11)
 	_weapon_btn_rect = Rect2(ox + 28, foot_y + 38, 330, 28)
 	draw_rect(_weapon_btn_rect, Palette.NAVY, true)
 	draw_rect(_weapon_btn_rect, Palette.AMBER, false, 1.0)
 	draw_string(font, Vector2(_weapon_btn_rect.position.x + 10, _weapon_btn_rect.position.y + 19),
 			"[3] TOGGLE DART TUBE / PULSE LASER", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Palette.AMBER)
 	var hint_txt := _flash if _flash != "" else "READ-ONLY MODULE TELEMETRY · REFIT MODULES/HULL AT STATION OR HAB POD · [3]/[V] DART<->LASER FREE"
-	draw_string(font, Vector2(ox + 376, foot_y + 57), hint_txt,
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Palette.AMBER if _flash != "" else Color(Palette.TEAL, 0.75))
+	UiText.draw_fit(self, font, Vector2(ox + 376, foot_y + 57), hint_txt,
+			pw - 376.0 - 28.0, 14, Palette.AMBER if _flash != "" else Color(Palette.TEAL, 0.75), 10)

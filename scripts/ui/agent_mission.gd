@@ -315,9 +315,8 @@ func _draw() -> void:
 		Vector2(rect.end.x, rect.position.y + 26.0),
 		Color(Palette.TEAL, 0.45), 1.0
 	)
-	draw_string(_font, Vector2(rect.position.x + PAD, rect.position.y + 18.0),
-			"CONTRACT 00 · %s" % step_title(),
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Palette.AMBER)
+	UiText.draw_fit(self, _font, Vector2(rect.position.x + PAD, rect.position.y + 18.0),
+			"CONTRACT 00 · %s" % step_title(), rect.size.x - 130.0 - PAD, 13, Palette.AMBER)
 	draw_string(_font, Vector2(rect.end.x - 116.0, rect.position.y + 18.0),
 			"[F1] SKIP", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Palette.TEAL, 0.75))
 
@@ -333,9 +332,8 @@ func _draw() -> void:
 	var shown_chars := mini(full_msg.length(), int(_type_t * TYPE_CPS))
 	var shown_msg := full_msg.substr(0, shown_chars)
 
-	draw_string(_font, Vector2(tx, rect.position.y + 46.0),
-			"AGENT VESPER // PRIMUS DISPATCH",
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Palette.FOAM)
+	UiText.draw_fit(self, _font, Vector2(tx, rect.position.y + 46.0),
+			"AGENT VESPER // PRIMUS DISPATCH", tw, 13, Palette.FOAM)
 	var msg_y := _draw_wrapped(Vector2(tx, rect.position.y + 68.0), shown_msg, tw, 18.0, 14, Color(Palette.TEAL, 0.95))
 
 	var task_y := maxf(msg_y + 10.0, rect.position.y + 132.0)
@@ -343,13 +341,12 @@ func _draw() -> void:
 		var is_done: bool = bool(task.done)
 		var mark := "[X] " if is_done else "[ ] "
 		var col := Palette.AMBER if is_done else Palette.FOAM
-		draw_string(_font, Vector2(tx, task_y), mark + str(task.label),
-				HORIZONTAL_ALIGNMENT_LEFT, -1, 14, col)
+		UiText.draw_fit(self, _font, Vector2(tx, task_y), mark + str(task.label), tw, 14, col, 11)
 		task_y += 22.0
 
-	draw_string(_font, Vector2(tx, rect.end.y - 12.0),
+	UiText.draw_fit(self, _font, Vector2(tx, rect.end.y - 12.0),
 			"PAYOUT +%d qb  ·  DEPTH %.0fm  ·  T1 SHALLOWS" % [REWARD_QBITS, Depth.depth_m],
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Palette.TEAL, 0.78))
+			tw, 12, Color(Palette.TEAL, 0.78))
 
 
 func _draw_portrait(box: Rect2) -> void:

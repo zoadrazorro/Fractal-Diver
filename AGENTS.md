@@ -80,6 +80,8 @@ There is no unit-test framework. Verify with headless `SceneTree` scripts and re
 - `$GODOT --headless --path . -s tests/test_world_laws.gd` checks tier/sublevel laws and disc navigability. It should print `failures: 0`.
 - `$GODOT --headless --path . -s tests/test_m3_slice.gd` checks M3 integration: trenches, Descent, enemies, fitting, minerals and audio.
 - `$GODOT --headless --path . -s tests/test_input_actions.gd` sends key and joypad events through the input map and checks the HUD, overlays and dock react. It should print `fails=0`.
+- `$GODOT --headless --path . -s tests/test_krill_noise.gd` checks post-lock krill swarms and the Bayesian Barracuda. It should print `fails=0`.
+- `$GODOT --headless --path . -s tests/test_ui_text.gd` checks `UiText` wrapping, shrinking and clipping. It should print `fails=0`.
 
 Throwaway checks go in the scratchpad. When one guards something worth keeping, promote it into `tests/`.
 
@@ -174,6 +176,7 @@ Throwaway checks go in the scratchpad. When one guards something worth keeping, 
 
 ## Conventions
 
+- **UI text:** `draw_string` never wraps or clips, so long values (module names, damage logs, dialogue) run past panel edges. Draw any text that isn't a short fixed label with `UiText` (`scripts/ui/ui_text.gd`): `draw_wrapped` for prose and lists, `draw_fit` for one line that must stay one line (it shrinks, then ellipsizes). The dock's `_line` and `_add_button`, and the inventory's `_txt`, already do this. After layout changes, check screens with long content, not only the empty ones the screenshot suite shows.
 - **GDScript:** static typing where it can be inferred, tabs for indentation, `##` doc comments on non-obvious functions. `wrap` is a GDScript built-in, so don't shadow it (hence `wrap_disc`).
 - **Art direction (GDD §2):**
   - Palette only: navy, violet, teal, amber, foam.

@@ -19,6 +19,8 @@ var blocked_nodes: Array[Control] = []
 var _paused_by_me := false
 var _scroll := 0
 var _flash := ""
+var _col_split := 0.0   # x where the right column starts (set each _draw)
+var _right_x := 0.0     # right edge of the content
 var _font: Font
 var _click_actions: Array[Dictionary] = []
 
@@ -173,8 +175,8 @@ func _input(event: InputEvent) -> void:
 func _add_button(r: Rect2, label: String, col: Color, cb: Callable) -> void:
 	draw_rect(r, Color(Palette.NAVY_DEEP, 0.9), true)
 	draw_rect(r, col, false, 1.2)
-	draw_string(_font, Vector2(r.position.x + 10.0, r.position.y + r.size.y * 0.68),
-			label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, col)
+	UiText.draw_fit(self, _font, Vector2(r.position.x + 10.0, r.position.y + r.size.y * 0.68),
+			label, r.size.x - 20.0, 13, col, 10)
 	_click_actions.append({"rect": r, "cb": cb})
 
 
@@ -196,50 +198,52 @@ func _draw() -> void:
 	var x := ox + 24.0
 	var y := oy + 34.0
 	var align_str := "PIRATE LOCKED (HONOR GUARD)" if Game.faction_pirate_locked else ("ALIGN %+d" % Game.alignment)
-	draw_string(_font, Vector2(x, y),
+	UiText.draw_fit(self, _font, Vector2(x, y),
 			"PILOT INVENTORY  ·  HULL %s  ·  BANK %d qb  ·  WALLET %d ¤  ·  STANDING %+d (%s)" % [
 				Game.hull_id.to_upper(), Game.qbits, Game.wallet_qbits, Game.drifter_standing, align_str
-			], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Palette.TEAL)
+			], frame.end.x - 142.0 - x, 17, Palette.TEAL, 12)
 	_add_button(Rect2(frame.end.x - 130.0, oy + 14.0, 108.0, 26.0), "[I] CLOSE", Palette.AMBER, close)
 
 	# Left column: Cargo, Crystals, Consumables, Lemmas, Blueprints.
 	y += 28.0
 	var left_w := 430.0
 	var ly := y
-	draw_string(_font, Vector2(x, ly), "CARGO HOLD (%d ore · est. %d qb at market):" % [Game.cargo_ore, Game.total_cargo_value()], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Palette.AMBER)
+	_col_split = x + left_w + 26.0
+	_right_x = frame.end.x - 24.0
+	_txt(Vector2(x, ly), "CARGO HOLD (%d ore · est. %d qb at market):" % [Game.cargo_ore, Game.total_cargo_value()], 14, Palette.AMBER)
 	ly += 20.0
 	for mid in MINERALS:
 		var qty := int(Game.cargo_minerals.get(mid, 0))
 		var mname := MineralDBScript.name_for(mid)
 		var val := MineralDBScript.value_for(mid, Depth.current_tier)
-		draw_string(_font, Vector2(x + 8.0, ly), "%-12s x%-3d  (%d qb/u)" % [mname, qty, val],
-				HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Palette.FOAM if qty > 0 else Color(Palette.FOAM, 0.45))
+		_txt(Vector2(x + 8.0, ly), "%-12s x%-3d  (%d qb/u)" % [mname, qty, val],
+				13, Palette.FOAM if qty > 0 else Color(Palette.FOAM, 0.45))
 		ly += 18.0
 
 	ly += 10.0
 	var dc_parts := PackedStringArray()
 	for t in range(1, 6):
 		dc_parts.append("T%d:%d" % [t, int(Game.data_crystals.get(t, 0))])
-	draw_string(_font, Vector2(x, ly), "DATA CRYSTALS:  " + "  ".join(dc_parts), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Palette.FOAM)
+	_txt(Vector2(x, ly), "DATA CRYSTALS:  " + "  ".join(dc_parts), 14, Palette.FOAM)
 	ly += 26.0
 
 	var cells := int(Game.consumables.get("charge_cell", 0))
 	var pings := int(Game.consumables.get("analysis_ping", 0))
-	draw_string(_font, Vector2(x, ly), "CONSUMABLES & ORDNANCE:", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Palette.TEAL)
+	_txt(Vector2(x, ly), "CONSUMABLES & ORDNANCE:", 14, Palette.TEAL)
 	ly += 20.0
-	draw_string(_font, Vector2(x + 8.0, ly), "Kinetic Darts: %d / %d" % [Game.darts, Game.MAX_DARTS], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Palette.FOAM)
+	_txt(Vector2(x + 8.0, ly), "Kinetic Darts: %d / %d" % [Game.darts, Game.MAX_DARTS], 13, Palette.FOAM)
 	ly += 20.0
-	draw_string(_font, Vector2(x + 8.0, ly), "Charge Cells: %d   Analysis Pings: %d" % [cells, pings], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Palette.FOAM)
+	_txt(Vector2(x + 8.0, ly), "Charge Cells: %d   Analysis Pings: %d" % [cells, pings], 13, Palette.FOAM)
 	ly += 14.0
 	_add_button(Rect2(x, ly, 195.0, 26.0), "[C] USE CHARGE CELL", Palette.TEAL if cells > 0 else Color(Palette.FOAM, 0.4), _use_charge_cell)
 	_add_button(Rect2(x + 208.0, ly, 210.0, 26.0), "[U] IDENTIFY ??? ITEM", Palette.AMBER if pings > 0 else Color(Palette.FOAM, 0.4), _identify_first_unidentified)
-	ly += 38.0
+	ly += 26.0 + 24.0   # button height, then the next header's baseline
 
 	# Owned Lemmas breakdown.
-	draw_string(_font, Vector2(x, ly), "SOCKET LEMMAS (%d):" % Game.stored_lemmas.size(), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Palette.TEAL)
+	_txt(Vector2(x, ly), "SOCKET LEMMAS (%d):" % Game.stored_lemmas.size(), 14, Palette.TEAL)
 	ly += 18.0
 	if Game.stored_lemmas.is_empty():
-		draw_string(_font, Vector2(x + 8.0, ly), "None — buy on Market or craft in Fabricator.", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Palette.FOAM, 0.5))
+		_txt(Vector2(x + 8.0, ly), "None — buy on Market or craft in Fabricator.", 12, Color(Palette.FOAM, 0.5))
 		ly += 18.0
 	else:
 		var counts := {}
@@ -247,24 +251,24 @@ func _draw() -> void:
 			counts[lid] = int(counts.get(lid, 0)) + 1
 		for lid in counts:
 			var sp: Dictionary = LootGenScript.LEMMA_SPECS.get(lid, {})
-			draw_string(_font, Vector2(x + 8.0, ly), "[%s] %s x%d (%s)" % [str(sp.get("code", "+")), str(sp.get("name", lid)), int(counts[lid]), str(sp.get("desc", ""))],
-					HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Palette.AMBER)
+			_txt(Vector2(x + 8.0, ly), "[%s] %s x%d (%s)" % [str(sp.get("code", "+")), str(sp.get("name", lid)), int(counts[lid]), str(sp.get("desc", ""))],
+					12, Palette.AMBER)
 			ly += 17.0
 
 	ly += 10.0
 	var bp_str := ", ".join(Game.bound_blueprints) if not Game.bound_blueprints.is_empty() else "none yet"
-	draw_string(_font, Vector2(x, ly), "BOUND BLUEPRINTS: " + bp_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Palette.TEAL, 0.85))
-	ly += 18.0
-	draw_string(_font, Vector2(x, ly), "OWNED HULLS: " + ", ".join(Game.owned_hulls), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Palette.FOAM, 0.8))
+	ly = UiText.draw_wrapped(self, _font, Vector2(x, ly), "BOUND BLUEPRINTS: " + bp_str, _col_split - 18.0 - x,
+			12, Color(Palette.TEAL, 0.85), 16.0, 3) + 2.0
+	_txt(Vector2(x, ly), "OWNED HULLS: " + ", ".join(Game.owned_hulls), 12, Color(Palette.FOAM, 0.8))
 
 	# Right column: Fitted Modules + Stored Module Vault.
 	var rx := x + left_w + 26.0
 	var rw := frame.end.x - rx - 24.0
 	var ry := y
-	draw_string(_font, Vector2(rx, ry), "CURRENTLY FITTED (%d) — Safe on normal Abyss death:" % Game.fitted_modules.size(), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Palette.TEAL)
+	_txt(Vector2(rx, ry), "CURRENTLY FITTED (%d) — Safe on normal Abyss death:" % Game.fitted_modules.size(), 14, Palette.TEAL)
 	ry += 20.0
 	if Game.fitted_modules.is_empty():
-		draw_string(_font, Vector2(rx + 8.0, ry), "No extra modules fitted (manage at Station Hangar).", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Palette.FOAM, 0.5))
+		_txt(Vector2(rx + 8.0, ry), "No extra modules fitted (manage at Station Hangar).", 12, Color(Palette.FOAM, 0.5))
 		ry += 20.0
 	else:
 		for i in Game.fitted_modules.size():
@@ -274,14 +278,14 @@ func _draw() -> void:
 				var fi := Game.fitted_items[i]
 				label = "%s — %s" % [LootGenScript.display_name(fi), str(fi.get("affix_desc", ""))]
 				col = LootGenScript.rarity_color(str(fi.get("rarity", "standard")))
-			draw_string(_font, Vector2(rx + 8.0, ry), "• " + label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, col)
+			_txt(Vector2(rx + 8.0, ry), "• " + label, 13, col)
 			ry += 19.0
 
 	ry += 14.0
-	draw_string(_font, Vector2(rx, ry), "MODULE STORAGE VAULT (%d)  [UP/DOWN or Wheel to scroll]:" % Game.stored_modules.size(), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Palette.AMBER)
+	_txt(Vector2(rx, ry), "MODULE STORAGE VAULT (%d)  [UP/DOWN or Wheel to scroll]:" % Game.stored_modules.size(), 14, Palette.AMBER)
 	ry += 22.0
 	if Game.stored_modules.is_empty():
-		draw_string(_font, Vector2(rx + 8.0, ry), "Vault empty — collect drops or buy/craft at Station.", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(Palette.FOAM, 0.55))
+		_txt(Vector2(rx + 8.0, ry), "Vault empty — collect drops or buy/craft at Station.", 13, Color(Palette.FOAM, 0.55))
 	else:
 		var end_i := mini(Game.stored_modules.size(), _scroll + MAX_ROWS)
 		for idx in range(_scroll, end_i):
@@ -291,16 +295,22 @@ func _draw() -> void:
 			var box := Rect2(rx, ry - 14.0, rw - (110.0 if not is_id else 0.0), 38.0)
 			draw_rect(box, Color(Palette.NAVY_DEEP, 0.72), true)
 			draw_rect(box, Color(rcol, 0.45), false, 1.0)
-			draw_string(_font, Vector2(rx + 8.0, ry + 2.0), LootGenScript.display_name(sm), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, rcol)
+			_txt(Vector2(rx + 8.0, ry + 2.0), LootGenScript.display_name(sm), 13, rcol)
 			var desc := str(sm.get("affix_desc", "")) if is_id else "Unidentified — use Analysis Ping [U] or identify at Station"
-			draw_string(_font, Vector2(rx + 8.0, ry + 18.0), desc, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(Palette.FOAM, 0.75))
+			_txt(Vector2(rx + 8.0, ry + 18.0), desc, 11, Color(Palette.FOAM, 0.75))
 			if not is_id:
 				var idx_ref := idx
 				_add_button(Rect2(box.end.x + 8.0, box.position.y + 4.0, 100.0, 28.0), "[IDENTIFY]", Palette.AMBER, func() -> void: _identify_item_at(idx_ref))
 			ry += 44.0
 
 	if _flash != "":
-		draw_string(_font, Vector2(x, frame.end.y - 44.0), _flash, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Palette.AMBER)
-	draw_string(_font, Vector2(x, frame.end.y - 20.0),
+		UiText.draw_wrapped(self, _font, Vector2(x, frame.end.y - 62.0), _flash, _right_x - x, 14, Palette.AMBER, 18.0, 2)
+	UiText.draw_fit(self, _font, Vector2(x, frame.end.y - 20.0),
 			"[I / ESC] Close Inventory   [TAB] Fitting View   [U] Identify ???   [C] Charge Cell   Refit at Station or Hab Pod [F]",
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Palette.TEAL, 0.8))
+			_right_x - x, 12, Color(Palette.TEAL, 0.8))
+
+
+## A single line clipped to whichever column `pos` is in.
+func _txt(pos: Vector2, text: String, size: int, col: Color) -> void:
+	var edge := _col_split - 18.0 if pos.x < _col_split else _right_x
+	UiText.draw_fit(self, _font, pos, text, edge - pos.x, size, col, maxi(10, size - 2))

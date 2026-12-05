@@ -363,8 +363,5 @@ static func _draw_footer(canvas: CanvasItem, box: Rect2, cfg: Dictionary, role_i
 		Color(trim, 0.35), 1.0
 	)
 	var tag: String = str(cfg.get("tag", role_id.to_upper()))
-	if tag.length() > 11:
-		tag = tag.substr(0, 11)
-	canvas.draw_string(font, Vector2(box.position.x + 8.0, box.end.y - 6.0),
-			"TX %s %s" % [bars, tag],
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 11, accent)
+	UiText.draw_fit(canvas, font, Vector2(box.position.x + 8.0, box.end.y - 6.0),
+			"TX %s %s" % [bars, tag], box.size.x - 16.0, 11, accent, 8)

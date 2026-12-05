@@ -58,6 +58,7 @@ var sub: Node2D
 var active_tab := 0
 var _bank_step_idx := 2   # BANK_STEPS index (100 qb)
 var selected_agent_idx := 0
+var _right_x := 0.0   # right edge of the body, set each _draw; _line wraps to it
 var selected_socket_mod := 0
 var selected_lemma_idx := 0
 
@@ -717,16 +718,17 @@ func _crystals_line() -> Dictionary:
 	return {"text": "DATA CRYSTALS  %s   (total %d)" % ["  ".join(parts), total], "color": col}
 
 
+## One body line at baseline `y`, wrapped at the panel's right edge (never past
+## it). Returns the next baseline.
 func _line(font: Font, y: float, x: float, text: String, col: Color, size := FONT_SIZE) -> float:
-	draw_string(font, Vector2(x, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
-	return y + size * 1.48
+	return UiText.draw_wrapped(self, font, Vector2(x, y), text, _right_x - x, size, col, size * 1.48)
 
 
 func _add_button(r: Rect2, label: String, col: Color, cb: Callable) -> void:
 	draw_rect(r, Color(Palette.NAVY_DEEP, 0.9), true)
 	draw_rect(r, col, false, 1.2)
-	draw_string(Palette.mono_font, Vector2(r.position.x + 10.0, r.position.y + r.size.y * 0.65),
-			label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, col)
+	UiText.draw_fit(self, Palette.mono_font, Vector2(r.position.x + 10.0, r.position.y + r.size.y * 0.65),
+			label, r.size.x - 20.0, 13, col, 10)
 	_click_actions.append({"rect": r, "cb": cb})
 
 
@@ -739,6 +741,7 @@ func _draw() -> void:
 
 	var w := minf(1160.0, vs.x - 80.0)
 	var x := (vs.x - w) * 0.5
+	_right_x = x + w
 	var top_y := 52.0
 	var frame := Rect2(x - 24.0, top_y, w + 48.0, minf(760.0, vs.y - 96.0))
 	draw_rect(frame, Color(Palette.NAVY, 0.95), true)
@@ -748,16 +751,16 @@ func _draw() -> void:
 	var vip_open := AgentSystemScript.is_vip_unlocked(Depth.current_tier)
 	if _pod_mode:
 		var pod_name := str(_pod_info.get("name", "HABITATION POD"))
-		draw_string(font, Vector2(x, top_y + 32.0),
+		UiText.draw_fit(self, font, Vector2(x, top_y + 32.0),
 				"HABITATION %s  ·  TIER %s %s  ·  FIELD REFIT BAY (NO CARGO SALE)" % [
 					pod_name, WorldLawsScript.roman(Depth.current_tier),
 					WorldLawsScript.sublevel_name(Depth.current_tier, Depth.current_sublevel).to_upper()
-				], HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Palette.TEAL)
+				], w, 19, Palette.TEAL, 13)
 	else:
-		draw_string(font, Vector2(x, top_y + 32.0),
+		UiText.draw_fit(self, font, Vector2(x, top_y + 32.0),
 				"BENTHIC STATION %s  ·  TIER %s  ·  TIDE %02d  ·  BANK %d qb" % [
 					station_title, WorldLawsScript.roman(Depth.current_tier), Game.tide, Game.qbits
-				], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Palette.TEAL)
+				], w, 20, Palette.TEAL, 13)
 
 	# Tab strip.
 	_tab_rects.clear()
@@ -775,8 +778,8 @@ func _draw() -> void:
 		var sel := (i == active_tab)
 		draw_rect(tr, Color(Palette.VIOLET_DEEP if sel else Palette.NAVY_DEEP, 0.85), true)
 		draw_rect(tr, Palette.AMBER if sel else Color(Palette.TEAL, 0.45), false, 1.5 if sel else 1.0)
-		draw_string(font, Vector2(tx + 12.0, ty + 20.0), tab_name,
-				HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Palette.AMBER if sel else Palette.FOAM)
+		UiText.draw_fit(self, font, Vector2(tx + 12.0, ty + 20.0), tab_name, tw - 20.0,
+				13, Palette.AMBER if sel else Palette.FOAM, 10)
 		tx += tw + 10.0
 
 	var body_y := ty + 54.0
@@ -804,11 +807,10 @@ func _draw() -> void:
 				_draw_vip_tab(font, x, body_y, w)
 
 	if _flash != "":
-		draw_string(font, Vector2(x, frame.end.y - 54.0), _flash, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Palette.AMBER)
+		UiText.draw_wrapped(self, font, Vector2(x, frame.end.y - 72.0), _flash, w, 15, Palette.AMBER, 20.0, 2)
 
 	var foot_hint := "[LEFT/RIGHT or Click Tab] Switch Section   [ENTER / F] Undock Pod (Resume Traversal)   [M] Save & Main Menu" if _pod_mode else "[LEFT/RIGHT or Click Tab] Switch Section   [ENTER / F] Undock (Tide turns)   [M] Save & Main Menu"
-	draw_string(font, Vector2(x, frame.end.y - 24.0), foot_hint,
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Palette.TEAL)
+	UiText.draw_fit(self, font, Vector2(x, frame.end.y - 24.0), foot_hint, w, 13, Palette.TEAL)
 
 
 func _draw_summary_tab(font: Font, x: float, y: float, w: float, station_title: String) -> void:
@@ -826,10 +828,12 @@ func _draw_summary_tab(font: Font, x: float, y: float, w: float, station_title: 
 			summary.get("wallet_banked", 0), int(summary.get("max_dist_m", 0.0))], Palette.FOAM)
 	for ml in _mineral_breakdown_lines(died):
 		y = _line(font, y, x, ml.text, ml.color, 15)
-	y = _line(font, y, x, "locks %d/%d (%d perfect) · kills %d · darts %d · sonar %d · dmg %d (%s)" % [
+	y = _line(font, y, x, "locks %d/%d (%d perfect) · kills %d · darts %d · sonar %d · dmg %d" % [
 			summary.get("locks_completed", 0), summary.get("locks_attempted", 0), summary.get("perfect_locks", 0),
 			summary.get("krill_killed", 0), summary.get("darts_fired", 0), summary.get("sonar_pings", 0),
-			int(summary.get("damage_taken", 0.0)), ", ".join(dmg_parts) if dmg_parts.size() > 0 else "none"], Palette.FOAM, 15)
+			int(summary.get("damage_taken", 0.0))], Palette.FOAM, 15)
+	if dmg_parts.size() > 0:
+		y = _line(font, y, x, "damage by source: " + ", ".join(dmg_parts), Color(Palette.FOAM, 0.7), 13)
 	y += 8.0
 	y = _line(font, y, x, "BANKED %d qb   DARTS %d/%d   HULL %s REPAIRED   STANDING %+d" % [
 			Game.qbits, Game.darts, Game.MAX_DARTS, Game.hull_id.to_upper(), Game.drifter_standing], Palette.TEAL, 17)
@@ -861,11 +865,11 @@ func _draw_agents_tab(font: Font, frame: Rect2, x: float, y: float, w: float) ->
 	var tier := Depth.current_tier
 	var list := _agent_list(tier)
 	var done_cnt := AgentSystemScript.completed_chains_count(tier)
-	draw_string(font, Vector2(x, y),
+	UiText.draw_fit(self, font, Vector2(x, y),
 			"CONTRACT BOARD  ·  ACTIVE %d/%d   CHAINS DONE %d/6 (VIP AT 6/6)   HONOR GUARD %s" % [
 				Game.active_contracts.size(), Game.MAX_CONTRACTS, done_cnt,
 				"OPEN" if AgentSystemScript.is_honor_guard_unlocked(tier) else "LOCKED (%d/3)" % done_cnt
-			], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Palette.TEAL)
+			], w, 14, Palette.TEAL)
 
 	var row_y := y + 24.0
 	var left_w := 390.0
@@ -886,11 +890,10 @@ func _draw_agents_tab(font: Font, frame: Rect2, x: float, y: float, w: float) ->
 		var kind_tag := "HONOR" if is_hg else ("SPEC" if str(ag.get("kind", "")) == "specialist" else "GEN")
 		var status_s := "COMPLETE" if bool(ag.get("completed", false)) else ("LOCKED" if not unlocked else "%d/%d" % [step, total_m])
 		var col := Palette.AMBER if bool(ag.get("completed", false)) else (Color(Palette.FOAM, 0.45) if not unlocked else Palette.FOAM)
-		draw_string(font, Vector2(r.position.x + 10.0, r.position.y + 20.0),
-				"[%s] %s" % [kind_tag, str(ag.name)], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, col)
-		draw_string(font, Vector2(r.position.x + 10.0, r.position.y + 38.0),
-				"%s  ·  %s" % [str(ag.get("title", "")), status_s],
-				HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Palette.TEAL)
+		UiText.draw_fit(self, font, Vector2(r.position.x + 10.0, r.position.y + 20.0),
+				"[%s] %s" % [kind_tag, str(ag.name)], left_w - 20.0, 14, col)
+		UiText.draw_fit(self, font, Vector2(r.position.x + 10.0, r.position.y + 38.0),
+				"%s  ·  %s" % [str(ag.get("title", "")), status_s], left_w - 20.0, 12, Palette.TEAL)
 		row_y += 52.0
 
 	# Selected Agent detail panel with ASCII portrait.
@@ -903,28 +906,30 @@ func _draw_agents_tab(font: Font, frame: Rect2, x: float, y: float, w: float) ->
 		var pbox := Rect2(Vector2(dx, dy), AsciiPortraitScript.FRAME_SIZE)
 		AsciiPortraitScript.draw_portrait(self, pbox, ag_id, _anim_t, _anim_t, false)
 		var tx := pbox.end.x + 18.0
-		draw_string(font, Vector2(tx, dy + 22.0), str(ag.name).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Palette.FOAM)
-		draw_string(font, Vector2(tx, dy + 44.0), str(ag.get("title", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Palette.TEAL)
+		var tw := x + w - tx
+		UiText.draw_fit(self, font, Vector2(tx, dy + 22.0), str(ag.name).to_upper(), tw, 18, Palette.FOAM)
+		UiText.draw_fit(self, font, Vector2(tx, dy + 44.0), str(ag.get("title", "")), tw, 13, Palette.TEAL)
 
 		var step := int(ag.get("step", 0))
 		var missions: Array = ag.get("missions", [])
 		if bool(ag.get("completed", false)) or step >= missions.size():
-			draw_string(font, Vector2(tx, dy + 84.0), "All contracts completed for this agent.", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Palette.AMBER)
+			UiText.draw_wrapped(self, font, Vector2(tx, dy + 84.0), "All contracts completed for this agent.", tw, 14, Palette.AMBER)
 		elif ag_id == "honor_guard" and not AgentSystemScript.is_honor_guard_unlocked(tier):
-			draw_string(font, Vector2(tx, dy + 84.0), "Complete 3 Agent chains to unlock Honor Guard.", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Palette.AMBER)
-			draw_string(font, Vector2(tx, dy + 108.0), "Initiating enforces Faction Lockout (no piracy).", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Palette.FOAM, 0.7))
+			var ly := UiText.draw_wrapped(self, font, Vector2(tx, dy + 84.0), "Complete 3 Agent chains to unlock Honor Guard.", tw, 14, Palette.AMBER, 20.0, 2)
+			UiText.draw_wrapped(self, font, Vector2(tx, ly + 4.0), "Initiating enforces Faction Lockout (no piracy).", tw, 12, Color(Palette.FOAM, 0.7), 17.0, 2)
 		else:
 			var m: Dictionary = missions[step]
-			draw_string(font, Vector2(tx, dy + 78.0), str(m.title), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Palette.AMBER)
-			draw_string(font, Vector2(tx, dy + 102.0), str(m.desc), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Palette.FOAM)
-			draw_string(font, Vector2(tx, dy + 128.0),
+			# Title, description and reward stack; the button sits at a fixed row below.
+			var my := UiText.draw_wrapped(self, font, Vector2(tx, dy + 72.0), str(m.title), tw, 15, Palette.AMBER, 19.0, 1)
+			my = UiText.draw_wrapped(self, font, Vector2(tx, my + 2.0), str(m.desc), tw, 12, Palette.FOAM, 16.0, 2)
+			my = UiText.draw_wrapped(self, font, Vector2(tx, my + 4.0),
 					"REWARD: +%d qb  +%d Crystal(s)%s" % [
 						int(m.reward_qb), int(m.reward_crystals),
 						" + %s module" % str(m.reward_loot_rarity).to_upper() if str(m.reward_loot_rarity) != "" else ""
-					], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Palette.TEAL)
+					], tw, 13, Palette.TEAL, 17.0, 1)
 			if ag_id == "honor_guard":
-				draw_string(font, Vector2(tx, dy + 150.0),
-						"FACTION ENFORCEMENT: Accepting locks out Pirate/Outlaw path.", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Palette.AMBER)
+				UiText.draw_fit(self, font, Vector2(tx, my + 2.0),
+						"FACTION ENFORCEMENT: Accepting locks out Pirate/Outlaw path.", tw, 12, Palette.AMBER)
 
 			var cid := str(m.id)
 			if AgentSystemScript.is_contract_active(cid):
@@ -933,21 +938,21 @@ func _draw_agents_tab(font: Font, frame: Rect2, x: float, y: float, w: float) ->
 				_add_button(Rect2(tx, dy + 164.0, 220.0, 34.0), "[SPACE] ACCEPT MISSION", Palette.TEAL, _accept_selected_agent)
 
 	# Active contracts summary + M4 Artifact stub note.
-	draw_string(font, Vector2(dx, dy + 226.0),
+	UiText.draw_fit(self, font, Vector2(dx, dy + 226.0),
 			"TRACKED CONTRACTS (%d/%d) — Dropped on Tier change (Honor Guard persists):" % [Game.active_contracts.size(), Game.MAX_CONTRACTS],
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Palette.TEAL)
+			detail_w, 13, Palette.TEAL)
 	var cy := dy + 248.0
 	for ac in Game.active_contracts.slice(0, 5):
 		var prog := int(ac.get("progress", 0))
 		var tgt := int(ac.get("target", 1))
-		draw_string(font, Vector2(dx, cy), "• %s [%d/%d]" % [str(ac.title), prog, tgt],
-				HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Palette.AMBER if prog >= tgt else Palette.FOAM)
+		UiText.draw_fit(self, font, Vector2(dx, cy), "• %s [%d/%d]" % [str(ac.title), prog, tgt],
+				detail_w, 12, Palette.AMBER if prog >= tgt else Palette.FOAM)
 		cy += 18.0
-	draw_string(font, Vector2(dx, frame.end.y - 84.0), ArtifactStubScript.status_banner(),
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Palette.VIOLET.lightened(0.45), 0.9))
+	UiText.draw_fit(self, font, Vector2(dx, frame.end.y - 104.0), ArtifactStubScript.status_banner(),
+			detail_w, 12, Color(Palette.VIOLET.lightened(0.45), 0.9))
 
 
-func _draw_market_tab(font: Font, x: float, y: float, _w: float) -> void:
+func _draw_market_tab(font: Font, x: float, y: float, w: float) -> void:
 	y = _line(font, y, x, "STATION MARKET  ·  BANK %d qb   PINGS %d   CELLS %d   (Bought items are FIXED · 0 sockets)" % [
 		Game.qbits, int(Game.consumables.get("analysis_ping", 0)), int(Game.consumables.get("charge_cell", 0))
 	], Palette.TEAL, 15)
@@ -957,7 +962,7 @@ func _draw_market_tab(font: Font, x: float, y: float, _w: float) -> void:
 	_add_button(Rect2(x + 464.0, y, 220.0, 28.0), "[3] Analysis Ping (30 qb)", Palette.FOAM, func() -> void: _market_buy_consumable("analysis_ping", 30, "Analysis Ping"))
 	_add_button(Rect2(x + 696.0, y, 280.0, 28.0), "Buy Diver Mk II Hull (720 qb)" if not ("diver_mk2" in Game.owned_hulls) else "Diver Mk II Hull [OWNED]",
 			Palette.AMBER if not ("diver_mk2" in Game.owned_hulls) else Color(Palette.FOAM, 0.45), func() -> void: _market_buy_hull("diver_mk2", 720))
-	y += 38.0
+	y += 28.0 + 26.0   # button height, then the next header's baseline
 	y = _line(font, y, x, "READY-MADE MODULES [FIXED · 0 SOCKETS] & LEMMAS:", Palette.TEAL, 14)
 	var left_y := y
 	for i in _market_stock.size():
@@ -973,12 +978,13 @@ func _draw_market_tab(font: Font, x: float, y: float, _w: float) -> void:
 	for lid in lemma_keys:
 		var sp: Dictionary = LootGenScript.LEMMA_SPECS[lid]
 		var l_ref := str(lid)
-		_add_button(Rect2(rx, ry, 440.0, 26.0), "Buy Lemma [%s]: %s (%s) · 45 qb" % [str(sp.code), str(sp.name), str(sp.desc)],
+		_add_button(Rect2(rx, ry, x + w - rx, 26.0), "Buy Lemma [%s]: %s (%s) · 45 qb" % [str(sp.code), str(sp.name), str(sp.desc)],
 				Palette.TEAL, func() -> void: _buy_or_craft_lemma(l_ref, 45, false))
 		ry += 30.0
-	y = maxf(left_y, ry) + 10.0
+	y = maxf(left_y, ry) + 18.0
+	_add_button(Rect2(x + w - 260.0, y - 18.0, 260.0, 26.0), "[U] IDENTIFY ??? ITEMS", Palette.AMBER, _identify_all_stored)
 	y = _line(font, y, x, "STORAGE (%d modules) — Click to Sell (25%%) or [U] Identify:" % Game.stored_modules.size(), Palette.TEAL, 14)
-	_add_button(Rect2(x + 680.0, y - 24.0, 260.0, 26.0), "[U] IDENTIFY ??? ITEMS", Palette.AMBER, _identify_all_stored)
+	y += 6.0
 	for i in mini(4, Game.stored_modules.size()):
 		var sm := Game.stored_modules[i]
 		var idx_ref := i
@@ -1000,7 +1006,7 @@ func _draw_fabricator_tab(font: Font, x: float, y: float, _w: float) -> void:
 		var ks := LootGenScript.LEMMA_SPECS.keys()
 		_buy_or_craft_lemma(str(ks[randi() % ks.size()]), 25, true)
 	)
-	y += 36.0
+	y += 26.0 + 22.0   # button height, then the column headers' baseline
 
 	var left_y := y
 	draw_string(font, Vector2(x, left_y), "BLUEPRINTS -> CRAFT (2 SOCKETS):", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Palette.TEAL)
@@ -1020,10 +1026,10 @@ func _draw_fabricator_tab(font: Font, x: float, y: float, _w: float) -> void:
 	# Right column: Socket Workbench (customize crafted modules with Lemmas!).
 	var rx := x + 525.0
 	var ry := y
-	draw_string(font, Vector2(rx, ry), "SOCKET WORKBENCH (Crafted modules only):", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Palette.AMBER)
+	UiText.draw_fit(self, font, Vector2(rx, ry), "SOCKET WORKBENCH (Crafted modules only):", _right_x - rx, 13, Palette.AMBER)
 	ry += 18.0
 	if Game.stored_modules.is_empty():
-		draw_string(font, Vector2(rx, ry + 14.0), "No stored modules. Craft one or retrieve from Hangar.", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Palette.FOAM, 0.55))
+		UiText.draw_fit(self, font, Vector2(rx, ry + 14.0), "No stored modules. Craft one or retrieve from Hangar.", _right_x - rx, 12, Color(Palette.FOAM, 0.55))
 		ry += 32.0
 	else:
 		selected_socket_mod = clampi(selected_socket_mod, 0, Game.stored_modules.size() - 1)
@@ -1036,11 +1042,11 @@ func _draw_fabricator_tab(font: Font, x: float, y: float, _w: float) -> void:
 					func() -> void: selected_socket_mod = idx_ref)
 			ry += 27.0
 
-	ry += 8.0
-	draw_string(font, Vector2(rx, ry), "OWNED LEMMAS (%d):" % Game.stored_lemmas.size(), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Palette.TEAL)
+	ry += 18.0
+	UiText.draw_fit(self, font, Vector2(rx, ry), "OWNED LEMMAS (%d):" % Game.stored_lemmas.size(), _right_x - rx, 13, Palette.TEAL)
 	ry += 16.0
 	if Game.stored_lemmas.is_empty():
-		draw_string(font, Vector2(rx, ry + 12.0), "None owned (Craft for 25 qb above or buy on Market).", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Palette.FOAM, 0.55))
+		UiText.draw_fit(self, font, Vector2(rx, ry + 12.0), "None owned (Craft for 25 qb above or buy on Market).", _right_x - rx, 12, Color(Palette.FOAM, 0.55))
 		ry += 26.0
 	else:
 		selected_lemma_idx = clampi(selected_lemma_idx, 0, Game.stored_lemmas.size() - 1)
@@ -1054,7 +1060,7 @@ func _draw_fabricator_tab(font: Font, x: float, y: float, _w: float) -> void:
 			ry += 27.0
 
 	_add_button(Rect2(rx, ry + 6.0, 290.0, 30.0), "INSERT SELECTED LEMMA", Palette.AMBER, _socket_selected_lemma)
-	draw_string(font, Vector2(rx, ry + 54.0), "M4/M5 AXIOM THEOREMS (STUBBED): √2= · φ1φ · ∫∂", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(Palette.VIOLET.lightened(0.4), 0.9))
+	UiText.draw_fit(self, font, Vector2(rx, ry + 54.0), "M4/M5 AXIOM THEOREMS (STUBBED): √2= · φ1φ · ∫∂", _right_x - rx, 11, Color(Palette.VIOLET.lightened(0.4), 0.9))
 
 
 func _draw_hangar_tab(font: Font, x: float, y: float, _w: float) -> void:
@@ -1062,13 +1068,15 @@ func _draw_hangar_tab(font: Font, x: float, y: float, _w: float) -> void:
 	var cur_items: Array = Array(Game.fitted_items) if Game.fitted_items.size() == Game.fitted_modules.size() else Array(Game.fitted_modules)
 	var cur_fit: Variant = fit_cls.call("from_items", Game.hull_id, cur_items)
 	var hd := HullDef.get_hull(Game.hull_id)
-	y = _line(font, y, x, "HANGAR & LOADOUT  ·  HULL: %s  ·  OWNED: %s" % [
+	var bx := _right_x - 450.0   # the two buttons share the header row
+	UiText.draw_fit(self, font, Vector2(x, y), "HANGAR & LOADOUT  ·  HULL: %s  ·  OWNED: %s" % [
 		Game.hull_id.to_upper(), ", ".join(Game.owned_hulls)
-	], Palette.FOAM, 16)
-	_add_button(Rect2(x + 620.0, y - 28.0, 220.0, 28.0), "[H] CYCLE HULL", Palette.TEAL, _cycle_hull)
+	], bx - x - 16.0, 16, Palette.FOAM, 11)
+	y += 16.0 * 1.48
+	_add_button(Rect2(bx, y - 28.0, 220.0, 28.0), "[H] CYCLE HULL", Palette.TEAL, _cycle_hull)
 	var cur_w := _current_weapon()
 	var w_tag := "LASER" if cur_w == "pulse_laser" else "DART"
-	_add_button(Rect2(x + 850.0, y - 28.0, 220.0, 28.0), "[V] WPN: %s" % w_tag, Palette.AMBER, _toggle_weapon)
+	_add_button(Rect2(bx + 230.0, y - 28.0, 220.0, 28.0), "[V] WPN: %s" % w_tag, Palette.AMBER, _toggle_weapon)
 	y = _line(font, y, x, "SLOTS H:%d/%d  M:%d/%d  L:%d/%d   ·   PG %.0f/%.0f MW   ·   LU %.0f/%.0f" % [
 		int(cur_fit.get("high_used")), hd.high_slots,
 		int(cur_fit.get("mid_used")), hd.mid_slots,
@@ -1092,7 +1100,7 @@ func _draw_hangar_tab(font: Font, x: float, y: float, _w: float) -> void:
 
 	var rx := x + 490.0
 	var ry := y
-	draw_string(font, Vector2(rx, ry), "STORED MODULES (%d) — [1-6 or Click] to Fit (1 per kind):" % Game.stored_modules.size(), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Palette.TEAL)
+	UiText.draw_fit(self, font, Vector2(rx, ry), "STORED MODULES (%d) — [1-6 or Click] to Fit (1 per kind):" % Game.stored_modules.size(), _right_x - rx, 14, Palette.TEAL)
 	ry += 20.0
 	for i in mini(6, Game.stored_modules.size()):
 		var sm := Game.stored_modules[i]

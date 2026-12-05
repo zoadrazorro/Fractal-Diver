@@ -251,13 +251,15 @@ func _build_ui() -> void:
 	var blk: Array[Control] = [dock_screen, fitting_screen, npc_comms, main_menu]
 	inventory_screen.set("blocked_nodes", blk)
 	depth_meter.set("main_ref", self)
+	# The zone title card sits over the HUD but under every panel, so opening the
+	# inventory, fitting, comms or dock mid-reveal never hides the panel's text.
+	title_card = TitleCardScript.new()
+	layer.add_child(title_card)
 	layer.add_child(agent_mission)
 	layer.add_child(dock_screen)
 	layer.add_child(fitting_screen)
 	layer.add_child(inventory_screen)
 	layer.add_child(npc_comms)
-	title_card = TitleCardScript.new()
-	layer.add_child(title_card)
 	layer.add_child(main_menu)
 
 

@@ -201,72 +201,69 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, vs), Color(Palette.NAVY_DEEP, 0.72), true)
 
 	var w := 680.0
-	var h := 330.0
+	var h := 360.0   # room for wrapped options plus a two-line flash
 	var rect := Rect2((vs.x - w) * 0.5, (vs.y - h) * 0.5, w, h)
 	draw_rect(rect, Color(Palette.NAVY, 0.96), true)
 	draw_rect(rect, Palette.TEAL, false, 1.5)
 
 	var role := str(diver.get("role", "peddler"))
-	draw_string(_font, Vector2(rect.position.x + 18.0, rect.position.y + 28.0),
+	UiText.draw_fit(self, _font, Vector2(rect.position.x + 18.0, rect.position.y + 28.0),
 			"DRIFTER HAIL // %s  ·  WALLET %d ¤   STANDING %+d" % [
 				role.to_upper(), Game.wallet_qbits, Game.drifter_standing
-			], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Palette.AMBER)
+			], w - 36.0, 15, Palette.AMBER)
 
 	var pbox := Rect2(Vector2(rect.position.x + 18.0, rect.position.y + 44.0), AsciiPortraitScript.FRAME_SIZE)
 	AsciiPortraitScript.draw_portrait(self, pbox, role, _anim_t, _blink_t, _open_t < 1.2)
 
+	# Right column: everything wraps to its width (dialogue, options, contract text).
 	var tx := pbox.end.x + 20.0
+	var max_w := rect.end.x - tx - 18.0
 	var y := rect.position.y + 62.0
 	match role:
 		"peddler":
-			draw_string(_font, Vector2(tx, y), "\"Got fuel cells and clean alloys — trade in Wallet Qbits at sea.\"", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Palette.FOAM)
-			y += 30.0
+			y = _say(tx, y, max_w, "\"Got fuel cells and clean alloys — trade in Wallet Qbits at sea.\"") + 8.0
 			var sale_val := Game.total_cargo_value()
-			draw_string(_font, Vector2(tx, y), "[1] Sell all cargo (%d ore -> +%d ¤ wallet)" % [Game.cargo_ore, sale_val], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Palette.TEAL)
-			y += 24.0
-			draw_string(_font, Vector2(tx, y), "[2] Buy +20 Kinetic Darts (-40 ¤)", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Palette.FOAM)
-			y += 24.0
-			draw_string(_font, Vector2(tx, y), "[3] Buy Charge Cell (-45 ¤)", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Palette.FOAM)
-			y += 24.0
+			y = _option(tx, y, max_w, "[1] Sell all cargo (%d ore -> +%d ¤ wallet)" % [Game.cargo_ore, sale_val], Palette.TEAL)
+			y = _option(tx, y, max_w, "[2] Buy +20 Kinetic Darts (-40 ¤)", Palette.FOAM)
+			y = _option(tx, y, max_w, "[3] Buy Charge Cell (-45 ¤)", Palette.FOAM)
 			var stock: Dictionary = diver.get("stock_item", {})
 			var st_txt := "[4] Stock Sold Out" if stock.is_empty() else "[4] Buy %s (-%d ¤)" % [LootGenScript.display_name(stock), int(stock.get("value_qb", 200))]
-			draw_string(_font, Vector2(tx, y), st_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Palette.AMBER if not stock.is_empty() else Color(Palette.FOAM, 0.45))
+			y = _option(tx, y, max_w, st_txt, Palette.AMBER if not stock.is_empty() else Color(Palette.FOAM, 0.45))
 		"contractor":
-			draw_string(_font, Vector2(tx, y), "\"Looking for a reliable hull. Contracts slot up to %d active.\"" % Game.MAX_CONTRACTS, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Palette.FOAM)
-			y += 30.0
+			y = _say(tx, y, max_w, "\"Looking for a reliable hull. Contracts slot up to %d active.\"" % Game.MAX_CONTRACTS) + 8.0
 			var c: Dictionary = diver.get("contract", {})
 			if c.is_empty():
-				draw_string(_font, Vector2(tx, y), "[1] Contract already accepted.", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(Palette.FOAM, 0.5))
+				y = _option(tx, y, max_w, "[1] Contract already accepted.", Color(Palette.FOAM, 0.5))
 			else:
-				draw_string(_font, Vector2(tx, y), "[1] Accept: %s (+%d ¤)" % [str(c.title), int(c.reward_qb)], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Palette.AMBER)
-				y += 20.0
-				draw_string(_font, Vector2(tx, y), "    " + str(c.desc), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Palette.TEAL, 0.9))
-			y += 28.0
-			draw_string(_font, Vector2(tx, y), "[2] Claim Completed Drifter Contracts (%d/%d active)" % [Game.active_contracts.size(), Game.MAX_CONTRACTS], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Palette.FOAM)
+				y = _option(tx, y, max_w, "[1] Accept: %s (+%d ¤)" % [str(c.title), int(c.reward_qb)], Palette.AMBER)
+				y = UiText.draw_wrapped(self, _font, Vector2(tx + 34.0, y - 4.0), str(c.desc), max_w - 34.0, 12, Color(Palette.TEAL, 0.9), 16.0, 3) + 6.0
+			y = _option(tx, y, max_w, "[2] Claim Completed Drifter Contracts (%d/%d active)" % [Game.active_contracts.size(), Game.MAX_CONTRACTS], Palette.FOAM)
 		"wanderer":
-			draw_string(_font, Vector2(tx, y), "\"Quiet currents out here, diver. Listen before you plunge.\"", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Palette.FOAM)
-			y += 28.0
-			var words := _rumor_text.split(" ")
-			var line := ""
-			var max_w := rect.end.x - tx - 20.0
-			for w_tok in words:
-				var cand := w_tok if line == "" else (line + " " + w_tok)
-				if _font.get_string_size(cand, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x > max_w and line != "":
-					draw_string(_font, Vector2(tx, y), line, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Palette.TEAL)
-					y += 18.0
-					line = w_tok
-				else:
-					line = cand
-			if line != "":
-				draw_string(_font, Vector2(tx, y), line, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Palette.TEAL)
-				y += 18.0
-			y += 14.0
-			draw_string(_font, Vector2(tx, y), "[1] Ask for bearing update", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Palette.AMBER)
+			y = _say(tx, y, max_w, "\"Quiet currents out here, diver. Listen before you plunge.\"") + 6.0
+			y = UiText.draw_wrapped(self, _font, Vector2(tx, y), _rumor_text, max_w, 13, Palette.TEAL, 18.0, 5) + 10.0
+			y = _option(tx, y, max_w, "[1] Ask for bearing update", Palette.AMBER)
 		_:
-			draw_string(_font, Vector2(tx, y), "\"Tier II+ Drifter service stubbed for M4/M5.\"", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Palette.TEAL)
+			y = _say(tx, y, max_w, "\"Nothing to trade at this depth. Fair currents, diver.\"")
 
+	# The flash sits under whichever is lower: the portrait or the options.
 	if _flash != "":
-		draw_string(_font, Vector2(rect.position.x + 18.0, rect.end.y - 46.0), _flash, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Palette.AMBER)
-	draw_string(_font, Vector2(rect.position.x + 18.0, rect.end.y - 18.0),
-			"[1-4] Select   [F / ESC / ENTER] Close Comms",
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(Palette.TEAL, 0.75))
+		var fy := maxf(pbox.end.y + 22.0, y + 6.0)
+		UiText.draw_wrapped(self, _font, Vector2(rect.position.x + 18.0, fy), _flash, w - 36.0, 14, Palette.AMBER, 18.0, 2)
+	UiText.draw_fit(self, _font, Vector2(rect.position.x + 18.0, rect.end.y - 18.0),
+			"[1-4] Select   [F / ESC / ENTER] Close Comms", w - 36.0, 13, Color(Palette.TEAL, 0.75))
+
+
+## A line of NPC dialogue, wrapped. Returns the next baseline.
+func _say(x: float, y: float, max_w: float, text: String) -> float:
+	return UiText.draw_wrapped(self, _font, Vector2(x, y), text, max_w, 13, Palette.FOAM, 18.0, 3)
+
+
+## A numbered option, wrapped with a hanging indent. Returns the next baseline.
+func _option(x: float, y: float, max_w: float, text: String, col: Color) -> float:
+	var lines := UiText.wrap_lines(_font, text, max_w, 14)
+	for i in lines.size():
+		var lx := x if i == 0 else x + 34.0
+		var l := lines[i] if i == 0 else UiText.clip(_font, lines[i], max_w - 34.0, 14)
+		draw_string(_font, Vector2(lx, y), l, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, col)
+		y += 19.0
+	return y + 5.0
