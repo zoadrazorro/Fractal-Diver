@@ -517,7 +517,7 @@ A **Restore Beacon Projector** (Wildcard mid-slot module) plants a beacon at a t
 
 | Mineral | Tier | Look | Phase-Lock pattern (§9) | Main uses | Base value |
 |---|---|---|---|---|---|
-| **Primeite** | I | Cubic teal-white crystals, faceted in prime counts | **Steady steps:** the band jumps in prime-numbered intervals | Plating, torpedo casings, Tier I modules | 4 qb |
+| **Primeite** | I | Cubic teal-white crystals, faceted in prime counts | **Steady steps:** the band jumps in prime-numbered intervals | Plating, torpedo casings, Tier I modules | 8 qb |
 | **Fibonite** | II | Golden spiral nuggets | **Spiral:** band speed accelerates by φ each cycle, then resets | Energy coils, propulsion | 11 qb |
 | **Eulerium** | III | Conductive glass that grows logarithmically | **Exponential drift:** slow start, then fast | Reactors, Logic cores, shields | 30 qb |
 | **Mandelbrite** | IV | Black self-similar ore; crack it and there's more inside | **Nested jitter:** small wobbles inside big wobbles | Elite modules, recursion tech, QAD | 80 qb |

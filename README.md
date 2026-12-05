@@ -246,7 +246,7 @@ Phase-Lock is an alignment minigame: hold to raise your drill-phase marker, rele
 
 | Mineral | Tier | Band pattern | Base value |
 |---|---|---|---|
-| 🟦 **Primeite** | I | Jumps at prime-numbered intervals | 4 qb |
+| 🟦 **Primeite** | I | Jumps at prime-numbered intervals | 8 qb |
 | 🟨 **Fibonite** | II | Accelerates by φ each cycle | 11 qb |
 | 🟩 **Eulerium** | III | Exponential drift | 30 qb |
 | ⬛ **Mandelbrite** | IV | Nested jitter | 80 qb |
