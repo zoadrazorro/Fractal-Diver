@@ -888,6 +888,7 @@ Fractal Diver's loot is **ARPG-style random loot**: radiant drops, rolled affixe
 ### 14.1 Radiant drops
 - Loot drops as **glowing ASCII glyphs** with a vertical light beam in its rarity colour, plus an audio ping per rarity. Unique and Set drops get a sonar-ring flourish.
 - **Sources:** enemies, **breakable caches** (Giant Clams, Wreck Lockers, Coral Reliquaries), **geode deposits** (a Phase-Lock reward), boss chests, and Substation salvage piles.
+- **Drop rate:** every random enemy drop roll is scaled by a global **0.4** (`LootDrops.DROP_RATE`; cut 60% after the M2 playtest, 2026-12-05). A common enemy drops Qbits 22% of the time and a module 8.8% of the time. Guaranteed rewards (minibosses, mining crystals) aren't scaled.
 - Rare and better drops arrive **unidentified** (`???`). Identify them with an **Analysis Ping** (consumable), a **Survey Scanner** module (free, takes 3 s), or at any station.
 
 ### 14.2 Rarity tiers
@@ -1131,7 +1132,7 @@ Every enemy follows the art rule: **vector body + amber fractal core (weak point
 
 ### 16.2 Entries
 
-**1. Koch Krill** (Swarm, Tier I). Snowflake-outline krill in clouds of 8–20 (Tier I: 2–5, called by drilling noise after a lock). Individually harmless (nibble 2 dmg); swarms strip shields. Tier I krill drop 2–3 qbits only 5% of the time: they are a nuisance, not an income. Each krill's outline gains Koch iterations as it ages, so older krill are spikier and hit harder. *Counter:* Julia Projector, depth charges, Resonance cone.
+**1. Koch Krill** (Swarm, Tier I). Snowflake-outline krill in clouds of 8–20 (Tier I: 2–5, called by drilling noise after a lock). Individually harmless (nibble 2 dmg); swarms strip shields. Tier I krill drop 2–3 qbits only 2% of the time: they are a nuisance, not an income. Each krill's outline gains Koch iterations as it ages, so older krill are spikier and hit harder. *Counter:* Julia Projector, depth charges, Resonance cone.
 
 **2. Cantor Jelly** (Common, Tier I). A drifting bell made of Cantor-dust segments. Ionic stinging tendrils. When hit, it **splits into the Cantor set**: two jellies at 1/3 size, then four at 1/9 size, and dust after that. Kinetic hits split it faster; Thermal burns it whole. Rides currents.
 
@@ -1195,7 +1196,7 @@ Added after the first M2 playtest (2026-12-05), to put a threat on the way home.
 - **Called by mining.** It never spawns on its own. A Phase-Lock with 3 s or more of drilling calls one, about 4 s after the lock ends (after that lock's krill swarm). At most 2 at once.
 - **Hunts a belief.** Within about 40 m it sees the sub: its guess locks on and its uncertainty shrinks. Out of sight, the guess drifts along your last seen heading and the uncertainty grows. A **sonar ping** within its hearing (about 64 m) gives your position away. If the uncertainty grows too large it loses you and swims off. While it is searching, its guess shows as a faint dashed ring, so breaking line of sight is a readable escape.
 - **Hit and run.** It cruises at 430 px/s (the sub tops out at 560, so boosting outruns it), circles in, telegraphs in amber, then lunges at 760 px/s, bites for 20, and peels away.
-- **Stats.** 36 HP (about 5 darts). Drops 3–5 qbits (× tier) 10% of the time, and nothing else: it is a threat, not a farm.
+- **Stats.** 36 HP (about 5 darts). Drops 3–5 qbits (× tier) 4% of the time, and nothing else: it is a threat, not a farm.
 - *Look:* a long, thin vector barracuda in teal and foam with an underbite jaw and a forked tail, and an amber core behind the jaw.
 
 ## 17. NPC Divers
@@ -1594,6 +1595,7 @@ VOID [··········]   CARGO 212/450 m³   ⚠ MINDVIRUS SIGNATURE 380 m
 ### 21.3 Main Menu, Save Slots & Portraits
 - **Main Menu & 3 Save/Load Slots:** Launch enters an ASCII terminal Main Menu with 3 persistent save slots (`user://saves/slot_1..3.json`) supporting New Expedition (custom seed), Continue/Load, Delete, and Station auto-saves.
 - **Parametric ASCII Portraits:** Station Agents, Honor Guard, Contract 00 Dispatch (Vesper), and hailed NPC Divers share a colored ASCII terminal portrait monitor.
+- **Art portraits:** a role can swap its parametric figure for a full ASCII-art image (`data/portraits/<role>_art.gd`, imported with `tools/portraits/import_portrait.py`). Vesper (a 202 × 109 sea captain) and Tactical Orlova (a 202 × 111 uniformed woman officer), Foreman Kestrel (a 202 × 99 miner in a hard hat), Surveyor Nori (a 202 × 99 sonar technician in a headset), Salvager Rook (a 202 × 91 salvage diver with a cutting torch), QM Corin (a 202 × 91 quartermaster with a data-slate), Archivist Maren (a 202 × 91 cartographer before spiral sea charts) and Vanguard Kael (a 202 × 91 armoured honor guard before a station gate) have one. Every station agent now has art; Drifters keep their parametric figures. Every portrait uses the same standard frame, `AsciiPortrait.FRAME_SIZE` (178 × 178 px), in the tutorial panel, the dock and NPC comms. At that size each character is under a pixel in the frame, so it is drawn the way the font looks scaled down: each character becomes one dot, shaded by how much ink its glyph has, in navy ink on a lit teal screen.
 
 ---
 

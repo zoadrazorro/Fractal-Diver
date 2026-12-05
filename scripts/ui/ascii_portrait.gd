@@ -3,6 +3,29 @@ extends RefCounted
 ## Parametric ASCII portrait generator & renderer for Station Agents, Honor Guard,
 ## and NPC Divers (GDD §2, §17.1, §21.3). All variants stay within Palette.
 
+## Full ASCII-art images that replace the parametric figure for a role
+## (data/portraits/<role>_art.gd, made by tools/portraits/import_portrait.py).
+## A large image is far under a pixel per character in the frame, so it is drawn
+## as what the font looks like scaled down that far: one texel per character,
+## shaded by that glyph's ink coverage. The art is dark ink on a light ground,
+## so it shows as navy ink on a lit teal screen.
+const ART := {
+	"vesper": preload("res://data/portraits/vesper_art.gd"),
+	"spec_combat": preload("res://data/portraits/spec_combat_art.gd"),
+	"spec_mining": preload("res://data/portraits/spec_mining_art.gd"),
+	"spec_survey": preload("res://data/portraits/spec_survey_art.gd"),
+	"spec_salvage": preload("res://data/portraits/spec_salvage_art.gd"),
+	"gen_quartermaster": preload("res://data/portraits/gen_quartermaster_art.gd"),
+	"gen_archivist": preload("res://data/portraits/gen_archivist_art.gd"),
+	"honor_guard": preload("res://data/portraits/honor_guard_art.gd"),
+}
+## Standard portrait frame, used by every screen that shows a portrait. Art
+## portraits (about 200 columns) are fitted to it at the scale set by Vesper's.
+const FRAME_SIZE := Vector2(178.0, 178.0)
+const ART_CELL_ASPECT := 0.6   # monospace advance / line height
+
+static var _art_tex := {}   # "role|trim" -> ImageTexture
+
 const ROLE_CONFIG := {
 	"vesper": {
 		"tag": "VESPER",
@@ -23,7 +46,7 @@ const ROLE_CONFIG := {
 		"crest_char": "#",
 	},
 	"spec_combat": {
-		"tag": "TACTICAL ORLOV",
+		"tag": "TACTICAL ORLOVA",
 		"badge": "[X]",
 		"visor": "<==X==>",
 		"crest": " ./--===--\\. ",
@@ -210,6 +233,12 @@ static func draw_portrait(
 		Color(trim, 0.14), 2.0
 	)
 
+	if ART.has(role_id):
+		var art_box := Rect2(box.position + Vector2(4.0, 4.0), box.size - Vector2(8.0, 30.0))
+		_draw_art(canvas, art_box, role_id, trim, is_talking and int(anim_t * 10.0) % 2 == 0)
+		_draw_footer(canvas, box, cfg, role_id, anim_t, trim, accent)
+		return
+
 	var char_size := font.get_string_size("M", HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
 	var cw := char_size.x
 	var lh := 12.4
@@ -245,6 +274,44 @@ static func draw_portrait(
 			canvas.draw_string(font, Vector2(ox + float(c) * cw, oy + float(r) * lh),
 					ch, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, col)
 
+	_draw_footer(canvas, box, cfg, role_id, anim_t, trim, accent)
+
+
+## The role's art as an ink-shaded texture, one texel per character (cached).
+static func _art_texture(role_id: String, trim: Color) -> ImageTexture:
+	var key := "%s|%s" % [role_id, trim.to_html()]
+	if _art_tex.has(key):
+		return _art_tex[key]
+	var art = ART[role_id]
+	var rows: Array = art.ROWS
+	var ink: Dictionary = art.INK
+	var w := str(rows[0]).length()
+	var img := Image.create(w, rows.size(), false, Image.FORMAT_RGBA8)
+	var screen := trim.lerp(Palette.FOAM, 0.35)
+	for y in rows.size():
+		var row: String = rows[y]
+		for x in w:
+			var k := float(ink.get(row[x], 0.0))
+			img.set_pixel(x, y, screen.lerp(Palette.NAVY_DEEP, k))
+	var tex := ImageTexture.create_from_image(img)
+	_art_tex[key] = tex
+	return tex
+
+
+## Draw an ART image fitted (aspect kept) and centred in `box`.
+static func _draw_art(canvas: CanvasItem, box: Rect2, role_id: String, trim: Color, talk_flash: bool) -> void:
+	var tex := _art_texture(role_id, trim)
+	var full := Vector2(float(tex.get_width()) * ART_CELL_ASPECT, float(tex.get_height()))
+	var sc := minf(box.size.x / full.x, box.size.y / full.y)
+	var size := full * sc
+	var rect := Rect2(box.position + (box.size - size) * 0.5, size)
+	var tint := Color.WHITE.lerp(Palette.AMBER, 0.12) if talk_flash else Color.WHITE
+	canvas.draw_texture_rect(tex, rect, false, tint)
+
+
+static func _draw_footer(canvas: CanvasItem, box: Rect2, cfg: Dictionary, role_id: String,
+		anim_t: float, trim: Color, accent: Color) -> void:
+	var font := Palette.mono_font
 	var meter_idx := int(anim_t * 6.0) % 4
 	var meter_frames := [".oO*", "oO*.", "O*.o", "*.oO"]
 	var bars: String = meter_frames[meter_idx]

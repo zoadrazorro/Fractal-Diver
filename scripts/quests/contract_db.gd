@@ -8,7 +8,7 @@ extends RefCounted
 
 const SPECIALIST_DEFS := [
 	{"id": "spec_mining", "name": "Foreman Kestrel", "title": "Extraction Specialist", "kind": "mining"},
-	{"id": "spec_combat", "name": "Tactical Orlov", "title": "Suppressive Specialist", "kind": "combat"},
+	{"id": "spec_combat", "name": "Tactical Orlova", "title": "Suppressive Specialist", "kind": "combat"},
 	{"id": "spec_survey", "name": "Surveyor Nori", "title": "Telemetry Specialist", "kind": "survey"},
 	{"id": "spec_salvage", "name": "Salvager Rook", "title": "Logistics Specialist", "kind": "salvage"},
 ]

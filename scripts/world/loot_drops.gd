@@ -9,11 +9,20 @@ const LootGenScript := preload("res://scripts/economy/loot_gen.gd")
 const AgentSystemScript := preload("res://scripts/quests/agent_system.gd")
 
 const PICKUP_R := 54.0
+## Scales every random enemy drop chance (M2 playtest 2026-12-05: drops were
+## too plentiful, cut 60%). Guaranteed rewards (minibosses, killed Drifters,
+## mining crystals) don't roll, so they ignore it.
+const DROP_RATE := 0.4
 const DESPAWN_S := 120.0
 
 var sub: Node2D
 var drops: Array[Dictionary] = []
 var _toasts: Array[Dictionary] = []
+
+
+## One random drop roll: true with probability `chance` x DROP_RATE.
+static func roll(chance: float) -> bool:
+	return randf() < chance * DROP_RATE
 
 
 func clear_drops() -> void:
