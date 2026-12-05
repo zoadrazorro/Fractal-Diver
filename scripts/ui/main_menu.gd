@@ -223,8 +223,8 @@ func _draw() -> void:
 		draw_rect(r, Palette.AMBER if sel else Color(Palette.TEAL, 0.40), false, 2.0 if sel else 1.0)
 
 		var tag := "SLOT %d  ·  %s" % [s, "ACTIVE PILOT" if exists else "EMPTY BERTH"]
-		draw_string(_font, Vector2(r.position.x + 16.0, r.position.y + 26.0),
-				tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Palette.AMBER if sel else Palette.FOAM)
+		UiText.draw_fit(self, _font, Vector2(r.position.x + 16.0, r.position.y + 26.0),
+				tag, r.size.x - 130.0, 16, Palette.AMBER if sel else Palette.FOAM)
 
 		var del_rect := Rect2(r.end.x - 94.0, r.position.y + 10.0, 80.0, 26.0)
 		_del_rects.append(del_rect)
@@ -236,14 +236,14 @@ func _draw() -> void:
 			var qb := int(info.get("qbits", 0))
 			var exp := int(info.get("expedition", 1))
 			var chains := int(info.get("chains_done", 0))
-			draw_string(_font, Vector2(r.position.x + 16.0, r.position.y + 52.0),
+			UiText.draw_fit(self, _font, Vector2(r.position.x + 16.0, r.position.y + 52.0),
 					"TIER %s %s  ·  %s  ·  BANK %d qb  ·  EXP %02d  ·  CHAINS %d" % [
 						t_str, sub_str, hull_str, qb, exp, chains
-					], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Palette.TEAL)
-			draw_string(_font, Vector2(r.position.x + 16.0, r.position.y + 76.0),
+					], r.size.x - 130.0, 14, Palette.TEAL)
+			UiText.draw_fit(self, _font, Vector2(r.position.x + 16.0, r.position.y + 76.0),
 					"SEED %.0f  ·  LAST DOCK %s" % [
 						float(info.get("world_seed", 1337.0)), str(info.get("timestamp", ""))
-					], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Palette.FOAM, 0.65))
+					], r.size.x - 130.0, 12, Color(Palette.FOAM, 0.65))
 			draw_rect(del_rect, Color(Palette.NAVY_DEEP, 0.85), true)
 			draw_rect(del_rect, Color(Palette.AMBER if (sel and confirm_delete) else Palette.VIOLET, 0.7), false, 1.0)
 			draw_string(_font, Vector2(del_rect.position.x + 14.0, del_rect.position.y + 18.0),
@@ -275,9 +275,9 @@ func _draw() -> void:
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Palette.TEAL)
 
 	if _flash != "":
-		draw_string(_font, Vector2(ox + 28.0, frame.end.y - 104.0), _flash,
-				HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Palette.AMBER)
+		UiText.draw_fit(self, _font, Vector2(ox + 28.0, frame.end.y - 104.0), _flash,
+				panel_w - 56.0, 13, Palette.AMBER)
 
-	draw_string(_font, Vector2(ox + 28.0, frame.end.y - 24.0),
+	UiText.draw_fit(self, _font, Vector2(ox + 28.0, frame.end.y - 24.0),
 			"[1/2/3 or W/S] Select   [ENTER] Launch   [N] Fresh Start on Slot   [DEL/BKSP] Erase   [A/D] Seed",
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Palette.TEAL, 0.72))
+			panel_w - 56.0, 12, Color(Palette.TEAL, 0.72))

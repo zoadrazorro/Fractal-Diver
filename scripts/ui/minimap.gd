@@ -197,5 +197,7 @@ func _draw() -> void:
 	_glyph(font, c, "@", Palette.FOAM, 17)
 	var aim: Vector2 = sub.get("aim_dir")
 	_glyph(font, c + aim * 11.0, "·", Palette.AMBER, 12)
-	draw_string(font, c + Vector2(-RADIUS, RADIUS + 30), "RADAR ±%d m  ▽dive △up ○basin ◇ghost" % int(RANGE_M),
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Palette.TEAL, 0.7))
+	# Legend centred under the dish, never wider than the dish or past the screen edge.
+	var lw := minf(RADIUS * 2.0 + 24.0, (get_viewport_rect().size.x - 8.0 - c.x) * 2.0)
+	UiText.draw_fit(self, font, c + Vector2(-lw * 0.5, RADIUS + 30), "RADAR ±%d m  ▽dive △up ○basin ◇ghost" % int(RANGE_M),
+			lw, 12, Color(Palette.TEAL, 0.7), 9, HORIZONTAL_ALIGNMENT_CENTER)
