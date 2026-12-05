@@ -78,7 +78,7 @@ static func density(
 	seed := 0.0, tide := 0.0,
 	persist := PERSIST, macro_gain := MACRO_GAIN, aniso := Vector2.ONE,
 	rect_mix := 0.0, hex_mix := 0.0, cantor_mix := 0.0,
-	spiral_amt := 0.0, radial_amt := 0.0, density_bias := 0.0
+	spiral_amt := 0.0, radial_amt := 0.0, density_bias := 0.0, cell_mix := 0.0
 ) -> float:
 	var q := p + flow(p, t) * warp_amt
 	if spiral_amt > 0.001:
@@ -104,17 +104,24 @@ static func density(
 		var u := q * freq + off
 		var v_fbm := noise(u)
 		var v := lerpf(v_fbm, clampf(0.86 - absf(2.0 * v_fbm - 1.0), 0.0, 1.0), ridge_mix)
+		# Coarse octaves (k <~ 2) carry the big shapes: let the geometric modes
+		# dominate there, with less FBM softening, so corridors stay crisp.
+		var coarse := 1.0 - smoothstep(1.5, 3.0, k)
 		if rect_mix > 0.001:
 			var cu := Vector2(_fract(u.x * 0.5), _fract(u.y * 0.5))
 			var mbox := maxf(absf(cu.x - 0.5), absf(cu.y - 0.5)) * 2.0
-			var v_rect := smoothstep(0.28, 0.44, mbox) * (0.62 + 0.38 * v_fbm)
-			v = lerpf(v, v_rect, rect_mix)
+			var v_rect := smoothstep(0.28, 0.44, mbox) * lerpf(0.62 + 0.38 * v_fbm, 1.0, 0.6 * coarse)
+			v = lerpf(v, v_rect, clampf(rect_mix * (1.0 + 0.45 * coarse), 0.0, 1.0))
 		if hex_mix > 0.001:
 			var h1 := absf(_fract(u.x * 0.65) - 0.5) * 2.0
 			var h2 := absf(_fract((u.x * 0.5 + u.y * 0.8660254) * 0.65) - 0.5) * 2.0
 			var h3 := absf(_fract((-u.x * 0.5 + u.y * 0.8660254) * 0.65) - 0.5) * 2.0
-			var v_hex := clampf(1.0 - minf(minf(h1, h2), h3) * 1.35, 0.0, 1.0) * (0.55 + 0.45 * v_fbm)
-			v = lerpf(v, v_hex, hex_mix)
+			var v_hex := clampf(1.0 - minf(minf(h1, h2), h3) * 1.35, 0.0, 1.0) * lerpf(0.55 + 0.45 * v_fbm, 1.0, 0.6 * coarse)
+			v = lerpf(v, v_hex, clampf(hex_mix * (1.0 + 0.45 * coarse), 0.0, 1.0))
+		var cw := cell_mix * coarse
+		if cw > 0.001:
+			var v_cell := clampf(cell_f1(u * 0.5) * 1.45, 0.0, 1.0) * (0.6 + 0.4 * v_fbm)
+			v = lerpf(v, v_cell, cw)
 		if cantor_mix > 0.001:
 			var notch := smoothstep(0.18, 0.42, absf(2.0 * v_fbm - 1.0))
 			var v_can := pow(maxf(v_fbm, 1e-4), 1.45) * (0.35 + 0.65 * notch)
@@ -133,6 +140,39 @@ static func density(
 		var rad_wave := (spokes * 0.6 + rings * 0.4 - 0.5) * smoothstep(0.0, 0.4, rp)
 		d += radial_amt * 0.24 * rad_wave
 	return clampf(d, 0.0, 1.0)
+
+
+## Worley F1: distance to the nearest jittered lattice feature point.
+## Feature points come from the integer hash, so the GPU twin (fd_cell_f1)
+## matches. Low inside a cell (open basins), high on cell borders (reef walls).
+static func cell_f1(p: Vector2) -> float:
+	var fl := p.floor()
+	var ix := int(fl.x)
+	var iy := int(fl.y)
+	var f := p - fl
+	var best := 8.0
+	for oy in range(-1, 2):
+		for ox in range(-1, 2):
+			var fx := ox + 0.1 + 0.8 * ihash(ix + ox, iy + oy)
+			var fy := oy + 0.1 + 0.8 * ihash(ix + ox + 127, iy + oy + 311)
+			best = minf(best, Vector2(fx - f.x, fy - f.y).length())
+	return best
+
+
+## Biome current layered on the curl flow (GDD §4.7). Gameplay only: it
+## pushes the sub, creatures and ribbons, and never warps the reef, so the
+## shader needs no twin. Both modes are divergence-free.
+##   "gyre":  tangential swirl around the Eye.
+##   "shear": alternating horizontal jet streams.
+static func biome_current(p: Vector2, mode: String, amt: float) -> Vector2:
+	if amt <= 0.0:
+		return Vector2.ZERO
+	match mode:
+		"gyre":
+			return Vector2(-p.y, p.x) / (1.0 + p.length()) * amt
+		"shear":
+			return Vector2(sin(p.y * 0.8), 0.0) * amt
+	return Vector2.ZERO
 
 
 ## Noise offset for absolute octave n at scale k. Coarse octaves (small k) use
@@ -184,22 +224,22 @@ static func density_disc(
 	seed := 0.0, tide := 0.0,
 	persist := PERSIST, macro_gain := MACRO_GAIN, aniso := Vector2.ONE,
 	rect_mix := 0.0, hex_mix := 0.0, cantor_mix := 0.0,
-	spiral_amt := 0.0, radial_amt := 0.0, density_bias := 0.0
+	spiral_amt := 0.0, radial_amt := 0.0, density_bias := 0.0, cell_mix := 0.0
 ) -> float:
 	var q := wrap_disc(p, R_UNITS)
 	var w := 0.5 * smoothstep(R_UNITS - RIM_BAND, R_UNITS, q.length())
 	var a := density(q, t, zoom_log, warp_amt, ridge_mix, seed, tide,
-		persist, macro_gain, aniso, rect_mix, hex_mix, cantor_mix, spiral_amt, radial_amt, density_bias)
+		persist, macro_gain, aniso, rect_mix, hex_mix, cantor_mix, spiral_amt, radial_amt, density_bias, cell_mix)
 	if w <= 0.0:
 		return a
 	var b := density(-q, t, zoom_log, warp_amt, ridge_mix, seed, tide,
-		persist, macro_gain, aniso, rect_mix, hex_mix, cantor_mix, spiral_amt, radial_amt, density_bias)
+		persist, macro_gain, aniso, rect_mix, hex_mix, cantor_mix, spiral_amt, radial_amt, density_bias, cell_mix)
 	return lerpf(a, b, w)
 
 
-static func flow_disc(p: Vector2, t: float) -> Vector2:
+static func flow_disc(p: Vector2, t: float, mode := "", amt := 0.0) -> Vector2:
 	var q := wrap_disc(p, R_UNITS)
-	return flow(q, t) * (1.0 - smoothstep(R_UNITS - RIM_BAND, R_UNITS, q.length()))
+	return (flow(q, t) + biome_current(q, mode, amt)) * (1.0 - smoothstep(R_UNITS - RIM_BAND, R_UNITS, q.length()))
 
 
 ## Scale a world point about `center` by the zoom factor of this frame.

@@ -34,6 +34,21 @@ uniform vec3 col_reef = vec3(0.3608, 0.2196, 0.5294);
 uniform vec3 col_rim = vec3(0.1765, 0.8863, 0.7686);
 uniform vec3 col_highlight = vec3(0.8471, 1.0, 0.9647);
 
+// Biome surface (BiomeDef.surface / julia_amt / caustics). Everything these
+// touch is cosmetic: collision only reads `d`, so none of it needs a CPU twin.
+// 0 grain · 1 contour · 2 grid · 3 facets · 4 strata
+uniform int surface_style = 0;
+uniform float julia_amt = 1.0;
+uniform float caustics = 0.0;
+
+// Sunlit caustic web: thin bright seams where two warped sine sheets cross zero.
+float caustic_web(vec2 p) {
+	vec2 w = p * 2.2 + vec2(fd_noise(p * 1.3 + t * 0.12), fd_noise(p * 1.3 - t * 0.1 + 9.0)) * 1.6;
+	float a = abs(sin(w.x * 3.1 + t * 0.35));
+	float b = abs(sin(w.y * 3.4 - t * 0.28 + w.x * 0.7));
+	return pow(1.0 - min(a, b), 7.0);
+}
+
 float bayer4(vec2 px) {
 	int x = int(mod(px.x, 4.0));
 	int y = int(mod(px.y, 4.0));
@@ -128,7 +143,7 @@ void fragment() {
 		d -= fd_clearing(pw, clear_pts[ci], clear_amp[ci]);
 	}
 	float edge = d - threshold;
-	float jl = julia_layered(pw);
+	float jl = julia_layered(pw) * julia_amt;
 
 	float sd = abs(length(p - sonar_pos) - sonar_r);
 	float ring = (1.0 - smoothstep(0.0, 0.05, sd)) * sonar_a;
@@ -138,11 +153,33 @@ void fragment() {
 	if (edge > 0.0) {
 		// Reef body: shadow/body ramp, rim-lit edge.
 		float interior = clamp(edge / 0.1, 0.0, 1.0);
-		float rim = 1.0 - smoothstep(0.0, 0.018, edge);
+		float rim_w = surface_style == 2 ? 0.008 : (surface_style == 3 ? 0.035 : 0.018);
+		float rim = 1.0 - smoothstep(0.0, rim_w, edge);
 		float grain = fd_noise(pw * 34.0 + vec2(t * 0.15, z_fract * 7.0));
+		float tex = (grain - 0.5) * 0.08;
+		if (surface_style == 1) {
+			// Bathymetric contours: glowing iso-lines of reef thickness.
+			float band = 0.5 + 0.5 * sin(edge * 160.0 - t * 0.4);
+			tex = smoothstep(0.78, 0.94, band) * 0.22 * interior + (grain - 0.5) * 0.02;
+		} else if (surface_style == 2) {
+			// Masonry / circuit grid: crisp architectural tile lines.
+			vec2 g = fract(pw * 6.0);
+			float line = step(0.92, max(g.x, g.y));
+			float node = step(0.92, g.x) * step(0.92, g.y);
+			tex = line * 0.11 + node * 0.08 + (grain - 0.5) * 0.02;
+		} else if (surface_style == 3) {
+			// Crystalline facets: flat-shaded shards keyed to a coarse lattice.
+			vec2 fc = floor(pw * 9.0 + vec2(floor(pw.y * 9.0) * 0.5, 0.0));
+			tex = (fd_ihash(ivec2(fc)) - 0.5) * 0.1;
+		} else if (surface_style == 4) {
+			// Strata: sheared horizontal layers, warped a little by the grain.
+			float s = 0.5 + 0.5 * sin(pw.y * 28.0 + grain * 2.2 + pw.x * 1.5);
+			tex = (step(0.68, s) * 0.09 - step(s, 0.18) * 0.03) + (grain - 0.5) * 0.03;
+		}
 		// Interior stays in ramp 2-3 at every thickness so a reef can never
-		// dither down to open-water navy (no invisible walls).
-		v = mix(0.64, 0.52, interior) + (grain - 0.5) * 0.08 + rim * (0.33 + inside * 0.25);
+		// dither down to open-water colour (no invisible walls).
+		v = mix(0.64, 0.52, interior) + tex + rim * (0.33 + inside * 0.25);
+		v = max(v, 0.47);
 		v += ring * 0.45;
 	} else {
 		// Open water: deep-water ramp, faint glow near reefs, Julia filigree.
@@ -150,6 +187,7 @@ void fragment() {
 		float fil = clamp(jl * (1.0 - jl) * 4.0, 0.0, 1.0);
 		float core = step(0.97, jl);
 		v = 0.03 + glow * 0.12 + fil * fil * 0.3 + core * 0.06;   // open water stays ramp 0-1
+
 		v += ring * 0.22 + inside * glow * 0.15;
 	}
 
@@ -158,8 +196,22 @@ void fragment() {
 	v += seam * 0.25 * step(0.5, fract(atan(p.y, p.x) * map_r * 0.5));
 
 	float b = bayer4(px);
+	if (surface_style == 3 && edge > 0.0) {
+		// Facets: a diagonal hatch instead of the Bayer matrix, for a stark,
+		// frozen, stepped ramp.
+		b = (mod(px.x + px.y, 4.0) + 0.5) / 4.0;
+	}
 	int idx = int(floor(clamp(v, 0.0, 1.0) * 5.0 + b - 0.25));
 	vec3 col = ramp(clamp(idx, 0, 5));
+	if (caustics > 0.0 && edge <= 0.0) {
+		// Sunlit caustics: a faint rim-coloured shimmer laid over open water.
+		// Kept off the dither ramp so open water never lands on reef steps.
+		// Patchy pools of light drifting slowly, never a full-screen mesh, so
+		// thin vector creatures stay the brightest lines in open water.
+		float pool = smoothstep(0.48, 0.78, fd_noise(pw * 0.55 + vec2(t * 0.025, -t * 0.018) + 40.0));
+		float web = caustic_web(pw) * caustics * pool * (1.0 - exp(edge * 22.0) * 0.7);
+		col = mix(col, col_rim, clamp(web * 0.17, 0.0, 0.17));
+	}
 
 	// Highlight sparks: deep Julia interior hugging the reef edge. Never amber:
 	// amber stays reserved for interactables.

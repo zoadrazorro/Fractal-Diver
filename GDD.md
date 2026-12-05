@@ -324,29 +324,35 @@ That's **21 mainline discs**: 3 each in Tiers I–III and 6 each in Tiers IV–V
 #### Biomes: depth defines the look
 **Depth defines the biome.** A biome sets the reef morphology (fractal family, warp, ridging, density, shelf shapes), the currents, and a **colour shift** for the water, reefs, shelves and deposits. Biomes span **one, two or all three** of a tier's sublevel groups:
 
-| Tier | Biome | Spans | Palette shift | Morphology |
-|---|---|---|---|---|
-| I | **Sunlit Lattice Shelf** | High + Mid | lightest navy-teal water, pale violet reef, foam rims | broad flat lattice plates, gentle currents |
-| I | **Cantor Drop** | Low | darker navy, cold teal rims | reef broken into Cantor-dust islands, first strong currents |
-| II | **Twilight Spiral Reefs** | High + Mid + Low | indigo water, magenta-violet reef, gold-flecked rims (Fibonite) | spiral reefs that tighten with depth |
-| III | **Midnight Julia Gardens** | High + Mid | near-black water, violet reef, bright teal bioluminescent filigree | Julia-bloom gardens, dark between the glows |
-| III | **Leviathan Rift** | Low | rust-violet walls, black water | long canyons and Leviathan bones |
-| IV | **Menger Halls** | High I + High II + Mid I | steel-blue water, cold grey-violet reef | cavernous square voids (Menger sponge) |
-| IV | **Koch Glacier** | Mid II | pale ice-blue reef, white marine snow | snowflake-edged shelves |
-| IV | **Hilbert Labyrinth** | Low I + Low II | green-teal water, deep teal reef | space-filling corridors (the channel guarantee still holds), Barracuda bands |
-| V | **Hadal Void** | High I + High II | almost-black water, starfield snow | sparse reef islands in huge open dark |
-| V | **Voidwhale Commons** | Mid I + Mid II + Low I | violet-black water, zeta-violet reef, pale Voidic glow | vast pods' grazing grounds, Voidic storms |
-| V | **The Seedbed** | Low II | monochrome foam on navy | reef converging on the Eye and The Seed (§18) |
+| Tier | Biome | Spans | Palette shift | Morphology | Surface |
+|---|---|---|---|---|---|
+| I | **Sunlit Lattice Shelf** | High + Mid | deep emerald-teal water, jade/kelp reef, pale seafoam rims | broad lattice plates with cellular coral pockets, gentle currents | grain; sunlit caustic web over open water; Julia filigree dimmed |
+| I | **Cantor Drop** | Low | pitch-slate water, desaturated violet-grey reef, chalk-white rims | reef broken into Cantor-dust islands, first strong currents | strata |
+| II | **Twilight Spiral Reefs** | High + Mid + Low | indigo water, magenta reef, warm cream-gold rims (Fibonite) | spiral reefs that tighten with depth; a **gyre** current pulls you around the Eye | bathymetric contours |
+| III | **Midnight Julia Gardens** | High + Mid | near-black water, violet reef, bright teal bioluminescent filigree | Julia-bloom gardens, dark between the glows | grain; full-strength Julia filigree |
+| III | **Leviathan Rift** | Low | charcoal-obsidian water, oxblood reef, pale bone/coral rims | long canyons and Leviathan bones; alternating **shear** jet streams | strata |
+| IV | **Menger Halls** | High I + High II + Mid I | slate-indigo water, brutalist concrete-grey reef, ice-blue rims | cavernous square voids (Menger sponge), right angles dominate the coarse shapes | masonry grid, thin rims |
+| IV | **Koch Glacier** | Mid II | pale ice-blue reef, white marine snow | snowflake-edged shelves | crystalline facets, diagonal hatch, wide icy rims, filigree nearly off |
+| IV | **Hilbert Labyrinth** | Low I + Low II | green-teal water, deep teal reef, mint rims | space-filling corridors (the channel guarantee still holds), Barracuda bands | circuit grid, thin rims |
+| V | **Hadal Void** | High I + High II | almost-black water, cold blue-black reef, pale periwinkle rims, starfield snow | sparse reef islands in huge open dark | grain; filigree dimmed |
+| V | **Voidwhale Commons** | Mid I + Mid II + Low I | violet-black water, zeta-violet reef, pale Voidic glow | vast pods' grazing grounds in cellular cavern chambers, Voidic storms, a slow **gyre** | grain |
+| V | **The Seedbed** | Low II | monochrome foam on navy | reef converging on the Eye and The Seed (§18) | bathymetric contours |
 
 **Colour-shift rules:**
 - **One palette system.** Each biome defines a 6-step ramp (water, deep water, reef shadow, reef, rim, highlight), plus a deposit glow tint and a marine snow colour. All are derived from the core palette (§2), so the look stays unified.
 - **Depth within a biome:** each deeper sublevel of the same biome darkens the water ~8% and cools the reef slightly. It's the same place in deeper water.
 - **Transitions happen in the Descent.** The palette crossfades over the trench's length, so arriving in a new biome feels like sinking into it. Trench walls show the next biome's colours ahead of time.
+- **Hues may leave the core triad.** A biome's reef and rim can move well away from violet and teal (jade, oxblood, concrete grey, chalk) so each place reads differently at a glance. The rules below are what must hold.
 - **Readability is non-negotiable:**
   - **Amber stays reserved** for interactables: deposit cores, stations, trench markers and pickups.
   - Every biome ramp must keep a **reef-vs-water luminance contrast ≥ 1.8:1**, and a deposit's glow must contrast with *both*. This is checked by test.
   - Deposits may shift their glow tint per biome, but always keep an amber core.
 
+
+#### Biome surfaces & currents
+- **Surface styles are visual only.** Each biome picks one texture for the reef body: *grain* (default noise), *contour* (glowing bathymetric iso-lines), *grid* (masonry/circuit tile lines with thin rims), *facets* (flat-shaded crystal shards, diagonal hatch, wide icy rims) or *strata* (sheared horizontal layers). Biomes also set how strong the open-water Julia filigree is, and the Sunlit shelf adds a faint caustic web. None of this touches collision: the reef you hit is unchanged, and a reef interior still never dithers down to water colours.
+- **Reef shapes** have one more mode: **cellular** (Worley) basins give coral pockets on the Sunlit shelf and cavern chambers in the Voidwhale Commons. The rectangular and hexagonal modes now dominate the coarse octaves, so Menger and Hilbert corridors keep crisp right angles. These are part of the shared field, mirrored exactly on CPU and GPU.
+- **Biome currents** layer a steady pattern on top of the curl flow: a **gyre** (tangential swirl around the Eye) in the Twilight Spiral Reefs and Voidwhale Commons, and **shear** jet streams (alternating horizontal bands, ~235 m apart) in the Leviathan Rift. They push the sub, creatures, drops and ribbons but never warp the reef. The strongest push stays well under the sub's top speed, so you can always fight it.
 ---
 
 ## 5. Artifact Dives (Roguelite Runs)

@@ -470,7 +470,11 @@ func _process(delta: float) -> void:
 	abyss_mat.set_shader_parameter("fd_spiral_amt", Depth.spiral_amt)
 	abyss_mat.set_shader_parameter("fd_radial_amt", Depth.radial_amt)
 	abyss_mat.set_shader_parameter("fd_density_bias", Depth.density_bias)
+	abyss_mat.set_shader_parameter("fd_cell_mix", Depth.cell_mix)
 	var b: BiomeDefScript = Depth.biome
+	abyss_mat.set_shader_parameter("surface_style", b.surface_index())
+	abyss_mat.set_shader_parameter("julia_amt", b.julia_amt)
+	abyss_mat.set_shader_parameter("caustics", b.caustics)
 	abyss_mat.set_shader_parameter("col_water", Vector3(b.water.r, b.water.g, b.water.b))
 	abyss_mat.set_shader_parameter("col_water_deep", Vector3(b.deep_water.r, b.deep_water.g, b.deep_water.b))
 	abyss_mat.set_shader_parameter("col_reef_shadow", Vector3(b.reef_shadow.r, b.reef_shadow.g, b.reef_shadow.b))

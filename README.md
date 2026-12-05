@@ -19,6 +19,7 @@ Mine strange minerals, fit your sub like a warship, and get home before the abys
 
 [**▶ Play it**](#-getting-started) &nbsp;·&nbsp;
 [**🖼 Screenshots**](#-screenshots) &nbsp;·&nbsp;
+[**🌈 Biomes**](#-biomes) &nbsp;·&nbsp;
 [**🌊 What you can play**](#-what-you-can-play-today) &nbsp;·&nbsp;
 [**🎮 Controls**](#-controls) &nbsp;·&nbsp;
 [**🧭 Roadmap**](#-roadmap) &nbsp;·&nbsp;
@@ -79,8 +80,8 @@ It looks like a **vintage sonar terminal peering into infinity**. Three art laye
     <td><img src="docs/screenshots/13_descent_shoot_em_up.png" alt="The Descent"><br><sub><b>The Descent.</b> A pseudo-3D shoot-'em-up down a Dive Trench, with Cryptids rising out of the fog.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/16_biome_twilight_spiral_tier_ii.png" alt="Twilight Spiral biome"><br><sub><b>Twilight Spiral Reefs.</b> Tier II: magenta spirals that tighten with depth.</sub></td>
-    <td><img src="docs/screenshots/17_biome_midnight_julia_tier_iii.png" alt="Midnight Julia biome"><br><sub><b>Midnight Julia Gardens.</b> Tier III: near-black water, Julia-bloom reef.</sub></td>
+    <td><img src="docs/screenshots/biomes/biome_05_leviathan_rift.png" alt="Leviathan Rift biome"><br><sub><b>Leviathan Rift.</b> Tier III: oxblood canyons and jet-stream currents.</sub></td>
+    <td><img src="docs/screenshots/biomes/biome_06_menger_halls.png" alt="Menger Halls biome"><br><sub><b>Menger Halls.</b> Tier IV: brutalist halls etched with masonry grid lines.</sub></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/19_dock_agents_contract_board.png" alt="Agents contract board"><br><sub><b>Contract board.</b> Six agents with five-step contract chains, plus the Honor Guard.</sub></td>
@@ -112,6 +113,61 @@ It looks like a **vintage sonar terminal peering into infinity**. Three art laye
 
 > [!TIP]
 > Every shot is staged automatically by [`tools/screenshots/capture_suite.gd`](tools/screenshots/capture_suite.gd) through the game's real code paths. See [Screenshot suite](#-screenshot-suite).
+
+---
+
+## 🌈 Biomes
+
+**Depth defines the biome.** Every tier is split into sublevels, each its own seeded disc, and each biome gives its discs their own reef shape, colours, surface texture and currents. Sink into a new one through a Dive Trench and its palette fades in around you.
+
+<div align="center">
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/biomes/biome_01_sunlit_lattice.png" alt="Sunlit Lattice Shelf"><br><sub><b>Sunlit Lattice Shelf</b> · Tier I · 0–667 m<br>Emerald water and jade coral pockets under a drifting caustic shimmer. Home of Station Primus.</sub></td>
+    <td width="50%"><img src="docs/screenshots/biomes/biome_02_cantor_drop.png" alt="Cantor Drop"><br><sub><b>Cantor Drop</b> · Tier I · 667–1,000 m<br>Pitch-slate water and chalk-rimmed Cantor-dust islands in sheared strata. The first strong currents.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/biomes/biome_03_twilight_spiral.png" alt="Twilight Spiral Reefs"><br><sub><b>Twilight Spiral Reefs</b> · Tier II · 1,000–2,500 m<br>Magenta spirals traced with glowing contour lines. A gyre current pulls you around the Eye.</sub></td>
+    <td width="50%"><img src="docs/screenshots/biomes/biome_04_midnight_julia.png" alt="Midnight Julia Gardens"><br><sub><b>Midnight Julia Gardens</b> · Tier III · 2,500–3,833 m<br>Near-black water, violet reef and full-strength bioluminescent Julia filigree.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/biomes/biome_05_leviathan_rift.png" alt="Leviathan Rift"><br><sub><b>Leviathan Rift</b> · Tier III · 3,833–4,500 m<br>Oxblood canyon walls with bone-pale rims. Alternating jet streams you can ride or fight.</sub></td>
+    <td width="50%"><img src="docs/screenshots/biomes/biome_06_menger_halls.png" alt="Menger Halls"><br><sub><b>Menger Halls</b> · Tier IV · 4,500–5,750 m<br>Brutalist concrete halls with masonry grid lines and ice-blue edges. Right angles everywhere.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/biomes/biome_07_koch_glacier.png" alt="Koch Glacier"><br><sub><b>Koch Glacier</b> · Tier IV · 5,750–6,167 m<br>Ice-blue shelves cut into crystalline facets, with wide frosty rims and almost no filigree.</sub></td>
+    <td width="50%"><img src="docs/screenshots/biomes/biome_08_hilbert_labyrinth.png" alt="Hilbert Labyrinth"><br><sub><b>Hilbert Labyrinth</b> · Tier IV · 6,167–7,000 m<br>Green-teal space-filling corridors etched with circuit lines.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/biomes/biome_09_hadal_void.png" alt="Hadal Void"><br><sub><b>Hadal Void</b> · Tier V · 7,000–8,000 m<br>Sparse blue-black reef islands with periwinkle rims, adrift in huge open dark.</sub></td>
+    <td width="50%"><img src="docs/screenshots/biomes/biome_10_voidwhale_commons.png" alt="Voidwhale Commons"><br><sub><b>Voidwhale Commons</b> · Tier V · 8,000–9,500 m<br>Zeta-violet cavern chambers carved by cellular basins, turning in a slow gyre.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/biomes/biome_11_seedbed.png" alt="The Seedbed"><br><sub><b>The Seedbed</b> · Tier V · 9,500–10,000 m<br>Monochrome foam on navy, contour-lined, converging on the Eye.</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/biomes/biomes_contact_sheet.png" alt="All 11 biomes"><br><sub><b>All eleven</b>, from the surface to the Seedbed.</sub></td>
+  </tr>
+</table>
+
+</div>
+
+| Biome | Reef shape | Surface | Current |
+|---|---|---|---|
+| Sunlit Lattice Shelf | Lattice plates with cellular coral pockets | Noise grain, caustics in open water | Gentle |
+| Cantor Drop | Cantor-dust islands | Sheared strata | Strong |
+| Twilight Spiral Reefs | Spirals that tighten with depth | Bathymetric contours | **Gyre** around the Eye |
+| Midnight Julia Gardens | Julia-bloom gardens | Noise grain, full Julia filigree | Moderate |
+| Leviathan Rift | Long stretched canyons | Sheared strata | **Shear** jet streams |
+| Menger Halls | Square voids and corridors | Masonry grid, thin rims | Moderate |
+| Koch Glacier | Snowflake-edged hex shelves | Crystalline facets, icy rims | Moderate |
+| Hilbert Labyrinth | Space-filling corridors | Circuit grid, thin rims | Strong |
+| Hadal Void | Sparse islands | Noise grain, faint filigree | Strong |
+| Voidwhale Commons | Cellular cavern chambers | Noise grain | Slow **gyre** |
+| The Seedbed | Rings and spokes around the Eye | Bathymetric contours | Moderate |
+
+- **What you see is still what you hit.** Surface textures, caustics and filigree are cosmetic; the reef shapes are computed identically in the shader and on the CPU, so walls are exactly where they're drawn.
+- **Every biome stays readable.** Reef and water keep at least 1.8:1 contrast, amber stays reserved for things you can interact with, and you can always out-swim a current.
+- Each shot shows the sub parked on a channel centreline, clear of the reef. Tiers IV and V generate in full and can be flown; their creatures arrive in later milestones.
 
 ---
 
@@ -164,14 +220,7 @@ The radar remembers a ghost of your last route, where you died, and the deposits
 - **Endless zoom.** The reef is built from octaves of fractal detail that slide seamlessly into one another as you sink, so depth is just a counter and precision never collapses.
 - **What you see is what you hit.** The reef shader and the collision code run the same math with integer hashing, so the drawn reef and the solid reef match pixel for pixel.
 - **Tiers and sublevels.** Every tier is split into High, Mid and Low sublevels, each its own seeded disc with a guaranteed-navigable channel network.
-- **Biomes defined by depth**, each with its own reef shape, currents and colour ramp:
-
-| Tier | Biome | Feel |
-|---|---|---|
-| I | **Sunlit Lattice Shelf** | Broad lattice plates, pale violet reef, gentle currents. Home of Station Primus. |
-| I | **Cantor Drop** | Reef broken into Cantor-dust islands; the first strong currents. |
-| II | **Twilight Spiral Reefs** | Indigo water, magenta spirals tightening with depth. |
-| III | **Midnight Julia Gardens** | Near-black water and bioluminescent Julia-bloom filigree. |
+- **Eleven biomes defined by depth**, each with its own reef shape, surface texture, currents and colour ramp. See [Biomes](#-biomes).
 
 ### ⬇ Dive Trenches and the Descent
 
@@ -427,6 +476,12 @@ $GODOT --path . -s tools/screenshots/capture_suite.gd [-- --out=/abs/dir]
 Needs a display and takes about two minutes. It writes 22 PNGs and a contact sheet to [`docs/screenshots/`](docs/screenshots):
 
 <p align="center"><img src="docs/screenshots/00_contact_sheet.png" alt="Contact sheet" width="90%"></p>
+
+The biome tour is a separate tool. It parks the sub on a channel centreline in each of the 11 biomes, checks its hull touches no reef, and writes `docs/screenshots/biomes/`:
+
+```bash
+$GODOT --path . -s tools/screenshots/capture_biomes.gd [-- --out=/abs/dir]
+```
 
 ---
 
