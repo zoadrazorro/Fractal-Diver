@@ -28,7 +28,7 @@ const LUNGE_S := 0.42
 const PEEL_S := 0.9
 const BITE_R := 50.0            # snout reach at the doubled body size
 const LOST_S := 3.5
-const DROP_CHANCE := 0.10
+const DROP_CHANCE := 0.10         # before LootDrops.DROP_RATE (0.4): 4% in play
 const DROP_MIN := 3
 const DROP_MAX := 5
 
@@ -215,7 +215,7 @@ func _peel(e: Dictionary) -> void:
 func _record_kill_and_loot(e: Dictionary, tier: int) -> void:
 	AgentSystemScript.record_event("kill_hostile", 1)
 	Game.note("barracuda_killed")
-	if loot_drops != null and is_instance_valid(loot_drops) and randf() < DROP_CHANCE:
+	if loot_drops != null and is_instance_valid(loot_drops) and LootDrops.roll(DROP_CHANCE):
 		loot_drops.call("spawn_qbits", e.pos, randi_range(DROP_MIN, DROP_MAX) * tier)
 
 

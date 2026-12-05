@@ -193,9 +193,9 @@ func _record_kill_and_loot(e: Dictionary, tier: int) -> void:
 		loot_drops.call("spawn_crystal", e.pos, tier, 1)
 		loot_drops.call("spawn_module", e.pos, tier, "uncommon", false)
 		return
-	if randf() < 0.55:
+	if LootDrops.roll(0.55):
 		loot_drops.call("spawn_qbits", e.pos, randi_range(5, 12) * tier)
-	if randf() < 0.22:
+	if LootDrops.roll(0.22):
 		loot_drops.call("spawn_module", e.pos, tier, "", false)
 
 

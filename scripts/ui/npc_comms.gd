@@ -212,7 +212,7 @@ func _draw() -> void:
 				role.to_upper(), Game.wallet_qbits, Game.drifter_standing
 			], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Palette.AMBER)
 
-	var pbox := Rect2(rect.position.x + 18.0, rect.position.y + 44.0, 178.0, 184.0)
+	var pbox := Rect2(Vector2(rect.position.x + 18.0, rect.position.y + 44.0), AsciiPortraitScript.FRAME_SIZE)
 	AsciiPortraitScript.draw_portrait(self, pbox, role, _anim_t, _blink_t, _open_t < 1.2)
 
 	var tx := pbox.end.x + 20.0

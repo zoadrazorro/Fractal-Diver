@@ -900,7 +900,7 @@ func _draw_agents_tab(font: Font, frame: Rect2, x: float, y: float, w: float) ->
 	if selected_agent_idx < list.size():
 		var ag := list[selected_agent_idx]
 		var ag_id := str(ag.id)
-		var pbox := Rect2(dx, dy, 178.0, 184.0)
+		var pbox := Rect2(Vector2(dx, dy), AsciiPortraitScript.FRAME_SIZE)
 		AsciiPortraitScript.draw_portrait(self, pbox, ag_id, _anim_t, _anim_t, false)
 		var tx := pbox.end.x + 18.0
 		draw_string(font, Vector2(tx, dy + 22.0), str(ag.name).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Palette.FOAM)

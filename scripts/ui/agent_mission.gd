@@ -9,7 +9,6 @@ signal mission_skipped
 const PANEL_W := 624.0
 const PANEL_H := 224.0
 const PAD := 14.0
-const PORTRAIT_W := 178.0
 const REWARD_QBITS := 150
 const AsciiPortraitScript := preload("res://scripts/ui/ascii_portrait.gd")
 
@@ -323,7 +322,7 @@ func _draw() -> void:
 			"[F1] SKIP", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(Palette.TEAL, 0.75))
 
 	# Left column: ASCII Portrait Frame.
-	var pbox := Rect2(rect.position.x + PAD, rect.position.y + 34.0, PORTRAIT_W, PANEL_H - 46.0)
+	var pbox := Rect2(Vector2(rect.position.x + PAD, rect.position.y + 34.0), AsciiPortraitScript.FRAME_SIZE)
 	_draw_portrait(pbox)
 
 	# Right column: Agent dialogue + live mission checklist.

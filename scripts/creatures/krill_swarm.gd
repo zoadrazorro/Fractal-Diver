@@ -19,7 +19,7 @@ const AMBIENT_EVERY := 14.0
 const CARGO_AMBIENT_EVERY := 9.0
 const CARGO_ORE_THRESHOLD := 20
 # Krill are a nuisance, not an income (M2 playtest: killing out-earned mining).
-const DROP_CHANCE := 0.05
+const DROP_CHANCE := 0.05         # before LootDrops.DROP_RATE (0.4): 2% in play
 const DROP_MIN := 2
 const DROP_MAX := 3
 const AMBIENT_PACK := 2
@@ -134,7 +134,7 @@ func _process(delta: float) -> void:
 		if k.hp <= 0.0:
 			Game.note("krill_killed")
 			AgentSystemScript.record_event("kill_hostile", 1)
-			if loot_drops != null and is_instance_valid(loot_drops) and randf() < DROP_CHANCE:
+			if loot_drops != null and is_instance_valid(loot_drops) and LootDrops.roll(DROP_CHANCE):
 				loot_drops.call("spawn_qbits", k.pos, randi_range(DROP_MIN, DROP_MAX) * maxi(1, Depth.current_tier))
 			Audio.play_sfx("krill_pop", 0.08, -3.0)
 			krill.remove_at(i)
