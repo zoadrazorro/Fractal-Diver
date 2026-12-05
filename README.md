@@ -73,7 +73,7 @@ It looks like a **vintage sonar terminal peering into infinity**. Three art laye
   </tr>
   <tr>
     <td><img src="docs/screenshots/05_combat_koch_krill_darts.png" alt="Koch Krill combat"><br><sub><b>Koch Krill swarm.</b> Dart torpedoes versus small fry.</sub></td>
-    <td><img src="docs/screenshots/06_phase_lock_mining_minigame.png" alt="Phase-Lock mining"><br><sub><b>Phase-Lock mining.</b> Hold the drill phase in the resonance band while krill close in on the noise.</sub></td>
+    <td><img src="docs/screenshots/06_phase_lock_mining_minigame.png" alt="Phase-Lock mining"><br><sub><b>Phase-Lock mining.</b> Hold the drill phase in the resonance band. The noise calls krill once you stop.</sub></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/08_miniboss_apollonian_grouper.png" alt="Apollonian Grouper miniboss"><br><sub><b>Apollonian Grouper.</b> The Tier I miniboss and its circle-packed brood.</sub></td>
@@ -200,7 +200,7 @@ godot --path .            # or open project.godot in the editor and press F5
 
 1. **Leave Benthic Station Primus.**
 2. **Ping sonar** to reveal deposits in the reef.
-3. **Phase-Lock** a deposit to mine it. Drilling makes noise, and noise draws **Koch Krill**.
+3. **Phase-Lock** a deposit to mine it. Drilling makes noise, and once the lock ends the noise calls a **Koch Krill** swarm, and a long lock also calls a **Bayesian Barracuda** to hunt you home. Shorter locks call smaller swarms.
 4. **Get home** with the cargo. Die and you lose it.
 5. **Dock:** sell, repair, and choose between the **Lattice Drill Mk II** and the **Pilotfish drone**.
 6. **The Tide turns.** The reef's big shapes and landmark deposits stay put; fine detail, veins and krill re-roll. Fly it again.
@@ -260,7 +260,8 @@ Creatures are thin vector bodies drawn outward from glowing amber fractal cores.
 
 | Creature | Role | Signature |
 |---|---|---|
-| **Koch Krill** | Swarm | Snowflake-edged schools drawn to drilling noise |
+| **Koch Krill** | Swarm | Snowflake-edged schools that arrive after you drill |
+| **Bayesian Barracuda** | Hunter | Called by mining; tracks where it *thinks* you are, and a sonar ping gives you away |
 | **Cantor Jelly** | Common | Rides currents, sheds shock rings, splits on death |
 | **Sierpiński Ray** | Glider | Wide swoops, subdividing afterimages, chevron stings |
 | **Menger Cube** | Sentry | Armoured nested squares that block channels and fire 4-way pulses |

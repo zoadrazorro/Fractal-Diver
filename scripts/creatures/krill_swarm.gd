@@ -1,6 +1,7 @@
 extends Node2D
 ## Koch Krill (Bestiary #1): snowflake-outline swarmers. Harmless alone,
-## dangerous in numbers. Drilling makes noise, and noise draws krill.
+## dangerous in numbers. Drilling makes noise, and noise draws krill: a lock
+## runs undisturbed by new arrivals, then the swarm it called comes in after it.
 
 const AgentSystemScript := preload("res://scripts/quests/agent_system.gd")
 
@@ -17,25 +18,55 @@ const SPAWN_DIST := 1150.0
 const AMBIENT_EVERY := 14.0
 const CARGO_AMBIENT_EVERY := 9.0
 const CARGO_ORE_THRESHOLD := 20
-const AMBIENT_CAP := 6
-const CARGO_AMBIENT_CAP := 8
-const LOCK_GRACE_S := 1.0          # first krill arrive after this much drilling
-const LOCK_SPAWN_EVERY := 1.25       # then a pack of krill per this many seconds of drilling
-const LOCK_SURGE_NOISE_S := 4.0
+# Krill are a nuisance, not an income (M2 playtest: killing out-earned mining).
+const DROP_CHANCE := 0.05
+const DROP_MIN := 2
+const DROP_MAX := 3
+const AMBIENT_PACK := 2
+const AMBIENT_CAP := 4
+const CARGO_AMBIENT_CAP := 6
+# Post-lock swarm (M2 playtest: krill overwhelmed the sub *during* locks).
+# Nothing new spawns while a lock runs; when it ends, the noise it made calls
+# one swarm: SWARM_BASE + 1 per SWARM_NOISE_PER_KRILL s of drilling, capped.
+# Shorter locks (Drill Mk II) call smaller swarms.
+const SWARM_MIN_NOISE_S := 1.0     # a lock stopped before this is too quiet to hear
+const SWARM_BASE := 2
+const SWARM_NOISE_PER_KRILL := 3.0
+const SWARM_MAX := 5
+const SWARM_DELAY_S := 1.0         # spawned this long after the lock ends, ~64 m out
 
 var sub: Node2D
 var lock: Control
 var loot_drops: Node2D
 var krill: Array[Dictionary] = []
 var _ambient_t := 6.0
-var _lock_t := 0.0
+var _swarm_pending := 0            # krill owed by the last lock's noise
+var _swarm_t := 0.0
 
 
 func _ready() -> void:
 	var m := CanvasItemMaterial.new()
 	m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	material = m
-	Game.tide_turned.connect(func(_t: int) -> void: krill.clear())
+	Game.tide_turned.connect(func(_t: int) -> void:
+		krill.clear()
+		_swarm_pending = 0)
+
+
+## Krill a lock of `noise_s` seconds calls once it ends (0 if too short).
+static func swarm_size(noise_s: float) -> int:
+	if noise_s < SWARM_MIN_NOISE_S:
+		return 0
+	return mini(SWARM_MAX, SWARM_BASE + int(floor(noise_s / SWARM_NOISE_PER_KRILL)))
+
+
+func _on_lock_ended(_result: String) -> void:
+	if Game.docked:
+		return
+	var n := swarm_size(float(lock.get("noise_s")))
+	if n > 0:
+		_swarm_pending = n
+		_swarm_t = SWARM_DELAY_S
 
 
 func spawn_near(center: Vector2, n: int) -> void:
@@ -82,29 +113,29 @@ func _process(delta: float) -> void:
 	var heavy_cargo := Game.cargo_ore >= CARGO_ORE_THRESHOLD
 	var ambient_every := CARGO_AMBIENT_EVERY if heavy_cargo else AMBIENT_EVERY
 	var ambient_cap := CARGO_AMBIENT_CAP if heavy_cargo else AMBIENT_CAP
-	_ambient_t = minf(_ambient_t, ambient_every) - delta
-	if _ambient_t <= 0.0:
-		_ambient_t = ambient_every
-		if krill.size() < ambient_cap:
-			spawn_near(sub.position, mini(3, ambient_cap - krill.size()))
-	# Noise from drilling.
-	if lock and lock.get("active"):
-		var noise_s := float(lock.get("noise_s"))
-		if noise_s > LOCK_GRACE_S:
-			_lock_t -= delta
-			if _lock_t <= 0.0:
-				_lock_t = LOCK_SPAWN_EVERY
-				spawn_near(sub.position, 3 if noise_s > LOCK_SURGE_NOISE_S else 2)
-	else:
-		_lock_t = 0.0
+	if lock and not lock.is_connected("lock_ended", _on_lock_ended):
+		lock.connect("lock_ended", _on_lock_ended)   # main wires `lock` after _ready
+	var locking: bool = lock != null and bool(lock.get("active"))
+	if not locking:   # the ambient trickle holds off while a lock runs
+		_ambient_t = minf(_ambient_t, ambient_every) - delta
+		if _ambient_t <= 0.0:
+			_ambient_t = ambient_every
+			if krill.size() < ambient_cap:
+				spawn_near(sub.position, mini(AMBIENT_PACK, ambient_cap - krill.size()))
+	# The swarm the last lock's noise called, after the lock ends.
+	if _swarm_pending > 0 and not locking:
+		_swarm_t -= delta
+		if _swarm_t <= 0.0:
+			spawn_near(sub.position, _swarm_pending)
+			_swarm_pending = 0
 
 	for i in range(krill.size() - 1, -1, -1):
 		var k := krill[i]
 		if k.hp <= 0.0:
 			Game.note("krill_killed")
 			AgentSystemScript.record_event("kill_hostile", 1)
-			if loot_drops != null and is_instance_valid(loot_drops) and randf() < 0.25:
-				loot_drops.call("spawn_qbits", k.pos, randi_range(2, 5) * maxi(1, Depth.current_tier))
+			if loot_drops != null and is_instance_valid(loot_drops) and randf() < DROP_CHANCE:
+				loot_drops.call("spawn_qbits", k.pos, randi_range(DROP_MIN, DROP_MAX) * maxi(1, Depth.current_tier))
 			Audio.play_sfx("krill_pop", 0.08, -3.0)
 			krill.remove_at(i)
 			continue

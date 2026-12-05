@@ -702,7 +702,7 @@ Optimal play is **riding the low band**: spend down for the damage spike without
 | **Resonance** | Sonic, harmonic | Crystalline and fractal cores, deposits | Gelatinous bodies |
 | **Entropic** | Voidic, Tier IV+ | Ignores 50% of all resistances | Nothing (but expensive) |
 
-Defence layers (EVE-style): **Cavitation Shield** (regenerates passively) → **Armour** (repaired with modules) → **Structure** (repaired only at docks). Each layer has its own resistances.
+Defence layers (EVE-style): **Cavitation Shield** (regenerates passively, base 11.2/s before fitting) → **Armour** (repaired with modules) → **Structure** (repaired only at docks). Each layer has its own resistances.
 
 ---
 
@@ -1131,7 +1131,7 @@ Every enemy follows the art rule: **vector body + amber fractal core (weak point
 
 ### 16.2 Entries
 
-**1. Koch Krill** (Swarm, Tier I). Snowflake-outline krill in clouds of 8–20. Individually harmless (nibble 2 dmg); swarms strip shields. Each krill's outline gains Koch iterations as it ages, so older krill are spikier and hit harder. *Counter:* Julia Projector, depth charges, Resonance cone.
+**1. Koch Krill** (Swarm, Tier I). Snowflake-outline krill in clouds of 8–20 (Tier I: 2–5, called by drilling noise after a lock). Individually harmless (nibble 2 dmg); swarms strip shields. Tier I krill drop 2–3 qbits only 5% of the time: they are a nuisance, not an income. Each krill's outline gains Koch iterations as it ages, so older krill are spikier and hit harder. *Counter:* Julia Projector, depth charges, Resonance cone.
 
 **2. Cantor Jelly** (Common, Tier I). A drifting bell made of Cantor-dust segments. Ionic stinging tendrils. When hit, it **splits into the Cantor set**: two jellies at 1/3 size, then four at 1/9 size, and dust after that. Kinetic hits split it faster; Thermal burns it whole. Rides currents.
 
@@ -1187,6 +1187,16 @@ Cryptids live only in Dive Trenches and are met only during a Descent (§4.6). T
 Density and speed follow the spawn-budget law (§20) by tier. Plunging faster raises Cryptids per second.
 
 ---
+
+
+### 16.4 Bayesian Barracuda (Tier I noise hunter)
+Added after the first M2 playtest (2026-12-05), to put a threat on the way home. It is not part of the 20-entry bestiary and is unrelated to #13 Fractal Barracuda.
+
+- **Called by mining.** It never spawns on its own. A Phase-Lock with 3 s or more of drilling calls one, about 4 s after the lock ends (after that lock's krill swarm). At most 2 at once.
+- **Hunts a belief.** Within about 40 m it sees the sub: its guess locks on and its uncertainty shrinks. Out of sight, the guess drifts along your last seen heading and the uncertainty grows. A **sonar ping** within its hearing (about 64 m) gives your position away. If the uncertainty grows too large it loses you and swims off. While it is searching, its guess shows as a faint dashed ring, so breaking line of sight is a readable escape.
+- **Hit and run.** It cruises at 430 px/s (the sub tops out at 560, so boosting outruns it), circles in, telegraphs in amber, then lunges at 760 px/s, bites for 20, and peels away.
+- **Stats.** 36 HP (about 5 darts). Drops 3–5 qbits (× tier) 10% of the time, and nothing else: it is a threat, not a farm.
+- *Look:* a long, thin vector barracuda in teal and foam with an underbite jaw and a forked tail, and an amber core behind the jaw.
 
 ## 17. NPC Divers
 
@@ -1652,9 +1662,9 @@ A 5–10 minute loop you can fly, die in, and fly again.
 | **Seed + Tide** | **Macro** (the coarse reef octaves, Primus, 3 "landmark" deposits) comes from the world seed and **never changes**. **Micro** (the fine reef octaves, 4–6 extra deposits, enemy placement) comes from a Tide index that increments on every dock. In the shader, each octave's offset blends from the seed to the Tide as it gets finer, so the zoom stays seamless. |
 | **Sonar** | The existing ping also reveals deposits within its radius for 20 s, marked on the minimap. |
 | **Deposits + Phase-Lock** | One mineral (Primeite). The full alignment bar from §9 at k = 1. Yield goes into cargo. |
-| **Pressure on the lock** | Drilling makes **noise**: each second of locking draws Koch Krill toward you (one enemy type: a small swarm that chips your shield and armour). You can stop the lock to fight or flee, and Yield drains while you're away. |
+| **Pressure on the lock** | Drilling makes **noise**, and the noise calls a Koch Krill swarm **after** the lock ends (one enemy type: a small swarm that chips your shield and armour). No new krill arrive while you drill, so the lock is a skill test, not a fight. The swarm arrives about 1 s after the lock ends, by success, timeout or abandoning it: 2 krill plus 1 per 3 s of drilling, at most 5. A faster lock calls a smaller swarm. Locks shorter than 1 s call nothing. A lock of 3 s or more also calls a **Bayesian Barracuda** (§16.4) that hunts you on the way home. Between locks, ambient krill come in pairs (at most 4 nearby, or 6 when hauling ore). *(Changed after the first M2 playtest, 2026-12-05: spawning krill during the lock made mining near-impossible, and killing krill paid better than mining.)* |
 | **Combat** | One weapon (Dart Torpedo Tube), shield → armour → structure, and **death** (lose cargo, respawn at Primus). The random-module loss waits until there's more than one module. |
-| **The choice** | **Lattice Drill Mk II** (+band width, +yield rate: lock faster and get out sooner) **or Pilotfish drone** (guards you, kills krill while you lock). Both cost the same, affordable after about two good runs. |
+| **The choice** | **Lattice Drill Mk II** (+band width, +yield rate: lock faster, so the swarm is smaller) **or Pilotfish drone** (guards you, thins the swarm that follows a lock and escorts the haul home). Both cost the same, affordable after about two good runs. |
 | **Memory aids** | **Last route ghost:** your previous expedition's path, death marker and deposit locations, drawn faintly on the minimap. **Expedition summary on docking:** time, ore, Qbits, damage taken, krill killed, deaths. |
 | **Telemetry** | Each expedition writes a JSON log to `user://expeditions/`: path, locks attempted / succeeded / abandoned, damage by source, fitting. That lets playtests be compared, not just remembered. |
 

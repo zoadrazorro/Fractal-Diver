@@ -75,6 +75,11 @@ func hit_radius() -> float:
 	return DEFAULT_HIT_RADIUS
 
 
+## False for enemies that only appear when something calls them (e.g. drilling noise).
+func ambient_spawns() -> bool:
+	return true
+
+
 # ── GDD §20 Runtime Scaling ──────────────────────────────────────────────────
 
 func active_tier() -> int:
@@ -201,7 +206,7 @@ func _process(delta: float) -> void:
 		return
 
 	var tier := active_tier()
-	if tier >= min_tier():
+	if tier >= min_tier() and ambient_spawns():
 		_ambient_t = minf(_ambient_t, ambient_interval()) - delta
 		if _ambient_t <= 0.0:
 			_ambient_t = ambient_interval()
