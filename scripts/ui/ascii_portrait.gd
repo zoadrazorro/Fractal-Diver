@@ -18,6 +18,11 @@ const ART := {
 	"gen_quartermaster": preload("res://data/portraits/gen_quartermaster_art.gd"),
 	"gen_archivist": preload("res://data/portraits/gen_archivist_art.gd"),
 	"honor_guard": preload("res://data/portraits/honor_guard_art.gd"),
+	"peddler": preload("res://data/portraits/peddler_art.gd"),
+	"contractor": preload("res://data/portraits/contractor_art.gd"),
+	"wanderer": preload("res://data/portraits/wanderer_art.gd"),
+	"surveyor": preload("res://data/portraits/surveyor_art.gd"),
+	"salvager": preload("res://data/portraits/salvager_art.gd"),
 }
 ## Standard portrait frame, used by every screen that shows a portrait. Art
 ## portraits (about 200 columns) are fitted to it at the scale set by Vesper's.
