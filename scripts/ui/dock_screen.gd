@@ -930,10 +930,13 @@ func _draw_summary_tab(font: Font, x: float, y: float, w: float, station_title: 
 	var cl := _crystals_line()
 	y = _line(font, y, x, cl.text, cl.color, 15)
 	y += 10.0
-	y = _line(font, y, x, "QUICK UTILITY BAY  ·  %d qb" % Game.UPGRADE_COST, Palette.TEAL, 17)
+	var up_hdr := "QUICK UTILITY BAY  ·  %d qb" % Game.UPGRADE_COST
+	if Game.upgrade == "" and Game.can_afford_upgrade():
+		up_hdr += "   ▲ UPGRADE AFFORDABLE — PRESS [1] OR [2] TO INSTALL ▲"
+	y = _line(font, y, x, up_hdr, Palette.AMBER if (Game.upgrade == "" and Game.can_afford_upgrade()) else Palette.TEAL, 17)
 	var specs := {
 		"drill2": "+35% band width, +45% lock speed",
-		"drone": "orbits sub and intercepts nearby hostiles",
+		"drone": "orbits sub and escorts haul home (faster fire under cargo)",
 	}
 	var keys := ["drill2", "drone"]
 	for i in keys.size():

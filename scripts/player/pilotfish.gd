@@ -2,9 +2,10 @@ extends Node2D
 ## Pilotfish drone (upgrade option): orbits the sub and snipes enemies across all active managers.
 
 const ORBIT_R := 95.0
-const RANGE := 500.0
+const RANGE := 540.0
 const FIRE_EVERY := 0.65
-const DAMAGE := 8.0
+const ESCORT_FIRE_EVERY := 0.50
+const DAMAGE := 9.0
 
 var sub: Node2D
 var krill: Node2D
@@ -65,8 +66,9 @@ func _process(delta: float) -> void:
 	position = position.lerp(want, 1.0 - exp(-8.0 * delta)) if position != Vector2.ZERO else want
 	_cd = maxf(0.0, _cd - delta)
 	_target = _nearest_enemy(sub.position, RANGE)
+	var cadence := ESCORT_FIRE_EVERY if Game.cargo_ore > 0 else FIRE_EVERY
 	if _cd <= 0.0 and not _target.is_empty():
-		_cd = FIRE_EVERY
+		_cd = cadence
 		_target.hp -= DAMAGE
 		_target.hit = 0.15
 		_tracer = [position, _target.pos, 0.09]
