@@ -779,6 +779,280 @@ def sfx_crystal_drop() -> list[float]:
 	return sl.normalize_peak(sl.lpf(sl.bitcrush(buf, 2, 8), 4200.0), 0.86)
 
 
+def _whale_phrase(
+	dur_s: float,
+	f0: float,
+	f1: float,
+	f2: float,
+	vib_hz: float = 4.2,
+	vib_depth: float = 0.014,
+	seed: int = 0x91A3,
+) -> list[float]:
+	"""Synthesize a single harmonic whale vocalization phrase with throat breath."""
+	n = int(round(dur_s * SR))
+	tau = 2.0 * math.pi
+	p1 = 0.0
+	p2 = 0.0
+	p3 = 0.0
+	breath = sl.lpf(sl.lfsr_noise(n, rate_hz=2600.0, mode_short=False, seed=seed), 750.0)
+	env = sl.adsr(n, attack_s=dur_s * 0.16, decay_s=dur_s * 0.25, sustain=0.62, release_s=dur_s * 0.34)
+	out = [0.0] * n
+	for i in range(n):
+		u = i / float(max(1, n - 1))
+		t = i / float(SR)
+		# Smooth quadratic Bezier-like pitch contour f0 -> f1 -> f2
+		freq_base = (1.0 - u) ** 2 * f0 + 2.0 * (1.0 - u) * u * f1 + (u ** 2) * f2
+		vib = 1.0 + vib_depth * math.sin(tau * vib_hz * t) * min(1.0, u * 3.0)
+		f = max(25.0, freq_base * vib)
+		p1 = (p1 + f / SR) % 1.0
+		p2 = (p2 + 2.0 * f / SR) % 1.0
+		p3 = (p3 + 3.0 * f / SR) % 1.0
+		# Swelling 2nd & 3rd harmonics create the resonant whale formant sweep
+		harm2 = 0.38 * math.sin(tau * u)
+		harm3 = 0.16 * (math.sin(tau * u * 0.5) ** 2)
+		tone = math.sin(tau * p1) + harm2 * math.sin(tau * p2) + harm3 * math.sin(tau * p3)
+		throat = 0.14 * breath[i] * math.exp(-3.2 * t)
+		out[i] = (tone + throat) * env[i]
+	return out
+
+
+def sfx_whale_call_1() -> list[float]:
+	"""Pixel-crushed two-phrase humpback song echoing across the abyss."""
+	n = int(round(2.70 * SR))
+	buf = sl.make_silence(n)
+	p1 = _whale_phrase(1.25, 168.0, 305.0, 146.0, vib_hz=4.0, vib_depth=0.016, seed=0x51C1)
+	p2 = _whale_phrase(1.15, 142.0, 202.0, 112.0, vib_hz=3.5, vib_depth=0.012, seed=0x51C2)
+	sl.place_note(buf, p1, int(round(0.04 * SR)), gain=0.85)
+	sl.place_note(buf, p2, int(round(1.36 * SR)), gain=0.72)
+	wet = sl.echo_delay(buf, int(round(0.34 * SR)), feedback=0.40, wet=0.42, loop=False)
+	crushed = sl.bitcrush(wet, hold_samples=2, bits=7)
+	return sl.normalize_peak(sl.hpf_dc(sl.lpf(crushed, 1850.0), 32.0), 0.84)
+
+
+def sfx_whale_call_2() -> list[float]:
+	"""Pixel-crushed high harmonic whale cry with deep answering drop."""
+	n = int(round(2.90 * SR))
+	buf = sl.make_silence(n)
+	p1 = _whale_phrase(1.35, 330.0, 465.0, 215.0, vib_hz=4.8, vib_depth=0.018, seed=0x62D1)
+	p2 = _whale_phrase(1.25, 190.0, 240.0, 108.0, vib_hz=3.2, vib_depth=0.014, seed=0x62D2)
+	sl.place_note(buf, p1, int(round(0.05 * SR)), gain=0.80)
+	sl.place_note(buf, p2, int(round(1.44 * SR)), gain=0.78)
+	wet = sl.echo_delay(buf, int(round(0.38 * SR)), feedback=0.43, wet=0.44, loop=False)
+	crushed = sl.bitcrush(wet, hold_samples=2, bits=7)
+	return sl.normalize_peak(sl.hpf_dc(sl.lpf(crushed, 2050.0), 32.0), 0.84)
+
+
+def sfx_whale_call_deep() -> list[float]:
+	"""Pixel-crushed abyssal leviathan / Voidwhale bass call."""
+	n = int(round(3.25 * SR))
+	buf = sl.make_silence(n)
+	p1 = _whale_phrase(2.20, 82.0, 124.0, 58.0, vib_hz=2.6, vib_depth=0.015, seed=0x73E1)
+	# Metallic deep-water FM sub-overtone under the vocal groan
+	sub_fm = sl.fm_bell(lambda _i, t: 62.0 + 28.0 * math.sin(math.pi * min(1.0, t / 2.2)), 1.5, 1.4, int(round(2.2 * SR)), mod_decay=1.4)
+	sub_env = sl.adsr(len(sub_fm), attack_s=0.35, decay_s=0.65, sustain=0.45, release_s=0.80)
+	sl.place_note(buf, p1, int(round(0.06 * SR)), gain=0.88)
+	sl.place_note(buf, sl.apply_env(sub_fm, sub_env), int(round(0.10 * SR)), gain=0.32)
+	wet = sl.echo_delay(buf, int(round(0.46 * SR)), feedback=0.45, wet=0.45, loop=False)
+	crushed = sl.bitcrush(wet, hold_samples=3, bits=7)
+	return sl.normalize_peak(sl.hpf_dc(sl.lpf(crushed, 1400.0), 26.0), 0.85)
+
+
+def sfx_ocean_bed() -> list[float]:
+	"""8.0 s seamless loop: pixel-crushed oceanic hydrophone wash, rumble, and micro-bubbles."""
+	dur_s = 8.0
+	n = int(round(dur_s * SR))  # 176400 (divisible by 3)
+	fade = int(round(0.45 * SR))
+	tau = 2.0 * math.pi
+
+	# Slow deep-water rumble + swelling hydrophone surf (wrapped seamlessly)
+	rumble_raw = sl.lfsr_noise(n + fade, rate_hz=1750.0, mode_short=False, seed=0x8A11)
+	rumble = sl.lpf(sl.loop_wrap_crossfade(rumble_raw, n, fade), 185.0, loop=True)
+
+	surf_raw = sl.lfsr_noise(n + fade, rate_hz=4400.0, mode_short=False, seed=0x3F27)
+	surf_wrap = sl.loop_wrap_crossfade(surf_raw, n, fade)
+	# Exact integer cycles (2 and 3 cycles over 8 s) for seamless ocean swell breathing
+	surf = [
+		surf_wrap[i] * (0.58 + 0.28 * math.sin(tau * 0.25 * (i / SR)) + 0.14 * math.sin(tau * 0.375 * (i / SR) + 1.1))
+		for i in range(n)
+	]
+	surf = sl.lpf(surf, 720.0, loop=True)
+
+	# Submerged pressure harmonic drone (45 Hz = 360 cycles, 67.5 Hz = 540 cycles)
+	d1 = sl.sine_osc(45.0, n)
+	d2 = sl.sine_osc(67.5, n)
+	drone = [
+		(0.65 * d1[i] + 0.35 * d2[i]) * (0.65 + 0.35 * math.sin(tau * 0.125 * (i / SR)))
+		for i in range(n)
+	]
+
+	# Sparse quantized underwater micro-bubbles scattered around the 8 s loop
+	bubbles = sl.make_silence(n)
+	rng = sl.seeded_rng(0xB0BB1E)
+	for _ in range(16):
+		start = rng.randrange(0, n)
+		bdur = rng.uniform(0.045, 0.080)
+		bn = int(round(bdur * SR))
+		f_lo = rng.uniform(290.0, 560.0)
+		f_hi = f_lo * rng.uniform(1.7, 2.3)
+		pop = sl.sine_osc(lambda _i, t, a=f_lo, b=f_hi, d=bdur: a + (b - a) * (t / d), bn)
+		be = sl.adsr(bn, attack_s=0.004, decay_s=bdur * 0.65, sustain=0.0, release_s=bdur * 0.25)
+		sl.place_note(bubbles, sl.apply_env(pop, be), start, gain=rng.uniform(0.16, 0.30), loop=True)
+	bubbles = sl.echo_delay(bubbles, int(round(0.16 * SR)), feedback=0.25, wet=0.28, loop=True)
+
+	mixed = sl.mix_tracks(
+		[(rumble, 0.72), (surf, 0.68), (drone, 0.20), (bubbles, 0.42)],
+		target_len=n,
+		loop=True,
+	)
+	crushed = sl.bitcrush(mixed, hold_samples=3, bits=7)
+	cleaned = sl.hpf_dc(sl.lpf(crushed, 1450.0, loop=True), 24.0, loop=True)
+	return sl.normalize_peak(cleaned, 0.78)
+
+
+def sfx_ocean_bubbles() -> list[float]:
+	"""Pixel-crushed cluster of rising oceanic bubbles."""
+	n = int(round(0.88 * SR))
+	buf = sl.make_silence(n)
+	specs = [
+		(0.00, 240.0, 580.0, 0.08, 0.48),
+		(0.09, 320.0, 740.0, 0.09, 0.62),
+		(0.17, 290.0, 680.0, 0.07, 0.50),
+		(0.28, 410.0, 920.0, 0.09, 0.72),
+		(0.39, 360.0, 840.0, 0.08, 0.58),
+		(0.50, 480.0, 1120.0, 0.08, 0.68),
+		(0.60, 540.0, 1240.0, 0.07, 0.54),
+	]
+	for start_s, f0, f1, dur_s, gain in specs:
+		ln = int(round(dur_s * SR))
+		w = sl.sine_osc(lambda _i, t, a=f0, b=f1, d=dur_s: a + (b - a) * (1.0 - math.exp(-3.2 * t / d)), ln)
+		e = sl.adsr(ln, attack_s=0.003, decay_s=dur_s * 0.65, sustain=0.0, release_s=dur_s * 0.25)
+		sl.place_note(buf, sl.apply_env(w, e), int(round(start_s * SR)), gain=gain)
+	fizz = sl.lfsr_noise(n, rate_hz=4800.0, mode_short=False, seed=0xB1B2)
+	fe = sl.adsr(n, attack_s=0.04, decay_s=0.35, sustain=0.15, release_s=0.30)
+	sl.place_note(buf, sl.lpf(sl.apply_env(fizz, fe), 1100.0), 0, gain=0.14)
+	wet = sl.echo_delay(buf, int(round(0.13 * SR)), feedback=0.28, wet=0.30, loop=False)
+	crushed = sl.bitcrush(wet, hold_samples=2, bits=7)
+	return sl.normalize_peak(sl.hpf_dc(sl.lpf(crushed, 2500.0), 36.0), 0.82)
+
+
+def sfx_ocean_surge() -> list[float]:
+	"""Pixel-crushed deep current swell passing the submarine."""
+	n = int(round(1.65 * SR))
+	surf = sl.lfsr_noise(n, rate_hz=lambda _i, t: 1500.0 + 3800.0 * math.sin(math.pi * min(1.0, t / 1.65)), mode_short=False, seed=0xC441)
+	sub = sl.triangle_4bit(lambda _i, t: 46.0 + 24.0 * math.sin(math.pi * min(1.0, t / 1.65)), n)
+	es = sl.adsr(n, attack_s=0.45, decay_s=0.35, sustain=0.45, release_s=0.65)
+	mix = [0.65 * surf[i] * es[i] + 0.45 * sub[i] * es[i] for i in range(n)]
+	wet = sl.echo_delay(sl.lpf(mix, 950.0), int(round(0.18 * SR)), feedback=0.25, wet=0.26, loop=False)
+	crushed = sl.bitcrush(wet, hold_samples=3, bits=7)
+	return sl.normalize_peak(sl.hpf_dc(sl.lpf(crushed, 1450.0), 26.0), 0.80)
+
+
+def sfx_hull_creak() -> list[float]:
+	"""Pixel-crushed deep-oceanic pressure groan on the hull."""
+	n = int(round(1.40 * SR))
+	groan = sl.fm_bell(
+		lambda _i, t: 88.0 - 22.0 * math.sin(math.pi * min(1.0, t / 1.40)),
+		1.37,
+		2.1,
+		n,
+		mod_decay=1.6,
+	)
+	sub = sl.triangle_4bit(lambda _i, t: 62.0 - 14.0 * (t / 1.40), n)
+	tick = sl.lfsr_noise(n, rate_hz=2800.0, mode_short=True, seed=0x7C22)
+	eg = sl.adsr(n, attack_s=0.14, decay_s=0.45, sustain=0.42, release_s=0.55)
+	et = sl.adsr(n, attack_s=0.002, decay_s=0.05, sustain=0.0, release_s=0.03)
+	buf = [0.65 * groan[i] * eg[i] + 0.42 * sub[i] * eg[i] for i in range(n)]
+	sl.place_note(buf, [tick[i] * et[i] for i in range(n)], int(round(0.24 * SR)), gain=0.25)
+	wet = sl.echo_delay(buf, int(round(0.16 * SR)), feedback=0.30, wet=0.30, loop=False)
+	crushed = sl.bitcrush(wet, hold_samples=3, bits=7)
+	return sl.normalize_peak(sl.hpf_dc(sl.lpf(crushed, 1300.0), 26.0), 0.82)
+
+
+def sfx_turbine_hum() -> list[float]:
+	"""2.0 s seamless loop: pixel-crushed submarine propulsion turbine hum + blade cavitation."""
+	dur_s = 2.0
+	n = int(round(dur_s * SR))  # 44100 (divisible by 2 and 3)
+	fade = int(round(0.22 * SR))
+	tau = 2.0 * math.pi
+
+	# Integer-cycle motor harmonics (64 Hz = 128 cyc, 128 Hz = 256 cyc, 192 Hz = 384 cyc)
+	m_fund = sl.triangle_4bit(64.0, n)
+	m_oct = sl.sine_osc(128.0, n)
+	m_whine = sl.pulse_osc(192.0, n, duty=0.25)
+	# 16 Hz propeller blade chop (32 exact cycles in 2 s)
+	motor = [
+		(0.58 * m_fund[i] + 0.32 * m_oct[i] + 0.14 * m_whine[i])
+		* (0.76 + 0.24 * math.sin(tau * 16.0 * (i / SR)))
+		for i in range(n)
+	]
+
+	# Seamless cavitation water rush behind the blades
+	cav_raw = sl.lfsr_noise(n + fade, rate_hz=3600.0, mode_short=False, seed=0x2D49)
+	cav_wrap = sl.loop_wrap_crossfade(cav_raw, n, fade)
+	cav = sl.lpf(
+		[cav_wrap[i] * (0.80 + 0.20 * math.sin(tau * 16.0 * (i / SR))) for i in range(n)],
+		820.0,
+		loop=True,
+	)
+
+	mixed = sl.mix_tracks([(motor, 0.72), (cav, 0.36)], target_len=n, loop=True)
+	crushed = sl.bitcrush(mixed, hold_samples=2, bits=8)
+	cleaned = sl.hpf_dc(sl.lpf(crushed, 1350.0, loop=True), 25.0, loop=True)
+	return sl.normalize_peak(cleaned, 0.80)
+
+
+def sfx_turbine_boost() -> list[float]:
+	"""2.0 s seamless loop: high-RPM pixel-crushed boost / plunge cavitation turbine roar."""
+	dur_s = 2.0
+	n = int(round(dur_s * SR))  # 44100
+	fade = int(round(0.22 * SR))
+	tau = 2.0 * math.pi
+
+	# Higher-RPM integer-cycle harmonics (112 Hz = 224 cyc, 224 Hz = 448 cyc, 336 Hz = 672 cyc)
+	t1 = sl.triangle_4bit(112.0, n)
+	t2 = sl.pulse_osc(224.0, n, duty=0.25)
+	t3 = sl.sine_osc(336.0, n)
+	# 24 Hz rapid impeller pulse (48 exact cycles)
+	rotor = [
+		(0.50 * t1[i] + 0.34 * t2[i] + 0.22 * t3[i])
+		* (0.72 + 0.28 * math.sin(tau * 24.0 * (i / SR)))
+		for i in range(n)
+	]
+
+	# Heavy crushed cavitation wake
+	wake_raw = sl.lfsr_noise(n + fade, rate_hz=7200.0, mode_short=False, seed=0x9B17)
+	wake_wrap = sl.loop_wrap_crossfade(wake_raw, n, fade)
+	wake = sl.lpf(
+		[wake_wrap[i] * (0.78 + 0.22 * math.sin(tau * 24.0 * (i / SR))) for i in range(n)],
+		1950.0,
+		loop=True,
+	)
+
+	mixed = sl.mix_tracks([(rotor, 0.62), (wake, 0.56)], target_len=n, loop=True)
+	crushed = sl.bitcrush(mixed, hold_samples=2, bits=7)
+	cleaned = sl.hpf_dc(sl.lpf(crushed, 2200.0, loop=True), 28.0, loop=True)
+	return sl.normalize_peak(cleaned, 0.84)
+
+
+def sfx_sonic_pulse() -> list[float]:
+	"""Pixel-crushed radial AoE sonic concussive shockwave."""
+	n = int(round(0.42 * SR))
+	thump = sl.triangle_4bit(lambda _i, t: 54.0 + 185.0 * math.exp(-16.0 * t), n)
+	ring = sl.fm_bell(lambda _i, t: 380.0 - 210.0 * (t / 0.42), 1.5, 2.4, n, mod_decay=5.5)
+	shimmer = sl.pulse_osc(lambda _i, t: 620.0 * math.exp(-3.8 * t), n, duty=0.125)
+	burst = sl.lfsr_noise(n, rate_hz=lambda _i, t: 8200.0 * math.exp(-6.0 * t), mode_short=True, seed=0x4E81)
+	et = sl.adsr(n, attack_s=0.002, decay_s=0.18, sustain=0.04, release_s=0.14)
+	er = sl.adsr(n, attack_s=0.004, decay_s=0.22, sustain=0.10, release_s=0.16)
+	eb = sl.adsr(n, attack_s=0.001, decay_s=0.07, sustain=0.0, release_s=0.04)
+	mix = [
+		0.72 * thump[i] * et[i] + 0.58 * ring[i] * er[i] + 0.26 * shimmer[i] * er[i] + 0.34 * burst[i] * eb[i]
+		for i in range(n)
+	]
+	wet = sl.echo_delay(mix, int(round(0.11 * SR)), feedback=0.26, wet=0.26, loop=False)
+	crushed = sl.bitcrush(wet, hold_samples=2, bits=7)
+	return sl.normalize_peak(sl.hpf_dc(sl.lpf(crushed, 2800.0), 28.0), 0.86)
+
+
 def main() -> int:
 	root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 	music_dir = os.path.join(root, "audio", "music")
@@ -810,6 +1084,16 @@ def main() -> int:
 		("up_current.wav", sfx_up_current),
 		("laser_pulse.wav", sfx_laser_pulse),
 		("crystal_drop.wav", sfx_crystal_drop),
+		("whale_call_1.wav", sfx_whale_call_1),
+		("whale_call_2.wav", sfx_whale_call_2),
+		("whale_call_deep.wav", sfx_whale_call_deep),
+		("ocean_bed.wav", sfx_ocean_bed),
+		("ocean_bubbles.wav", sfx_ocean_bubbles),
+		("ocean_surge.wav", sfx_ocean_surge),
+		("hull_creak.wav", sfx_hull_creak),
+		("turbine_hum.wav", sfx_turbine_hum),
+		("turbine_boost.wav", sfx_turbine_boost),
+		("sonic_pulse.wav", sfx_sonic_pulse),
 	]
 
 	print("=== Fractal Diver Audio M3 Verification Report ===")

@@ -305,6 +305,7 @@ func _draw() -> void:
 	var rect := Rect2(20.0, vs.y - PANEL_H - 20.0, PANEL_W, PANEL_H)
 	var border_col := Palette.AMBER if _step_flash_t > 0.0 else Color(Palette.TEAL, 0.72)
 	draw_rect(rect, Color(Palette.NAVY, 0.90), true)
+	UiText.draw_window_bg(self, rect)
 	draw_rect(rect, border_col, false, 1.5)
 
 	# Header bar.
@@ -375,6 +376,7 @@ func _draw_completion_toast(vs: Vector2) -> void:
 	var alpha := clampf(_done_t / 0.8, 0.0, 1.0)
 	var r := Rect2(20.0, vs.y - 66.0, 440.0, 46.0)
 	draw_rect(r, Color(Palette.NAVY, 0.90 * alpha), true)
+	UiText.draw_window_bg(self, r, UiText.WINDOW_BG_OPACITY * alpha)
 	draw_rect(r, Color(Palette.AMBER, 0.85 * alpha), false, 1.5)
 	draw_string(_font, Vector2(r.position.x + 14.0, r.position.y + 28.0),
 			_done_msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(Palette.AMBER, alpha))

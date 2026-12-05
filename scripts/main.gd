@@ -352,6 +352,11 @@ func _on_descent_finished(target_tier: int, target_sublevel: int, lane: int, sur
 	sub.position = arrival
 	sub.set("velocity", Vector2.ZERO)
 	deposits.call("regenerate")
+	Game.add_xp(50 * target_tier if clean else 30 * target_tier, "descent")
+	if bool(descent_mode.get("warden_breached")):
+		Game.add_xp(120 * target_tier, "warden_clear")
+		if loot_drops and loot_drops.has_method("spawn_module"):
+			loot_drops.call("spawn_module", sub.position + Vector2(64.0, 0.0), target_tier, "rare", false)
 	if clean:
 		Game.qbits += 50 * target_tier
 		Game.qbits_changed.emit(Game.qbits)

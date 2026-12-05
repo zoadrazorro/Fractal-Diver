@@ -10,6 +10,9 @@ const AgentSystemScript := preload("res://scripts/quests/agent_system.gd")
 const DESPAWN_DIST := 2650.0
 const DEFAULT_HIT_RADIUS := 16.0
 const SUB_HIT_RADIUS := 16.0
+const ENEMY_AFFIXES := ["Swift", "Brutal", "Shell-Plated", "Branching", "Vampiric", "Charge-Burn"]
+const UNIQUE_ADJECTIVES := ["Gnarled", "Abyssal", "Echoing", "Trenchborn", "Phase-Bent", "Recursive"]
+const UNIQUE_EPITHETS := ["the Unbending", "the Cold", "the Sharp", "the Mirror-Eye", "the Endless"]
 
 var sub: Node2D
 var lock: Node
@@ -17,6 +20,7 @@ var loot_drops: Node2D
 var enemies: Array[Dictionary] = []
 var projectiles: Array[Dictionary] = []
 var _ambient_t := 5.0
+var _step_entity_ref: Dictionary = {}
 
 
 func _ready() -> void:
@@ -115,6 +119,53 @@ func spawn_near(center: Vector2, n: int) -> void:
 		enemies.append(_make_entity(pos, t))
 
 
+## Spawn a Champion pack or Named Unique enemy with GDD §14.9 mods & loot multipliers.
+func spawn_variant(center: Vector2, rarity: String, count: int = 1) -> Array[Dictionary]:
+	var t := active_tier()
+	var dist_range := spawn_dist_range()
+	var station_safe_r := Game.STATION_COVE_M * Game.PX * 1.15
+	var anchor := _pick_open_spawn(center, dist_range, station_safe_r)
+	var pack_affix := str(ENEMY_AFFIXES[randi() % ENEMY_AFFIXES.size()])
+	var out: Array[Dictionary] = []
+	var n := maxi(1, count)
+	for i in n:
+		var pos := anchor + Vector2(randf_range(-56.0, 56.0), randf_range(-56.0, 56.0))
+		var e := _make_entity(pos, t)
+		if rarity == "champion":
+			_apply_variant_mods(e, "champion", t, [pack_affix])
+		elif rarity == "unique":
+			var pool := ENEMY_AFFIXES.duplicate()
+			pool.shuffle()
+			_apply_variant_mods(e, "unique", t, [str(pool[0]), str(pool[1])])
+		enemies.append(e)
+		out.append(e)
+	return out
+
+
+func _apply_variant_mods(e: Dictionary, rarity: String, tier: int, affixes: Array) -> void:
+	if str(e.get("kind", "")) == "circle_fish":
+		return
+	var aff_list: Array[String] = []
+	for a in affixes:
+		aff_list.append(str(a))
+	e["rarity"] = rarity
+	e["affixes"] = aff_list
+	var hp_mult := 1.75 if rarity == "champion" else 3.1
+	var dmg_mult := 1.25 if rarity == "champion" else 1.45
+	if "Brutal" in aff_list:
+		dmg_mult *= 1.30
+	e["hp"] = float(e.get("hp", scaled_hp(tier))) * hp_mult
+	e["max_hp"] = float(e.get("max_hp", scaled_hp(tier))) * hp_mult
+	e["dmg_mult"] = dmg_mult
+	var base_name := enemy_id().replace("_", " ").capitalize()
+	if rarity == "champion":
+		e["variant_name"] = "Champion %s" % base_name
+	elif rarity == "unique":
+		var adj := str(UNIQUE_ADJECTIVES[randi() % UNIQUE_ADJECTIVES.size()])
+		var epi := str(UNIQUE_EPITHETS[randi() % UNIQUE_EPITHETS.size()])
+		e["variant_name"] = "%s %s %s" % [adj, base_name, epi]
+
+
 func nearest(at: Vector2, max_dist: float) -> Dictionary:
 	var best: Dictionary = {}
 	var bd := max_dist
@@ -135,12 +186,32 @@ func damage_area(at: Vector2, radius: float, amount: float) -> int:
 			continue
 		var eff_r := radius + float(e.get("hit_radius", hit_radius()))
 		if at.distance_to(e.pos) <= eff_r:
-			e.hp -= amount
+			var eff_dmg := amount
+			var aff: Array = e.get("affixes", [])
+			if "Shell-Plated" in aff:
+				eff_dmg *= 0.75
+			e.hp -= eff_dmg
 			e.hit = 0.16
-			_on_damaged(e, amount)
+			_on_damaged(e, eff_dmg)
 			if e.hp <= 0.0:
 				kills += 1
 	return kills
+
+
+## Stun enemies within `radius` of `at` for `duration` seconds; returns count stunned.
+func stun_area(at: Vector2, radius: float, duration: float) -> int:
+	if duration <= 0.0:
+		return 0
+	var count := 0
+	for e in enemies:
+		if float(e.get("hp", 0.0)) <= 0.0:
+			continue
+		var eff_r := radius + float(e.get("hit_radius", hit_radius()))
+		if at.distance_to(e.pos) <= eff_r:
+			e["stun_t"] = maxf(float(e.get("stun_t", 0.0)), duration)
+			e["hit"] = maxf(float(e.get("hit", 0.0)), 0.14)
+			count += 1
+	return count
 
 
 func _pick_open_spawn(center: Vector2, dist_range: Vector2, station_safe_r: float) -> Vector2:
@@ -165,9 +236,14 @@ func _make_entity(pos: Vector2, tier: int) -> Dictionary:
 		"hit_radius": hit_radius(),
 		"phase": randf() * TAU,
 		"hit": 0.0,
+		"stun_t": 0.0,
 		"cd": randf_range(0.6, 1.6),
 		"state": "idle",
 		"state_t": 0.0,
+		"rarity": "normal",
+		"affixes": [],
+		"dmg_mult": 1.0,
+		"variant_name": "",
 	}
 
 
@@ -181,7 +257,18 @@ func _on_killed(_e: Dictionary) -> void:
 
 func _record_kill_and_loot(e: Dictionary, tier: int) -> void:
 	var eid := enemy_id()
+	var rarity := str(e.get("rarity", "normal"))
 	AgentSystemScript.record_event("kill_hostile", 1)
+	if eid == "apollonian_grouper" and str(e.get("kind", "")) != "circle_fish":
+		Game.add_xp(110 * tier, "kill_grouper")
+	elif str(e.get("kind", "")) == "circle_fish":
+		Game.add_xp(10 * tier, "kill_minion")
+	elif rarity == "unique":
+		Game.add_xp(135 * tier, "kill_unique")
+	elif rarity == "champion":
+		Game.add_xp(60 * tier, "kill_champion")
+	else:
+		Game.add_xp(24 * tier, "kill_" + eid)
 	if eid == "cantor_jelly" and not bool(e.get("is_fragment", false)):
 		AgentSystemScript.record_event("kill_jelly", 1)
 	elif eid == "apollonian_grouper" and str(e.get("kind", "")) != "circle_fish":
@@ -191,7 +278,18 @@ func _record_kill_and_loot(e: Dictionary, tier: int) -> void:
 	if eid == "apollonian_grouper" and str(e.get("kind", "")) != "circle_fish":
 		loot_drops.call("spawn_qbits", e.pos, 26 + tier * 10)
 		loot_drops.call("spawn_crystal", e.pos, tier, 1)
-		loot_drops.call("spawn_module", e.pos, tier, "uncommon", false)
+		loot_drops.call("spawn_module", e.pos, tier, "uncommon", false, "uncommon")
+		return
+	if rarity == "unique":
+		loot_drops.call("spawn_qbits", e.pos, randi_range(18, 32) * tier)
+		loot_drops.call("spawn_module", e.pos, tier, "", false, "magic")
+		if Depth.current_sublevel >= 2 or tier >= 2 or randf() < 0.45:
+			loot_drops.call("spawn_crystal", e.pos, tier, 1)
+		return
+	if rarity == "champion":
+		loot_drops.call("spawn_qbits", e.pos, randi_range(9, 18) * tier)
+		if LootDrops.roll(0.85):
+			loot_drops.call("spawn_module", e.pos, tier, "", false, "uncommon")
 		return
 	if LootDrops.roll(0.55):
 		loot_drops.call("spawn_qbits", e.pos, randi_range(5, 12) * tier)
@@ -212,7 +310,16 @@ func _process(delta: float) -> void:
 			_ambient_t = ambient_interval()
 			var cap := count_cap(tier)
 			if enemies.size() < cap:
-				spawn_near(sub.position, 1)
+				var deep_zone := Depth.current_sublevel >= 2 or tier >= 2
+				var r_var := randf()
+				var u_ch := 0.08 if deep_zone else 0.03
+				var c_ch := 0.20 if deep_zone else 0.10
+				if enemy_id() != "apollonian_grouper" and r_var < u_ch:
+					spawn_variant(sub.position, "unique", 1)
+				elif enemy_id() != "apollonian_grouper" and r_var < u_ch + c_ch and cap - enemies.size() >= 2:
+					spawn_variant(sub.position, "champion", mini(3, cap - enemies.size()))
+				else:
+					spawn_near(sub.position, 1)
 
 	for i in range(enemies.size() - 1, -1, -1):
 		var e: Dictionary = enemies[i]
@@ -227,8 +334,22 @@ func _process(delta: float) -> void:
 		if sub.position.distance_to(e.pos) > DESPAWN_DIST:
 			enemies.remove_at(i)
 			continue
-		if not _step_entity(e, delta, tier):
-			enemies.remove_at(i)
+		var stun_t := float(e.get("stun_t", 0.0))
+		if stun_t > 0.0:
+			e["stun_t"] = maxf(0.0, stun_t - delta)
+			e.vel = (e.vel as Vector2).lerp(Vector2.ZERO, 1.0 - exp(-8.0 * delta))
+			e.pos = _advect_move(e.pos, e.vel, delta, true)
+			if e.has("segments"):
+				_relax_stunned_segments(e, delta)
+		else:
+			_step_entity_ref = e
+			var alive := _step_entity(e, delta, tier)
+			_step_entity_ref = {}
+			if not alive:
+				enemies.remove_at(i)
+				continue
+			if "Swift" in (e.get("affixes", []) as Array):
+				e.pos = _advect_move(e.pos, (e.vel as Vector2) * 0.35, delta, true)
 
 	_step_projectiles(delta)
 	queue_redraw()
@@ -236,6 +357,20 @@ func _process(delta: float) -> void:
 
 func _step_entity(_e: Dictionary, _delta: float, _tier: int) -> bool:
 	return true
+
+
+func _relax_stunned_segments(e: Dictionary, delta: float) -> void:
+	var segs: Array = e.get("segments", [])
+	if segs.size() < 2:
+		return
+	segs[0] = e.pos
+	for j in range(1, segs.size()):
+		var prev: Vector2 = segs[j - 1]
+		var cur: Vector2 = segs[j] + Depth.flow_at(segs[j]) * 10.0 * delta
+		var diff := cur - prev
+		var d := diff.length()
+		if d > 0.001:
+			segs[j] = prev + (diff / d) * 14.0
 
 
 func _step_projectiles(delta: float) -> void:
@@ -289,15 +424,32 @@ func _advect_move(pos: Vector2, vel: Vector2, delta: float, avoid_reef: bool = t
 func _damage_sub(amount: float, sfx: String = "krill_bite") -> void:
 	if not sub or Game.docked:
 		return
-	sub.call("take_damage", amount, enemy_id())
+	var eff_amt := amount * float(_step_entity_ref.get("dmg_mult", 1.0))
+	var aff: Array = _step_entity_ref.get("affixes", [])
+	if "Vampiric" in aff and not _step_entity_ref.is_empty():
+		var mhp := float(_step_entity_ref.get("max_hp", 20.0))
+		_step_entity_ref["hp"] = minf(mhp, float(_step_entity_ref.get("hp", mhp)) + mhp * 0.12)
+	if "Charge-Burn" in aff and sub.has_method("consume_charge"):
+		sub.call("consume_charge", 10.0)
+	sub.call("take_damage", eff_amt, enemy_id())
 	Audio.play_sfx(sfx, 0.06, -1.5)
 
 
 func _spawn_projectile(pos: Vector2, vel: Vector2, dmg: float, life: float, radius: float, kind: String, col: Color) -> void:
+	var eff_dmg := dmg * float(_step_entity_ref.get("dmg_mult", 1.0))
+	var aff: Array = _step_entity_ref.get("affixes", [])
+	if "Branching" in aff and kind != "ring":
+		for ang: float in [-0.20, 0.20]:
+			var v2 := vel.rotated(ang)
+			projectiles.append({
+				"pos": pos, "vel": v2, "dmg": eff_dmg * 0.72, "life": life, "max_life": life,
+				"radius": radius, "kind": kind, "rot": v2.angle() if v2.length_squared() > 1e-4 else 0.0, "col": col,
+			})
+		return
 	projectiles.append({
 		"pos": pos,
 		"vel": vel,
-		"dmg": dmg,
+		"dmg": eff_dmg,
 		"life": life,
 		"max_life": life,
 		"radius": radius,
@@ -313,7 +465,37 @@ func _draw() -> void:
 	for p in projectiles:
 		_draw_projectile(p)
 	for e in enemies:
+		_draw_variant_outline(e)
 		_draw_entity(e)
+		if float(e.get("stun_t", 0.0)) > 0.0:
+			_draw_stun_halo(e)
+
+
+func _draw_variant_outline(e: Dictionary) -> void:
+	var rar := str(e.get("rarity", "normal"))
+	if rar != "champion" and rar != "unique":
+		return
+	var pos: Vector2 = e.pos
+	var r := float(e.get("hit_radius", hit_radius())) + 7.0
+	var col := Color(0.31, 0.70, 1.0, 0.88) if rar == "champion" else Color(1.0, 0.82, 0.25, 0.94)
+	draw_arc(pos, r, 0.0, TAU, 24, col, 1.8, true)
+	if rar == "unique":
+		draw_arc(pos, r + 4.5, Depth.time * 0.8, Depth.time * 0.8 + PI * 1.4, 18, Color(Palette.AMBER, 0.7), 1.3, true)
+	var font := Palette.mono_font
+	if font != null:
+		var lbl := str(e.get("variant_name", rar.to_upper()))
+		var affs: Array = e.get("affixes", [])
+		if not affs.is_empty():
+			lbl += " [%s]" % "/".join(affs)
+		draw_string(font, pos + Vector2(-56.0, -r - 8.0), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
+
+
+func _draw_stun_halo(e: Dictionary) -> void:
+	var pos: Vector2 = e.pos
+	var r := float(e.get("hit_radius", hit_radius())) + 8.0 + 3.0 * sin(Depth.time * 16.0)
+	for s in 4:
+		var a0 := Depth.time * 3.5 + TAU * float(s) / 4.0
+		draw_arc(pos, r, a0, a0 + TAU * 0.14, 6, Color(Palette.FOAM, 0.85), 1.4, true)
 
 
 func _draw_entity(_e: Dictionary) -> void:

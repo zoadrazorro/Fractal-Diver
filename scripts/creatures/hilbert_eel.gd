@@ -78,6 +78,28 @@ func damage_area(at: Vector2, radius: float, amount: float) -> int:
 	return kills
 
 
+func stun_area(at: Vector2, radius: float, duration: float) -> int:
+	if duration <= 0.0:
+		return 0
+	var count := 0
+	for e in enemies:
+		if float(e.get("hp", 0.0)) <= 0.0:
+			continue
+		var hit_head := at.distance_to(e.pos) <= radius + float(e.get("hit_radius", hit_radius()))
+		var hit_body := false
+		if not hit_head:
+			var segs: Array = e.get("segments", [])
+			for j in range(1, segs.size()):
+				if at.distance_to(segs[j] as Vector2) <= radius + 10.0:
+					hit_body = true
+					break
+		if hit_head or hit_body:
+			e["stun_t"] = maxf(float(e.get("stun_t", 0.0)), duration)
+			e["hit"] = maxf(float(e.get("hit", 0.0)), 0.14)
+			count += 1
+	return count
+
+
 func _step_entity(e: Dictionary, delta: float, tier: int) -> bool:
 	e.phase = float(e.phase) + delta * 5.2
 	e.cd = maxf(0.0, float(e.cd) - delta)

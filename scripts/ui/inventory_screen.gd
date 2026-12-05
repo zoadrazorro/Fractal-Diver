@@ -18,6 +18,8 @@ var blocked_nodes: Array[Control] = []
 
 var _paused_by_me := false
 var _scroll := 0
+var _scrolls: Dictionary = {}
+var _scroll_zones: Array[Dictionary] = []
 var _flash := ""
 var _col_split := 0.0   # x where the right column starts (set each _draw)
 var _right_x := 0.0     # right edge of the content
@@ -31,6 +33,11 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_font = Palette.mono_font
 	visible = false
+
+
+func _process(_delta: float) -> void:
+	if visible:
+		queue_redraw()
 
 
 func _is_blocked() -> bool:
@@ -54,6 +61,7 @@ func open() -> void:
 		return
 	_flash = ""
 	_scroll = 0
+	_scrolls.clear()
 	visible = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -124,17 +132,14 @@ func _identify_first_unidentified() -> void:
 func _gui_input(event: InputEvent) -> void:
 	if not visible:
 		return
+	if UiText.handle_wheel_zones(event, _scroll_zones, _scrolls):
+		_scroll = int(_scrolls.get("inv_stored", _scroll))
+		queue_redraw()
+		accept_event()
+		return
 	if event is InputEventMouseButton and event.pressed:
 		var mb := event as InputEventMouseButton
-		if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_scroll = maxi(0, _scroll - 1)
-			queue_redraw()
-			accept_event()
-		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_scroll = mini(maxi(0, Game.stored_modules.size() - MAX_ROWS), _scroll + 1)
-			queue_redraw()
-			accept_event()
-		elif mb.button_index == MOUSE_BUTTON_LEFT:
+		if mb.button_index == MOUSE_BUTTON_LEFT:
 			for act in _click_actions:
 				var r: Rect2 = act.rect
 				if r.has_point(mb.position):
@@ -160,8 +165,10 @@ func _input(event: InputEvent) -> void:
 			close()
 		elif event.is_action_pressed("menu_up"):
 			_scroll = maxi(0, _scroll - 1)
+			_scrolls["inv_stored"] = _scroll
 		elif event.is_action_pressed("menu_down"):
 			_scroll = mini(maxi(0, Game.stored_modules.size() - MAX_ROWS), _scroll + 1)
+			_scrolls["inv_stored"] = _scroll
 		elif event.is_action_pressed("identify"):
 			_identify_first_unidentified()
 		elif event.is_action_pressed("use_charge_cell"):
@@ -184,6 +191,7 @@ func _draw() -> void:
 	if not visible:
 		return
 	_click_actions.clear()
+	_scroll_zones.clear()
 	var vs := get_viewport_rect().size
 	draw_rect(Rect2(Vector2.ZERO, vs), Color(Palette.NAVY_DEEP, 0.88), true)
 
@@ -193,6 +201,7 @@ func _draw() -> void:
 	var oy := (vs.y - h) * 0.5
 	var frame := Rect2(ox, oy, w, h)
 	draw_rect(frame, Color(Palette.NAVY, 0.95), true)
+	UiText.draw_window_bg(self, frame)
 	draw_rect(frame, Palette.TEAL, false, 1.5)
 
 	var x := ox + 24.0
@@ -240,38 +249,63 @@ func _draw() -> void:
 	ly += 26.0 + 24.0   # button height, then the next header's baseline
 
 	# Owned Lemmas breakdown.
-	_txt(Vector2(x, ly), "SOCKET LEMMAS (%d):" % Game.stored_lemmas.size(), 14, Palette.TEAL)
+	var lemma_hdr_y := ly
 	ly += 18.0
 	if Game.stored_lemmas.is_empty():
+		_txt(Vector2(x, lemma_hdr_y), "SOCKET LEMMAS (%d):" % Game.stored_lemmas.size(), 14, Palette.TEAL)
 		_txt(Vector2(x + 8.0, ly), "None — buy on Market or craft in Fabricator.", 12, Color(Palette.FOAM, 0.5))
 		ly += 18.0
 	else:
 		var counts := {}
 		for lid in Game.stored_lemmas:
 			counts[lid] = int(counts.get(lid, 0)) + 1
-		for lid in counts:
+		var lemma_keys := counts.keys()
+		var vis_l := 5
+		var ls0 := UiText.clamp_scroll(int(_scrolls.get("inv_lemmas", 0)), lemma_keys.size(), vis_l)
+		_scrolls["inv_lemmas"] = ls0
+		var l_rect := Rect2(x, ly - 12.0, left_w, float(mini(vis_l, lemma_keys.size())) * 17.0 + 4.0)
+		_scroll_zones.append({"rect": l_rect, "key": "inv_lemmas", "total": lemma_keys.size(), "visible": vis_l})
+		var l_tag := " [%d-%d/%d]" % [ls0 + 1, mini(lemma_keys.size(), ls0 + vis_l), lemma_keys.size()] if lemma_keys.size() > vis_l else ""
+		_txt(Vector2(x, lemma_hdr_y), "SOCKET LEMMAS (%d)%s:" % [Game.stored_lemmas.size(), l_tag], 14, Palette.TEAL)
+		for li in range(ls0, mini(lemma_keys.size(), ls0 + vis_l)):
+			var lid: Variant = lemma_keys[li]
 			var sp: Dictionary = LootGenScript.LEMMA_SPECS.get(lid, {})
 			_txt(Vector2(x + 8.0, ly), "[%s] %s x%d (%s)" % [str(sp.get("code", "+")), str(sp.get("name", lid)), int(counts[lid]), str(sp.get("desc", ""))],
 					12, Palette.AMBER)
 			ly += 17.0
+		UiText.draw_scrollbar(self, l_rect, ls0, lemma_keys.size(), vis_l, Palette.TEAL)
 
 	ly += 10.0
 	var bp_str := ", ".join(Game.bound_blueprints) if not Game.bound_blueprints.is_empty() else "none yet"
-	ly = UiText.draw_wrapped(self, _font, Vector2(x, ly), "BOUND BLUEPRINTS: " + bp_str, _col_split - 18.0 - x,
-			12, Color(Palette.TEAL, 0.85), 16.0, 3) + 2.0
+	var bp_res := UiText.draw_wrapped_scrolled(self, _font, Vector2(x, ly), "BOUND BLUEPRINTS: " + bp_str,
+			_col_split - 18.0 - x, 12, Color(Palette.TEAL, 0.85), 16.0, 3, int(_scrolls.get("inv_blueprints", 0)), Palette.TEAL)
+	_scrolls["inv_blueprints"] = int(bp_res.scroll)
+	_scroll_zones.append({
+		"rect": Rect2(x, ly - 12.0, _col_split - 18.0 - x, 48.0),
+		"key": "inv_blueprints", "total": int(bp_res.total_lines), "visible": 3,
+	})
+	ly = float(bp_res.bottom_y) + 2.0
 	_txt(Vector2(x, ly), "OWNED HULLS: " + ", ".join(Game.owned_hulls), 12, Color(Palette.FOAM, 0.8))
 
 	# Right column: Fitted Modules + Stored Module Vault.
 	var rx := x + left_w + 26.0
 	var rw := frame.end.x - rx - 24.0
 	var ry := y
-	_txt(Vector2(rx, ry), "CURRENTLY FITTED (%d) — Safe on normal Abyss death:" % Game.fitted_modules.size(), 14, Palette.TEAL)
+	var fit_hdr_y := ry
 	ry += 20.0
 	if Game.fitted_modules.is_empty():
+		_txt(Vector2(rx, fit_hdr_y), "CURRENTLY FITTED (%d) — Safe on normal Abyss death:" % Game.fitted_modules.size(), 14, Palette.TEAL)
 		_txt(Vector2(rx + 8.0, ry), "No extra modules fitted (manage at Station Hangar).", 12, Color(Palette.FOAM, 0.5))
 		ry += 20.0
 	else:
-		for i in Game.fitted_modules.size():
+		var vis_f := 5
+		var fs0 := UiText.clamp_scroll(int(_scrolls.get("inv_fitted", 0)), Game.fitted_modules.size(), vis_f)
+		_scrolls["inv_fitted"] = fs0
+		var f_rect := Rect2(rx, ry - 13.0, rw, float(mini(vis_f, Game.fitted_modules.size())) * 19.0 + 4.0)
+		_scroll_zones.append({"rect": f_rect, "key": "inv_fitted", "total": Game.fitted_modules.size(), "visible": vis_f})
+		var f_tag := " [%d-%d/%d · Wheel]" % [fs0 + 1, mini(Game.fitted_modules.size(), fs0 + vis_f), Game.fitted_modules.size()] if Game.fitted_modules.size() > vis_f else ""
+		_txt(Vector2(rx, fit_hdr_y), "CURRENTLY FITTED (%d)%s — Safe on normal Abyss death:" % [Game.fitted_modules.size(), f_tag], 14, Palette.TEAL)
+		for i in range(fs0, mini(Game.fitted_modules.size(), fs0 + vis_f)):
 			var label := Game.fitted_modules[i]
 			var col := Palette.FOAM
 			if i < Game.fitted_items.size():
@@ -280,19 +314,29 @@ func _draw() -> void:
 				col = LootGenScript.rarity_color(str(fi.get("rarity", "standard")))
 			_txt(Vector2(rx + 8.0, ry), "• " + label, 13, col)
 			ry += 19.0
+		UiText.draw_scrollbar(self, f_rect, fs0, Game.fitted_modules.size(), vis_f, Palette.TEAL)
 
 	ry += 14.0
-	_txt(Vector2(rx, ry), "MODULE STORAGE VAULT (%d)  [UP/DOWN or Wheel to scroll]:" % Game.stored_modules.size(), 14, Palette.AMBER)
+	var sto_hdr_y := ry
 	ry += 22.0
 	if Game.stored_modules.is_empty():
+		_txt(Vector2(rx, sto_hdr_y), "MODULE STORAGE VAULT (%d)  [UP/DOWN or Wheel to scroll]:" % Game.stored_modules.size(), 14, Palette.AMBER)
 		_txt(Vector2(rx + 8.0, ry), "Vault empty — collect drops or buy/craft at Station.", 13, Color(Palette.FOAM, 0.55))
 	else:
-		var end_i := mini(Game.stored_modules.size(), _scroll + MAX_ROWS)
+		var vis_st := clampi(floori((frame.end.y - 76.0 - ry) / 44.0), 3, MAX_ROWS)
+		_scroll = UiText.clamp_scroll(_scroll, Game.stored_modules.size(), vis_st)
+		_scrolls["inv_stored"] = _scroll
+		var st_rect := Rect2(rx, ry - 14.0, rw, float(mini(vis_st, Game.stored_modules.size())) * 44.0)
+		_scroll_zones.append({"rect": st_rect, "key": "inv_stored", "total": Game.stored_modules.size(), "visible": vis_st})
+		var st_tag := " [%d-%d/%d]" % [_scroll + 1, mini(Game.stored_modules.size(), _scroll + vis_st), Game.stored_modules.size()] if Game.stored_modules.size() > vis_st else ""
+		_txt(Vector2(rx, sto_hdr_y), "MODULE STORAGE VAULT (%d)%s  [UP/DOWN or Wheel]:" % [Game.stored_modules.size(), st_tag], 14, Palette.AMBER)
+		var end_i := mini(Game.stored_modules.size(), _scroll + vis_st)
+		var item_w := rw - 10.0
 		for idx in range(_scroll, end_i):
 			var sm := Game.stored_modules[idx]
 			var is_id := bool(sm.get("identified", true))
 			var rcol := LootGenScript.rarity_color(str(sm.get("rarity", "standard")))
-			var box := Rect2(rx, ry - 14.0, rw - (110.0 if not is_id else 0.0), 38.0)
+			var box := Rect2(rx, ry - 14.0, item_w - (110.0 if not is_id else 0.0), 38.0)
 			draw_rect(box, Color(Palette.NAVY_DEEP, 0.72), true)
 			draw_rect(box, Color(rcol, 0.45), false, 1.0)
 			_txt(Vector2(rx + 8.0, ry + 2.0), LootGenScript.display_name(sm), 13, rcol)
@@ -302,6 +346,7 @@ func _draw() -> void:
 				var idx_ref := idx
 				_add_button(Rect2(box.end.x + 8.0, box.position.y + 4.0, 100.0, 28.0), "[IDENTIFY]", Palette.AMBER, func() -> void: _identify_item_at(idx_ref))
 			ry += 44.0
+		UiText.draw_scrollbar(self, st_rect, _scroll, Game.stored_modules.size(), vis_st, Palette.AMBER)
 
 	if _flash != "":
 		UiText.draw_wrapped(self, _font, Vector2(x, frame.end.y - 62.0), _flash, _right_x - x, 14, Palette.AMBER, 18.0, 2)

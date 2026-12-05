@@ -61,7 +61,12 @@ func _tier_in_cycle() -> int:
 
 func band_width() -> float:
 	var base: float = BAND_BY_CYCLE[_tier_in_cycle() - 1]
-	return base * (1.35 if Game.upgrade == "drill2" else 1.0)
+	var sync_mult := 1.0
+	if sub:
+		var fit: Variant = sub.get("fitting")
+		if fit != null and fit.get("pilot_lock_band_mult") != null:
+			sync_mult = float(fit.get("pilot_lock_band_mult"))
+	return base * (1.35 if Game.upgrade == "drill2" else 1.0) * sync_mult
 
 
 func fill_rate() -> float:
@@ -290,6 +295,7 @@ func _draw() -> void:
 	var noise_k := clampf((noise_s - 0.8) / 5.5, 0.0, 1.0)
 	var pulse := 0.5 + 0.5 * sin(Depth.time * (5.0 + noise_k * 7.0))
 	draw_rect(panel, Color(Palette.NAVY, 0.82))
+	UiText.draw_window_bg(self, panel)
 	if noise_k > 0.01:
 		draw_rect(panel, Color(Palette.AMBER, 0.05 * noise_k * pulse))
 		var wave := fmod(Depth.time * (0.85 + noise_k * 1.15), 1.0)

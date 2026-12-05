@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/fitting/module_def.gd" id="1_sonic"]
+
+[resource]
+script = ExtResource("1_sonic")
+id = "sonic_emitter"
+name = "Sonic Emitter"
+slot = "high"
+stack_group = "sonic_weapon"
+pg = 10.0
+logic = 10.0
+charge_cost = 10.0
+rating = 1
+weapon_dmg_bonus = 0.05
+aoe_radius = 230.0
+stun_duration = 0.9
+desc = "Sonic Weapon (All Tiers). Emits a radial AoE pulse that stunlocks enemies based on its stats."

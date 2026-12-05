@@ -39,6 +39,11 @@ func _ready() -> void:
 	open_menu()
 
 
+func _process(_delta: float) -> void:
+	if active:
+		queue_redraw()
+
+
 func open_menu() -> void:
 	active = true
 	visible = true
@@ -198,6 +203,7 @@ func _draw() -> void:
 	var oy := (vs.y - panel_h) * 0.5
 	var frame := Rect2(ox, oy, panel_w, panel_h)
 	draw_rect(frame, Color(Palette.NAVY, 0.94), true)
+	UiText.draw_window_bg(self, frame)
 	draw_rect(frame, Color(Palette.TEAL, 0.72), false, 2.0)
 
 	# Title banner inside Main Menu.

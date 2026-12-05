@@ -31,17 +31,28 @@ func clear_drops() -> void:
 	queue_redraw()
 
 
+func _sub_sf_qf() -> Vector2:
+	if sub == null:
+		return Vector2.ZERO
+	var fit: Variant = sub.get("fitting")
+	if fit == null:
+		return Vector2.ZERO
+	return Vector2(float(fit.get("salvage_find")), float(fit.get("qbit_find")))
+
+
 func spawn_qbits(pos: Vector2, amount: int) -> void:
 	if amount <= 0:
 		return
+	var qf := _sub_sf_qf().y
+	var scaled := roundi(float(amount) * (1.0 + maxf(0.0, qf) * 0.01))
 	drops.append({
 		"kind": "qbits",
 		"pos": pos + Vector2(randf_range(-18.0, 18.0), randf_range(-18.0, 18.0)),
-		"amount": amount,
+		"amount": maxi(1, scaled),
 		"t": 0.0,
 		"color": Palette.AMBER,
 		"glyph": "¤",
-		"label": "+%d ¤ wallet qb" % amount,
+		"label": "+%d ¤ wallet qb" % maxi(1, scaled),
 	})
 
 
@@ -58,8 +69,9 @@ func spawn_crystal(pos: Vector2, tier: int, count: int = 1) -> void:
 	})
 
 
-func spawn_module(pos: Vector2, tier: int, forced_rarity: String = "", identified: bool = false) -> Dictionary:
-	var item := LootGenScript.roll_module(tier, forced_rarity, identified, int(Time.get_ticks_usec()) ^ int(pos.x))
+func spawn_module(pos: Vector2, tier: int, forced_rarity: String = "", identified: bool = false, min_rarity: String = "") -> Dictionary:
+	var sf := _sub_sf_qf().x
+	var item := LootGenScript.roll_module(tier, forced_rarity, identified, int(Time.get_ticks_usec()) ^ int(pos.x), sf, min_rarity)
 	var col := LootGenScript.rarity_color(str(item.rarity))
 	drops.append({
 		"kind": "module",

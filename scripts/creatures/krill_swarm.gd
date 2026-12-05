@@ -77,8 +77,22 @@ func spawn_near(center: Vector2, n: int) -> void:
 		krill.append({
 			"pos": center + dir * randf_range(SPAWN_DIST, SPAWN_DIST + 200.0),
 			"vel": Vector2.ZERO, "hp": HP, "bite": 0.0, "windup": 0.0,
-			"phase": randf() * TAU, "spin": randf_range(-3.0, 3.0), "hit": 0.0,
+			"phase": randf() * TAU, "spin": randf_range(-3.0, 3.0), "hit": 0.0, "stun_t": 0.0,
 		})
+
+
+## Stun krill within radius of a point for `duration` seconds; returns count stunned.
+func stun_area(at: Vector2, radius: float, duration: float) -> int:
+	if duration <= 0.0:
+		return 0
+	var count := 0
+	for k in krill:
+		if float(k.hp) > 0.0 and at.distance_to(k.pos) <= radius:
+			k["stun_t"] = maxf(float(k.get("stun_t", 0.0)), duration)
+			k.windup = 0.0
+			k.hit = maxf(float(k.hit), 0.14)
+			count += 1
+	return count
 
 
 ## Damage krill within radius of a point; returns kills.
@@ -133,6 +147,7 @@ func _process(delta: float) -> void:
 		var k := krill[i]
 		if k.hp <= 0.0:
 			Game.note("krill_killed")
+			Game.add_xp(8 * maxi(1, Depth.current_tier), "kill_krill")
 			AgentSystemScript.record_event("kill_hostile", 1)
 			if loot_drops != null and is_instance_valid(loot_drops) and LootDrops.roll(DROP_CHANCE):
 				loot_drops.call("spawn_qbits", k.pos, randi_range(DROP_MIN, DROP_MAX) * maxi(1, Depth.current_tier))
@@ -141,6 +156,13 @@ func _process(delta: float) -> void:
 			continue
 		k.bite = maxf(0.0, k.bite - delta)
 		k.hit = maxf(0.0, k.hit - delta)
+		var stun_t := float(k.get("stun_t", 0.0))
+		if stun_t > 0.0:
+			k["stun_t"] = maxf(0.0, stun_t - delta)
+			k.windup = 0.0
+			k.vel = (k.vel as Vector2).lerp(Vector2.ZERO, 1.0 - exp(-8.0 * delta))
+			k.pos += k.vel * delta + Depth.flow_at(k.pos) * 40.0 * delta
+			continue
 		k.phase += delta * k.spin
 		var to: Vector2 = sub.position - k.pos
 		var dist := to.length()
@@ -198,3 +220,5 @@ func _draw() -> void:
 			draw_line(k.pos + Vector2(-4.8, 0.0), k.pos + Vector2(4.8, 0.0), Color(Palette.AMBER, 0.95), 1.3, true)
 			draw_line(k.pos + Vector2(0.0, -4.8), k.pos + Vector2(0.0, 4.8), Color(Palette.AMBER, 0.95), 1.3, true)
 		draw_circle(k.pos, 2.2, Color(Palette.AMBER, 0.9))
+		if float(k.get("stun_t", 0.0)) > 0.0:
+			draw_arc(k.pos, 14.0, Depth.time * 4.0, Depth.time * 4.0 + PI, 6, Color(Palette.FOAM, 0.8), 1.2, true)

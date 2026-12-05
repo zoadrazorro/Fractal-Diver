@@ -123,33 +123,35 @@ func _is_descent_active() -> bool:
 	return bool(Game.get("descent_active"))
 
 
-## Re-read Game.hull_id, Game.fitted_items, and Game.fitted_modules into active ship stats.
+## Re-read Game.hull_id, Game.fitted_items, Game.fitted_modules, and Game.pilot_attrs into active ship stats.
 func refresh_fitting() -> void:
 	var raw_hull: Variant = Game.get("hull_id")
 	var h_id: String = str(raw_hull) if raw_hull != null and str(raw_hull) != "" else "diver_mk1"
 	var raw_items: Variant = Game.get("fitted_items")
 	var raw_mods: Variant = Game.get("fitted_modules")
+	var raw_attrs: Variant = Game.get("pilot_attrs")
+	var attrs: Dictionary = raw_attrs if raw_attrs is Dictionary else {}
 	var m_ids: Array = raw_mods if raw_mods is Array else []
 	if raw_items is Array and not (raw_items as Array).is_empty() and (raw_items as Array).size() == m_ids.size():
-		apply_fitting_items(h_id, raw_items as Array)
+		apply_fitting_items(h_id, raw_items as Array, attrs)
 	else:
-		apply_fitting(h_id, m_ids)
+		apply_fitting(h_id, m_ids, attrs)
 
 
-## Apply a HullDef + module id array to charge, rating, and defence caps.
-func apply_fitting(hull_id: String, module_ids: Array) -> void:
-	fitting = Fitting.from_ids(hull_id, module_ids)
+## Apply a HullDef + module id array + pilot attributes to charge, rating, and defence caps.
+func apply_fitting(hull_id: String, module_ids: Array, p_attrs: Dictionary = {}) -> void:
+	fitting = Fitting.from_ids(hull_id, module_ids, p_attrs)
 	_sync_fitting_stats()
 
 
-## Apply a HullDef + rich item Dictionaries (crafted sockets, Lemmas, affixes).
-func apply_fitting_items(hull_id: String, items: Array) -> void:
-	fitting = Fitting.from_items(hull_id, items)
+## Apply a HullDef + rich item Dictionaries + pilot attributes (crafted sockets, Lemmas, affixes).
+func apply_fitting_items(hull_id: String, items: Array, p_attrs: Dictionary = {}) -> void:
+	fitting = Fitting.from_items(hull_id, items, p_attrs)
 	_sync_fitting_stats()
 
 
 func _sync_fitting_stats() -> void:
-	max_charge = fitting.hull.max_charge * fitting.charge_mult
+	max_charge = fitting.hull.max_charge * fitting.charge_mult + fitting.pilot_charge_flat
 	charge_regen = fitting.hull.charge_regen * fitting.charge_mult
 	hull_rating = fitting.hull.rating + fitting.pressure_bonus
 	charge = minf(charge, max_charge)
@@ -164,17 +166,26 @@ func _effective_max_shield() -> float:
 
 
 func _effective_max_armor() -> float:
-	return fitting.hull.max_armor if fitting and fitting.hull else MAX_ARMOR
+	var base := fitting.hull.max_armor if fitting and fitting.hull else MAX_ARMOR
+	return base + (fitting.pilot_armor_bonus if fitting else 0.0)
 
 
 func _effective_max_struct() -> float:
-	return fitting.hull.max_struct if fitting and fitting.hull else MAX_STRUCT
+	var base := fitting.hull.max_struct if fitting and fitting.hull else MAX_STRUCT
+	return base + (fitting.pilot_struct_bonus if fitting else 0.0)
 
 
 func _effective_max_speed() -> float:
 	var mult := fitting.speed_mult if fitting else 1.0
+	var pilot_spd := fitting.pilot_speed_mult if fitting else 1.0
 	var pressure_pen := 0.9 if _pressure_over >= 1 else 1.0
-	return max_speed * mult * pressure_pen
+	return max_speed * mult * pilot_spd * pressure_pen
+
+
+## Roll weapon critical strike multiplier from PilotStats Sync attribute.
+func roll_crit_mult() -> float:
+	var ch := fitting.pilot_crit_chance if fitting else 0.05
+	return PilotStats.CRIT_MULTIPLIER if randf() < ch else 1.0
 
 
 ## Current Engine Charge fraction in [0, 1].

@@ -37,12 +37,15 @@ const LASER_RADIUS := 36.0
 const LASER_DAMAGE := 14.0
 const LASER_CHARGE := 8.0
 const BEAM_LIFE := 0.16
+const SONIC_PULSE_LIFE := 0.36
 
 var active := false
 var progress := 0.0
 var lane := 1
 var speed_ratio := 1.0
 var clean := true
+var is_great_trench := false
+var warden_breached := false
 
 var sub: Node2D
 var camera: Camera2D
@@ -80,6 +83,7 @@ var _fire_cd := 0.0
 var _bolts: Array[Dictionary] = []
 var _beams: Array[Dictionary] = []
 var _bursts: Array[Dictionary] = []
+var _sonic_pulses: Array[Dictionary] = []
 var _snow: Array[Dictionary] = []
 var _switch_toast_t := 0.0
 var _switch_label := ""
@@ -117,10 +121,13 @@ func start_descent(portal: Dictionary, from_tier: int, from_sublevel: int) -> vo
 		_target_tier = _from_tier + 1
 		_target_sublevel = 0
 		_duration_s = GREAT_DURATION_S
+		is_great_trench = true
 	else:
 		_target_tier = _from_tier
 		_target_sublevel = _from_sublevel + 1
 		_duration_s = BASE_DURATION_S
+		is_great_trench = false
+	warden_breached = false
 
 	_from_biome = BiomeDefScript.for_sublevel(_from_tier, _from_sublevel)
 	_to_biome = BiomeDefScript.for_sublevel(_target_tier, _target_sublevel)
@@ -169,6 +176,7 @@ func start_descent(portal: Dictionary, from_tier: int, from_sublevel: int) -> vo
 	_bolts.clear()
 	_beams.clear()
 	_bursts.clear()
+	_sonic_pulses.clear()
 	_init_snow()
 
 	var seed_val := int(Game.disc_seed) ^ (_target_tier * 4099 + _target_sublevel * 131)
@@ -257,7 +265,7 @@ func _process(delta: float) -> void:
 		if sub != null and sub.has_method("take_damage"):
 			sub.call("take_damage", float(shelf_res.damage), "shelf")
 
-	# 6. Cryptids rising from the deep.
+	# 6. Cryptids rising from the deep + Depth Warden on Great Trenches.
 	if cryptids != null and cryptids.has_method("step_descent"):
 		var bite := float(cryptids.call(
 			"step_descent", delta, _sub_local, eff_speed, _from_tier,
@@ -267,6 +275,20 @@ func _process(delta: float) -> void:
 			clean = false
 			_cryptid_drag = clampf(maxf(_cryptid_drag, 0.42), 0.0, 0.7)
 			_cryptid_dmg_accum += bite
+	if is_great_trench and cryptids != null and progress >= 0.78:
+		if cryptids.has_method("warden_is_active") and not bool(cryptids.call("warden_is_active")):
+			if cryptids.has_method("spawn_depth_warden"):
+				cryptids.call("spawn_depth_warden", _from_tier)
+		if cryptids.has_method("step_warden"):
+			var w_dmg := float(cryptids.call("step_warden", delta, _sub_local))
+			if w_dmg > 0.0:
+				clean = false
+				_cryptid_dmg_accum += w_dmg
+		if cryptids.has_method("warden_is_blocking"):
+			if bool(cryptids.call("warden_is_blocking")):
+				progress = minf(progress, 0.94)
+			elif bool(cryptids.call("warden_is_active")):
+				warden_breached = true
 
 	_cryptid_dmg_cd = maxf(0.0, _cryptid_dmg_cd - delta)
 	if _cryptid_dmg_accum >= 2.0 or (_cryptid_dmg_accum > 0.0 and _cryptid_dmg_cd <= 0.0):
@@ -288,7 +310,7 @@ func _process(delta: float) -> void:
 
 func _equipped_weapon() -> String:
 	var gw: Variant = Game.get("equipped_weapon")
-	if gw is String and (gw == "pulse_laser" or gw == "dart"):
+	if gw is String and gw in ["dart", "pulse_laser", "sonic_emitter"]:
 		return gw
 	return "dart"
 
@@ -307,11 +329,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not active or Game.docked or sub == null:
 		return
 	if event.is_action_pressed("toggle_weapon"):
-		var cur := _equipped_weapon()
-		var nxt := "pulse_laser" if cur == "dart" else "dart"
-		if "equipped_weapon" in Game:
-			Game.set("equipped_weapon", nxt)
-		_switch_label = "PULSE LASER" if nxt == "pulse_laser" else "DART TUBE"
+		var nxt := Game.toggle_weapon() if Game.has_method("toggle_weapon") else ("pulse_laser" if _equipped_weapon() == "dart" else "dart")
+		_switch_label = Game.weapon_label(nxt).to_upper()
 		_switch_toast_t = 1.4
 		get_viewport().set_input_as_handled()
 
@@ -333,6 +352,8 @@ func _step_weapons(delta: float) -> void:
 				dir = (a as Vector2).normalized()
 		if mode == "pulse_laser":
 			_fire_descent_laser(dir, desp * fit_mult, desp)
+		elif mode == "sonic_emitter":
+			_fire_descent_sonic(desp, fit_mult)
 		else:
 			_fire_cd = BOLT_COOLDOWN
 			_bolts.append({
@@ -370,6 +391,11 @@ func _step_weapons(delta: float) -> void:
 		if float(_bursts[i].t) > 0.3:
 			_bursts.remove_at(i)
 
+	for i in range(_sonic_pulses.size() - 1, -1, -1):
+		_sonic_pulses[i].t = float(_sonic_pulses[i].t) + delta
+		if float(_sonic_pulses[i].t) > SONIC_PULSE_LIFE:
+			_sonic_pulses.remove_at(i)
+
 
 func _fire_descent_laser(dir: Vector2, dmg_mult: float, desp: float) -> void:
 	if sub != null and sub.has_method("consume_charge"):
@@ -404,6 +430,29 @@ func _fire_descent_laser(dir: Vector2, dmg_mult: float, desp: float) -> void:
 		_bursts.append({"pos": end_pos, "t": 0.0, "color": Palette.FOAM})
 	Game.note("laser_shots_fired")
 	Audio.play_sfx("laser_pulse", 0.05, -2.0)
+
+
+func _fire_descent_sonic(desp: float, fit_mult: float) -> void:
+	var st := {"radius": 230.0, "stun_s": 0.90, "cooldown_s": 1.02, "damage": 7.5 * fit_mult, "charge_cost": 11.0}
+	if sub != null:
+		var fit: Variant = sub.get("fitting")
+		if fit != null and fit.has_method("sonic_stats"):
+			st = fit.call("sonic_stats") as Dictionary
+	if sub != null and sub.has_method("consume_charge"):
+		if not bool(sub.call("consume_charge", float(st.get("charge_cost", 11.0)))):
+			return
+	_fire_cd = float(st.get("cooldown_s", 1.02))
+	var radius := float(st.get("radius", 230.0))
+	var stun_s := float(st.get("stun_s", 0.90)) * (1.0 + 0.25 * maxf(0.0, desp - 1.0))
+	var dmg := float(st.get("damage", 7.5)) * desp
+	if cryptids != null:
+		if cryptids.has_method("damage_local"):
+			cryptids.call("damage_local", _sub_local, radius, dmg)
+		if cryptids.has_method("stun_local"):
+			cryptids.call("stun_local", _sub_local, radius, stun_s)
+	_sonic_pulses.append({"pos": _sub_local, "t": 0.0, "radius": radius})
+	Game.note("sonic_pulses_fired")
+	Audio.play_sfx("sonic_pulse", 0.05, -1.5)
 
 
 func _init_snow() -> void:
@@ -465,6 +514,7 @@ func _cleanup_inactive() -> void:
 	_bolts.clear()
 	_beams.clear()
 	_bursts.clear()
+	_sonic_pulses.clear()
 	_set_game_descent_active(false)
 
 
@@ -533,6 +583,13 @@ func _draw() -> void:
 		draw_set_transform(bolt.pos, v.angle(), Vector2.ONE)
 		draw_string(font, Vector2(-12, 6), "=>", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Palette.AMBER)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	for sp in _sonic_pulses:
+		var k_s := clampf(float(sp.t) / SONIC_PULSE_LIFE, 0.0, 1.0)
+		var a_s := 1.0 - k_s
+		var r_outer := float(sp.radius) * (1.0 - pow(1.0 - k_s, 2.0))
+		draw_arc(sp.pos, r_outer, 0.0, TAU, 44, Color(Palette.FOAM, 0.85 * a_s), 2.2 * a_s + 0.5, true)
+		draw_arc(sp.pos, r_outer * 0.68, 0.0, TAU, 32, Color(Palette.TEAL, 0.65 * a_s), 1.4 * a_s + 0.4, true)
+
 	for burst in _bursts:
 		var k := float(burst.t) / 0.3
 		var bcol: Color = burst.get("color", Palette.AMBER)
@@ -553,13 +610,19 @@ func _draw() -> void:
 	# Compact Descent telemetry strip at top of shaft.
 	var pct := int(round(progress * 100.0))
 	var tag := "CLEAN" if clean else "HIT"
-	var wpn := "LASER" if _equipped_weapon() == "pulse_laser" else "DART"
+	var wpn := Game.weapon_short_label(_equipped_weapon())
 	var spd_str := "%.1fx" % speed_ratio
 	var hud := "DESCENT %d%%  SPD:%s  WPN:%s  LANE:%s  [%s]  [Q]PLUNGE [E]BRAKE [V]WPN" % [
 		pct, spd_str, wpn, ["LEFT", "CENTER", "RIGHT"][lane], tag
 	]
+	if is_great_trench and cryptids != null and cryptids.has_method("warden_is_active") and bool(cryptids.call("warden_is_active")):
+		var br := int(cryptids.call("warden_broken_count")) if cryptids.has_method("warden_broken_count") else 0
+		if br < 2:
+			hud = "DEPTH WARDEN SEAL (%d/2 SEGMENTS BROKEN) — SHOOT AMBER RING TO BREACH!" % br
+		else:
+			hud = "BREACH OPEN (%d SEGMENTS) — PLUNGE [Q] INTO TIER %s!" % [br, WorldLawsScript.roman(_target_tier)]
 	draw_string(font, Vector2(-340.0, -TRENCH_RADIUS - 16.0), hud,
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Palette.FOAM)
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Palette.AMBER if is_great_trench else Palette.FOAM)
 	if _retreat_hold > 0.0:
 		var rk := int(round(clampf(_retreat_hold / RETREAT_HOLD_S, 0.0, 1.0) * 100.0))
 		draw_string(font, Vector2(-130.0, -TRENCH_RADIUS + 26.0), "CLIMBING OUT... %d%%" % rk,

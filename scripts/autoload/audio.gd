@@ -39,7 +39,22 @@ const SFX_FILES := {
 	"up_current": "res://audio/sfx/up_current.wav",
 	"laser_pulse": "res://audio/sfx/laser_pulse.wav",
 	"crystal_drop": "res://audio/sfx/crystal_drop.wav",
+	"whale_call_1": "res://audio/sfx/whale_call_1.wav",
+	"whale_call_2": "res://audio/sfx/whale_call_2.wav",
+	"whale_call_deep": "res://audio/sfx/whale_call_deep.wav",
+	"ocean_bed": "res://audio/sfx/ocean_bed.wav",
+	"ocean_bubbles": "res://audio/sfx/ocean_bubbles.wav",
+	"ocean_surge": "res://audio/sfx/ocean_surge.wav",
+	"hull_creak": "res://audio/sfx/hull_creak.wav",
+	"turbine_hum": "res://audio/sfx/turbine_hum.wav",
+	"turbine_boost": "res://audio/sfx/turbine_boost.wav",
+	"sonic_pulse": "res://audio/sfx/sonic_pulse.wav",
 }
+
+const LOOPING_SFX := ["ocean_bed", "turbine_hum", "turbine_boost"]
+const WHALE_CALLS := ["whale_call_1", "whale_call_2", "whale_call_deep"]
+const AMBIENT_FADE_SPEED := 4.0
+const TURBINE_SLEW_SPEED := 5.0
 
 ## When true (GDD §5.5 Silent Running), music stays silenced while SFX remain active.
 var silent_running := false:
@@ -63,6 +78,18 @@ var _target_track_id := ""
 var _last_lock_sfx_ms := -10000
 var _bound_world_id := 0
 var _phase_lock_ref: Node
+var _sub_ref: Node
+var _descent_ref: Node
+
+var _ocean_player: AudioStreamPlayer
+var _turbine_hum_player: AudioStreamPlayer
+var _turbine_boost_player: AudioStreamPlayer
+var _ocean_gain := 0.0
+var _turbine_drive := 0.0
+var _turbine_hum_gain := 0.0
+var _turbine_boost_gain := 0.0
+var _whale_timer := 8.0
+var _ocean_accent_timer := 6.0
 
 
 func _ready() -> void:
@@ -83,6 +110,10 @@ func _exit_tree() -> void:
 		if is_instance_valid(m):
 			m.stop()
 			m.stream = null
+	for lp in [_ocean_player, _turbine_hum_player, _turbine_boost_player]:
+		if is_instance_valid(lp):
+			lp.stop()
+			lp.stream = null
 	_sfx_streams.clear()
 	_music_streams.clear()
 
@@ -118,6 +149,8 @@ func _load_streams() -> void:
 		if not ResourceLoader.exists(path):
 			continue
 		var stream := load(path) as AudioStream
+		if stream is AudioStreamWAV and sfx_id in LOOPING_SFX:
+			_configure_wav_loop(stream as AudioStreamWAV)
 		if stream:
 			_sfx_streams[sfx_id] = stream
 
@@ -152,6 +185,22 @@ func _build_pools() -> void:
 		add_child(m)
 		_music_players.append(m)
 
+	_ocean_player = _make_loop_player("OceanBed", "ocean_bed")
+	_turbine_hum_player = _make_loop_player("TurbineHum", "turbine_hum")
+	_turbine_boost_player = _make_loop_player("TurbineBoost", "turbine_boost")
+
+
+func _make_loop_player(node_name: String, sfx_id: String) -> AudioStreamPlayer:
+	var p := AudioStreamPlayer.new()
+	p.name = node_name
+	p.bus = SFX_BUS
+	p.volume_db = SILENT_DB
+	var stream: AudioStream = _sfx_streams.get(sfx_id)
+	if stream != null:
+		p.stream = stream
+	add_child(p)
+	return p
+
 
 func _process(delta: float) -> void:
 	for i in 2:
@@ -166,6 +215,102 @@ func _process(delta: float) -> void:
 				_music_track_ids[i] = ""
 		else:
 			p.volume_db = linear_to_db(_music_gains[i])
+
+	_step_underwater_audio(delta)
+
+
+func _step_underwater_audio(delta: float) -> void:
+	var tree := get_tree()
+	var paused := tree != null and tree.paused
+	var underwater := _bound_world_id != 0 and is_instance_valid(_sub_ref) and not Game.docked and not paused
+	var in_descent := underwater and bool(Game.get("descent_active"))
+
+	# 1. Pixel-crushed oceanic bed loop.
+	var target_ocean := (0.26 if in_descent else 0.20) if underwater else 0.0
+	_ocean_gain = move_toward(_ocean_gain, target_ocean, AMBIENT_FADE_SPEED * delta)
+	_apply_loop_player(_ocean_player, _ocean_gain, 0.94 if in_descent else 1.0)
+
+	# 2. Submarine turbine hum + boost cavitation driven by sub thrust / Descent plunge.
+	var target_drive := 0.0
+	if underwater:
+		var thrust_val := clampf(float(_sub_ref.get("thrust")), 0.0, 2.0)
+		if in_descent and is_instance_valid(_descent_ref):
+			var spd := clampf(float(_descent_ref.get("speed_ratio")), 0.0, 2.5)
+			target_drive = maxf(thrust_val, clampf(spd * 0.55, 0.25, 1.65))
+		else:
+			target_drive = thrust_val
+			if Input.is_action_pressed("boost") and float(_sub_ref.get("charge")) > 0.0 and target_drive > 0.2:
+				target_drive = maxf(target_drive, 1.35)
+	_turbine_drive = move_toward(_turbine_drive, target_drive, TURBINE_SLEW_SPEED * delta)
+
+	var target_hum := 0.0
+	var hum_pitch := 0.78
+	if underwater and _turbine_drive > 0.03:
+		var h := clampf((_turbine_drive - 0.03) / 0.97, 0.0, 1.0)
+		target_hum = 0.06 + 0.22 * pow(h, 0.85)
+		hum_pitch = 0.78 + 0.34 * clampf(_turbine_drive, 0.0, 1.75)
+	_turbine_hum_gain = move_toward(_turbine_hum_gain, target_hum, AMBIENT_FADE_SPEED * 2.0 * delta)
+	_apply_loop_player(_turbine_hum_player, _turbine_hum_gain, hum_pitch)
+
+	var target_boost := 0.0
+	var boost_pitch := 0.94
+	if underwater and _turbine_drive > 0.95:
+		var b := clampf((_turbine_drive - 0.95) / 0.70, 0.0, 1.0)
+		target_boost = 0.30 * b
+		boost_pitch = 0.94 + 0.28 * b
+	_turbine_boost_gain = move_toward(_turbine_boost_gain, target_boost, AMBIENT_FADE_SPEED * 2.0 * delta)
+	_apply_loop_player(_turbine_boost_player, _turbine_boost_gain, boost_pitch)
+
+	# 3. Ambient whale calls and pixel-crushed oceanic accents.
+	if underwater:
+		_whale_timer -= delta
+		if _whale_timer <= 0.0:
+			play_whale_call()
+			_whale_timer = randf_range(16.0, 30.0)
+		_ocean_accent_timer -= delta
+		if _ocean_accent_timer <= 0.0:
+			_play_ocean_accent(in_descent)
+			_ocean_accent_timer = randf_range(7.0, 14.0)
+
+
+func _apply_loop_player(player: AudioStreamPlayer, gain: float, pitch: float) -> void:
+	if not is_instance_valid(player) or player.stream == null:
+		return
+	if gain <= 0.002:
+		player.volume_db = SILENT_DB
+		if player.playing:
+			player.stop()
+		return
+	player.pitch_scale = clampf(pitch, 0.25, 2.5)
+	player.volume_db = linear_to_db(gain)
+	if not player.playing:
+		player.play()
+
+
+## Trigger a distant pixel-crushed whale call (biased deeper at lower tiers/sublevels).
+func play_whale_call() -> void:
+	var deep_bias := Depth.current_tier >= 2 or Depth.current_sublevel >= 2
+	var roll := randf()
+	var id := "whale_call_deep" if (deep_bias and roll < 0.45) or roll < 0.25 else ("whale_call_1" if roll < 0.62 else "whale_call_2")
+	play_sfx(id, 0.10, randf_range(-9.0, -4.5))
+
+
+func _play_ocean_accent(in_descent: bool) -> void:
+	var roll := randf()
+	if in_descent or Depth.current_sublevel >= 2:
+		if roll < 0.40:
+			play_sfx("hull_creak", 0.08, randf_range(-11.0, -7.0))
+		elif roll < 0.75:
+			play_sfx("ocean_surge", 0.08, randf_range(-12.0, -8.0))
+		else:
+			play_sfx("ocean_bubbles", 0.10, randf_range(-12.0, -8.0))
+	else:
+		if roll < 0.50:
+			play_sfx("ocean_bubbles", 0.10, randf_range(-13.0, -8.0))
+		elif roll < 0.85:
+			play_sfx("ocean_surge", 0.08, randf_range(-13.0, -8.5))
+		else:
+			play_sfx("hull_creak", 0.08, randf_range(-13.0, -9.5))
 
 
 ## Play a pixel SFX from the 12-voice pool with optional pitch jitter and volume offset.
@@ -243,6 +388,10 @@ func bind_world(world: Node) -> void:
 		set_music_state(_explore_state_for_biome(Depth.biome))
 
 	var sub_node := world.get("sub") as Node
+	_sub_ref = sub_node
+	_descent_ref = world.get("descent_mode") as Node
+	_whale_timer = randf_range(6.0, 12.0)
+	_ocean_accent_timer = randf_range(3.5, 7.0)
 	_connect_safe(sub_node, &"rim_crossed", _on_rim_crossed)
 	_connect_safe(sub_node, &"died", _on_sub_died)
 

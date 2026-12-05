@@ -107,6 +107,7 @@ func spawn_drifter(role: String, pos: Vector2) -> Dictionary:
 		"contract": ContractDBScript.roll_drifter_contract(tier, int(Game.disc_seed) + _uid * 97) if role == "contractor" else {},
 		"stock_item": preload("res://scripts/economy/loot_gen.gd").roll_module(tier, "uncommon", true, int(Game.disc_seed) + _uid * 31) if role == "peddler" else {},
 		"hit": 0.0,
+		"stun_t": 0.0,
 	}
 	_uid += 1
 	divers.append(d)
@@ -152,6 +153,21 @@ func damage_area(at: Vector2, radius: float, amount: float) -> int:
 			if float(d.hp) <= 0.0:
 				kills += 1
 	return kills
+
+
+## Stun hostile NPC Divers within radius of `at`; returns count stunned.
+func stun_area(at: Vector2, radius: float, duration: float) -> int:
+	if duration <= 0.0:
+		return 0
+	var count := 0
+	for d in divers:
+		if float(d.get("hp", 0.0)) <= 0.0 or not bool(d.hostile):
+			continue
+		if at.distance_to(d.pos as Vector2) <= radius + 28.0:
+			d["stun_t"] = maxf(float(d.get("stun_t", 0.0)), duration)
+			d.hit = maxf(float(d.hit), 0.14)
+			count += 1
+	return count
 
 
 ## Returns nearest locked-on friendly Drifter within HAIL_RANGE, else {}.
@@ -227,7 +243,13 @@ func _process(delta: float) -> void:
 				if (d.pos as Vector2).distance_to(sub.position) < 950.0:
 					d.ping_pulse = 1.0
 
-		_step_ai(d, delta)
+		var stun_t := float(d.get("stun_t", 0.0))
+		if stun_t > 0.0:
+			d["stun_t"] = maxf(0.0, stun_t - delta)
+			d.vel = (d.vel as Vector2).lerp(Vector2.ZERO, 1.0 - exp(-8.0 * delta))
+			d.pos = (d.pos as Vector2) + (d.vel as Vector2) * delta
+		else:
+			_step_ai(d, delta)
 
 	_step_projectiles(delta)
 
@@ -333,6 +355,8 @@ func _draw_drifter(d: Dictionary) -> void:
 	draw_string(_font, pos + Vector2(-36.0, -22.0), tag,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Palette.AMBER if hostile else Palette.TEAL)
 
+	if float(d.get("stun_t", 0.0)) > 0.0:
+		draw_arc(pos, 32.0, Depth.time * 4.0, Depth.time * 4.0 + PI, 10, Color(Palette.FOAM, 0.85), 1.5, true)
 	if float(d.warn_t) > 0.0:
 		draw_string(_font, pos + Vector2(-58.0, 32.0), str(d.warn_text),
 				HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Palette.AMBER)

@@ -22,6 +22,8 @@ var _flash := ""
 var _rumor_text := ""
 var _font: Font
 var _paused_by_me := false
+var _scrolls: Dictionary = {}
+var _scroll_zones: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -39,6 +41,7 @@ func open_for(d: Dictionary) -> void:
 	_open_t = 0.0
 	_flash = ""
 	_rumor_text = ""
+	_scrolls.clear()
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if not get_tree().paused:
@@ -94,6 +97,14 @@ func _process(delta: float) -> void:
 	_anim_t += delta
 	_blink_t += delta
 	queue_redraw()
+
+
+func _gui_input(event: InputEvent) -> void:
+	if not active:
+		return
+	if UiText.handle_wheel_zones(event, _scroll_zones, _scrolls):
+		queue_redraw()
+		accept_event()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -197,6 +208,7 @@ func _contractor_action(idx: int) -> void:
 func _draw() -> void:
 	if not active:
 		return
+	_scroll_zones.clear()
 	var vs := get_viewport_rect().size
 	draw_rect(Rect2(Vector2.ZERO, vs), Color(Palette.NAVY_DEEP, 0.72), true)
 
@@ -204,6 +216,7 @@ func _draw() -> void:
 	var h := 360.0   # room for wrapped options plus a two-line flash
 	var rect := Rect2((vs.x - w) * 0.5, (vs.y - h) * 0.5, w, h)
 	draw_rect(rect, Color(Palette.NAVY, 0.96), true)
+	UiText.draw_window_bg(self, rect)
 	draw_rect(rect, Palette.TEAL, false, 1.5)
 
 	var role := str(diver.get("role", "peddler"))
@@ -236,11 +249,19 @@ func _draw() -> void:
 				y = _option(tx, y, max_w, "[1] Contract already accepted.", Color(Palette.FOAM, 0.5))
 			else:
 				y = _option(tx, y, max_w, "[1] Accept: %s (+%d ¤)" % [str(c.title), int(c.reward_qb)], Palette.AMBER)
-				y = UiText.draw_wrapped(self, _font, Vector2(tx + 34.0, y - 4.0), str(c.desc), max_w - 34.0, 12, Color(Palette.TEAL, 0.9), 16.0, 3) + 6.0
+				var c_res := UiText.draw_wrapped_scrolled(self, _font, Vector2(tx + 34.0, y - 4.0), str(c.desc),
+						max_w - 34.0, 12, Color(Palette.TEAL, 0.9), 16.0, 3, int(_scrolls.get("comms_body", 0)), Palette.TEAL)
+				_scrolls["comms_body"] = int(c_res.scroll)
+				_scroll_zones.append({"rect": Rect2(tx + 34.0, y - 16.0, max_w - 34.0, 48.0), "key": "comms_body", "total": int(c_res.total_lines), "visible": 3})
+				y = float(c_res.bottom_y) + 6.0
 			y = _option(tx, y, max_w, "[2] Claim Completed Drifter Contracts (%d/%d active)" % [Game.active_contracts.size(), Game.MAX_CONTRACTS], Palette.FOAM)
 		"wanderer":
 			y = _say(tx, y, max_w, "\"Quiet currents out here, diver. Listen before you plunge.\"") + 6.0
-			y = UiText.draw_wrapped(self, _font, Vector2(tx, y), _rumor_text, max_w, 13, Palette.TEAL, 18.0, 5) + 10.0
+			var r_res := UiText.draw_wrapped_scrolled(self, _font, Vector2(tx, y), _rumor_text,
+					max_w, 13, Palette.TEAL, 18.0, 5, int(_scrolls.get("comms_body", 0)), Palette.TEAL)
+			_scrolls["comms_body"] = int(r_res.scroll)
+			_scroll_zones.append({"rect": Rect2(tx, y - 14.0, max_w, 90.0), "key": "comms_body", "total": int(r_res.total_lines), "visible": 5})
+			y = float(r_res.bottom_y) + 10.0
 			y = _option(tx, y, max_w, "[1] Ask for bearing update", Palette.AMBER)
 		_:
 			y = _say(tx, y, max_w, "\"Nothing to trade at this depth. Fair currents, diver.\"")
@@ -253,9 +274,12 @@ func _draw() -> void:
 			"[1-4] Select   [F / ESC / ENTER] Close Comms", w - 36.0, 13, Color(Palette.TEAL, 0.75))
 
 
-## A line of NPC dialogue, wrapped. Returns the next baseline.
+## A line of NPC dialogue, wrapped & scrollable if long. Returns the next baseline.
 func _say(x: float, y: float, max_w: float, text: String) -> float:
-	return UiText.draw_wrapped(self, _font, Vector2(x, y), text, max_w, 13, Palette.FOAM, 18.0, 3)
+	var res := UiText.draw_wrapped_scrolled(self, _font, Vector2(x, y), text, max_w, 13, Palette.FOAM, 18.0, 3, int(_scrolls.get("comms_say", 0)), Palette.TEAL)
+	_scrolls["comms_say"] = int(res.scroll)
+	_scroll_zones.append({"rect": Rect2(x, y - 14.0, max_w, 54.0), "key": "comms_say", "total": int(res.total_lines), "visible": 3})
+	return float(res.bottom_y)
 
 
 ## A numbered option, wrapped with a hanging indent. Returns the next baseline.

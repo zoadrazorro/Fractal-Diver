@@ -23,6 +23,10 @@ const DATA_DIR := "res://data/modules/"
 @export var weapon_dmg_bonus: float = 0.0
 @export var pressure_bonus: int = 0
 @export var charge_bonus: float = 0.0
+@export var aoe_radius: float = 0.0
+@export var stun_duration: float = 0.0
+@export var aoe_bonus: float = 0.0
+@export var stun_bonus: float = 0.0
 @export_multiline var desc: String = ""
 
 static var _registry: Dictionary = {}   # id -> ModuleDef, filled on first lookup

@@ -39,9 +39,19 @@ var sub: Node = null
 
 var _paused_by_me := false
 var _selected_idx := 0
+var _slot_scroll := 0
+var _desc_scroll := 0
+var _last_slot_count := 0
+var _foot_y := 0.0
 var _slot_rects: Array[Rect2] = []
+var _slot_rect_indices: Array[int] = []
 var _close_rect := Rect2()
 var _weapon_btn_rect := Rect2()
+var _tab_fitting_rect := Rect2()
+var _tab_pilot_rect := Rect2()
+var _attr_btn_rects: Dictionary = {}
+var _respec_btn_rect := Rect2()
+var _view_mode := "fitting"
 var _flash := ""
 
 
@@ -50,6 +60,11 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	visible = false
+
+
+func _process(_delta: float) -> void:
+	if visible:
+		queue_redraw()
 
 
 func toggle() -> void:
@@ -63,6 +78,8 @@ func open() -> void:
 	if visible:
 		return
 	_flash = ""
+	_slot_scroll = 0
+	_desc_scroll = 0
 	visible = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	if not get_tree().paused:
@@ -95,28 +112,97 @@ func _input(event: InputEvent) -> void:
 		if event.is_action_pressed("menu_back"):
 			close()
 			get_viewport().set_input_as_handled()
+		elif event is InputEventKey and ((event as InputEventKey).physical_keycode == KEY_P or (event as InputEventKey).physical_keycode == KEY_C):
+			_view_mode = "pilot" if _view_mode == "fitting" else "fitting"
+			_flash = ""
+			queue_redraw()
+			get_viewport().set_input_as_handled()
+		elif _view_mode == "pilot":
+			if event.is_action_pressed("choice_1"):
+				_try_spend_attr("hull")
+			elif event.is_action_pressed("choice_2"):
+				_try_spend_attr("drive")
+			elif event.is_action_pressed("choice_3"):
+				_try_spend_attr("sync")
+			elif event.is_action_pressed("choice_4"):
+				_try_spend_attr("cognition")
+			elif event is InputEventKey and (event as InputEventKey).physical_keycode == KEY_R:
+				_try_respec()
+			queue_redraw()
 		elif event.is_action_pressed("menu_up"):
 			var slots: Array = _build_slots_data().slots
 			if slots.size() > 0:
 				_selected_idx = (_selected_idx - 1 + slots.size()) % slots.size()
+				_desc_scroll = 0
+				_sync_slot_scroll(slots.size())
 				queue_redraw()
 		elif event.is_action_pressed("menu_down"):
 			var slots: Array = _build_slots_data().slots
 			if slots.size() > 0:
 				_selected_idx = (_selected_idx + 1) % slots.size()
+				_desc_scroll = 0
+				_sync_slot_scroll(slots.size())
 				queue_redraw()
 		elif event.is_action_pressed("choice_3") or event.is_action_pressed("toggle_weapon"):
 			_toggle_weapon()
 			queue_redraw()
 
 
+func _sync_slot_scroll(total_slots: int) -> void:
+	var vis_per_side := 5
+	var max_vis := vis_per_side * 2
+	if total_slots <= max_vis:
+		_slot_scroll = 0
+		return
+	var row := _selected_idx / 2
+	var total_rows := ceili(float(total_slots) * 0.5)
+	if row < _slot_scroll:
+		_slot_scroll = row
+	elif row >= _slot_scroll + vis_per_side:
+		_slot_scroll = row - vis_per_side + 1
+	_slot_scroll = UiText.clamp_scroll(_slot_scroll, total_rows, vis_per_side)
+
+
 func _gui_input(event: InputEvent) -> void:
 	if not visible:
+		return
+	var step := UiText.wheel_step(event)
+	if step != 0:
+		var pos := (event as InputEventMouseButton).position
+		if pos.y >= _foot_y and _foot_y > 0.0:
+			_desc_scroll = maxi(0, _desc_scroll + step)
+		elif _last_slot_count > 0:
+			_selected_idx = clampi(_selected_idx + step, 0, _last_slot_count - 1)
+			_desc_scroll = 0
+			_sync_slot_scroll(_last_slot_count)
+		queue_redraw()
+		accept_event()
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var pos: Vector2 = event.position
 		if _close_rect.has_point(pos):
 			close()
+			return
+		if _tab_fitting_rect.has_point(pos):
+			_view_mode = "fitting"
+			_flash = ""
+			queue_redraw()
+			return
+		if _tab_pilot_rect.has_point(pos):
+			_view_mode = "pilot"
+			_flash = ""
+			queue_redraw()
+			return
+		if _view_mode == "pilot":
+			for aid in _attr_btn_rects:
+				if (_attr_btn_rects[aid] as Rect2).has_point(pos):
+					_try_spend_attr(str(aid))
+					queue_redraw()
+					return
+			if _respec_btn_rect.has_point(pos):
+				_try_respec()
+				queue_redraw()
+				return
 			return
 		if _weapon_btn_rect.has_point(pos):
 			_toggle_weapon()
@@ -124,7 +210,8 @@ func _gui_input(event: InputEvent) -> void:
 			return
 		for i in _slot_rects.size():
 			if _slot_rects[i].has_point(pos):
-				_selected_idx = i
+				_selected_idx = _slot_rect_indices[i] if i < _slot_rect_indices.size() else i
+				_desc_scroll = 0
 				queue_redraw()
 				return
 
@@ -132,7 +219,7 @@ func _gui_input(event: InputEvent) -> void:
 func _toggle_weapon() -> void:
 	if Game.has_method("toggle_weapon"):
 		var nxt := String(Game.call("toggle_weapon"))
-		_flash = "Primary weapon -> %s" % ("Pulse Laser (EC)" if nxt == "pulse_laser" else "Dart Tube (Ammo)")
+		_flash = "Primary weapon -> %s" % Game.weapon_label(nxt)
 		fitting_changed.emit()
 		return
 	var cur := String(Game.get("equipped_weapon")) if Game.get("equipped_weapon") != null else "dart"
@@ -143,6 +230,23 @@ func _toggle_weapon() -> void:
 		fitting_changed.emit()
 	else:
 		_flash = "Weapon swap awaits Game.equipped_weapon hook."
+
+
+func _try_spend_attr(attr_id: String) -> void:
+	if Game.spend_attr(attr_id, 1):
+		_flash = "+1 %s allocated (%d remaining)." % [attr_id.to_upper(), Game.pilot_unspent]
+		fitting_changed.emit()
+	else:
+		_flash = "No unspent Pilot Attribute points available."
+
+
+func _try_respec() -> void:
+	var res: Dictionary = Game.respec_pilot()
+	if bool(res.get("ok", false)):
+		_flash = "Neural Recalibration complete: %d pts refunded (-%d qb)." % [int(res.refunded), int(res.cost)]
+		fitting_changed.emit()
+	else:
+		_flash = str(res.get("reason", "Unable to recalibrate."))
 
 
 func _active_sub() -> Node:
@@ -201,15 +305,20 @@ func _build_slots_data() -> Dictionary:
 				active_ids.append(String(mid))
 		if weap == "pulse_laser" and not active_ids.has("pulse_laser"):
 			active_ids.append("pulse_laser")
+		elif weap == "sonic_emitter" and not active_ids.has("sonic_emitter"):
+			active_ids.append("sonic_emitter")
 		if Game.upgrade != "" and not active_ids.has(Game.upgrade):
 			active_ids.append(Game.upgrade)
 
+		var attrs: Dictionary = Game.pilot_attrs if Game.get("pilot_attrs") is Dictionary else {}
 		if fit_cls != null and fit_cls.has_method("from_ids"):
-			var fit: Variant = fit_cls.call("from_ids", hull_id, active_ids)
+			var fit: Variant = fit_cls.call("from_ids", hull_id, active_ids, attrs)
 			if fit != null:
 				pg_used = float(fit.get("pg_used"))
 				lu_used = float(fit.get("logic_used"))
-				ec_max *= float(fit.get("charge_mult"))
+				pg_max += float(fit.get("pilot_pg_bonus"))
+				lu_max += float(fit.get("pilot_logic_bonus"))
+				ec_max = ec_max * float(fit.get("charge_mult")) + float(fit.get("pilot_charge_flat"))
 				pressure_rating += int(fit.get("pressure_bonus"))
 				var errs: Variant = fit.get("errors")
 				if errs is Array:
@@ -324,22 +433,47 @@ func _draw() -> void:
 	var ph := minf(820.0, vs.y - 80.0)
 	var ox := (vs.x - pw) * 0.5
 	var oy := (vs.y - ph) * 0.5
-	draw_rect(Rect2(ox, oy, pw, ph), Color(Palette.NAVY_DEEP, 0.72), true)
-	draw_rect(Rect2(ox, oy, pw, ph), Color(Palette.TEAL, 0.55), false, 1.5)
+	var frame := Rect2(ox, oy, pw, ph)
+	draw_rect(frame, Color(Palette.NAVY_DEEP, 0.72), true)
+	UiText.draw_window_bg(self, frame)
+	draw_rect(frame, Color(Palette.TEAL, 0.55), false, 1.5)
 
 	var data := _build_slots_data()
 	var slots: Array[Dictionary] = data.slots
 	_selected_idx = clampi(_selected_idx, 0, maxi(0, slots.size() - 1))
 
-	# Header
-	UiText.draw_fit(self, font, Vector2(ox + 28, oy + 38), "SHIP FITTING BAY  ·  %s  ·  PRESSURE MK %s (SAFE TO TIER %s)" % [
-		data.hull_name, WorldLaws.roman(data.pressure_rating), WorldLaws.roman(data.pressure_rating + 1)],
-		pw - 210.0 - 28.0 - 20.0, 22, Palette.TEAL, 14)
+	# Header + Mode Tabs
+	var hdr_title := "PILOT CHARACTER SHEET  ·  LV %d" % Game.pilot_level if _view_mode == "pilot" else "SHIP FITTING BAY  ·  %s  ·  PRESSURE MK %s (SAFE TO TIER %s)" % [
+		data.hull_name, WorldLaws.roman(data.pressure_rating), WorldLaws.roman(data.pressure_rating + 1)]
+	_tab_fitting_rect = Rect2(ox + pw - 566, oy + 14, 152, 32)
+	_tab_pilot_rect = Rect2(ox + pw - 404, oy + 14, 184, 32)
 	_close_rect = Rect2(ox + pw - 210, oy + 14, 184, 32)
+	UiText.draw_fit(self, font, Vector2(ox + 28, oy + 38), hdr_title,
+			pw - 610.0, 22, Palette.TEAL, 14)
+
+	var fit_on := _view_mode == "fitting"
+	draw_rect(_tab_fitting_rect, Palette.VIOLET_DEEP if fit_on else Palette.NAVY, true)
+	draw_rect(_tab_fitting_rect, Palette.AMBER if fit_on else Color(Palette.TEAL, 0.5), false, 1.3 if fit_on else 1.0)
+	UiText.draw_fit(self, font, Vector2(_tab_fitting_rect.position.x + 10, _tab_fitting_rect.position.y + 22),
+			"[C] SHIP BAY", _tab_fitting_rect.size.x - 20.0, 14, Palette.AMBER if fit_on else Palette.TEAL)
+
+	var pil_on := _view_mode == "pilot"
+	var unsp: int = Game.pilot_unspent
+	var pil_col := Palette.AMBER if (pil_on or unsp > 0) else Palette.TEAL
+	draw_rect(_tab_pilot_rect, Palette.VIOLET_DEEP if pil_on else Palette.NAVY, true)
+	draw_rect(_tab_pilot_rect, pil_col, false, 1.3 if (pil_on or unsp > 0) else 1.0)
+	var pil_lbl := "[P] PILOT (+%d)" % unsp if unsp > 0 else "[P] PILOT SHEET"
+	UiText.draw_fit(self, font, Vector2(_tab_pilot_rect.position.x + 10, _tab_pilot_rect.position.y + 22),
+			pil_lbl, _tab_pilot_rect.size.x - 20.0, 14, pil_col)
+
 	draw_rect(_close_rect, Palette.NAVY, true)
 	draw_rect(_close_rect, Palette.AMBER, false, 1.2)
 	draw_string(font, Vector2(_close_rect.position.x + 14, _close_rect.position.y + 22), "[TAB / ESC] CLOSE",
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Palette.AMBER)
+
+	if _view_mode == "pilot":
+		_draw_pilot_sheet(font, ox, oy, pw, ph, data)
+		return
 
 	# Top PG / Logic / Charge budget bars
 	var bar_w := (pw - 112.0) / 3.0
@@ -391,19 +525,27 @@ func _draw() -> void:
 
 	# Fitted module slots arranged left & right of the ring with radial leader lines
 	_slot_rects.clear()
+	_slot_rect_indices.clear()
+	_last_slot_count = slots.size()
 	var left_x := ox + 28.0
 	var right_x := ring_c.x + ring_r + 36.0
 	var card_w := (ring_c.x - ring_r - 36.0) - left_x
 	var card_h := 66.0
-	var half := ceili(float(slots.size()) * 0.5)
-	for i in slots.size():
+	var vis_per_side := 5
+	var total_rows := ceili(float(slots.size()) * 0.5)
+	_slot_scroll = UiText.clamp_scroll(_slot_scroll, total_rows, vis_per_side)
+	var start_i := _slot_scroll * 2
+	var end_i := mini(slots.size(), start_i + vis_per_side * 2)
+	for i in range(start_i, end_i):
 		var sl: Dictionary = slots[i]
-		var on_right := i >= half
-		var row := i - half if on_right else i
+		var local_i := i - start_i
+		var on_right := (local_i % 2) == 1
+		var row := local_i / 2
 		var cx := right_x if on_right else left_x
 		var cy := oy + 148.0 + float(row) * (card_h + 14.0)
 		var r := Rect2(cx, cy, card_w, card_h)
 		_slot_rects.append(r)
+		_slot_rect_indices.append(i)
 
 		var selected := (i == _selected_idx)
 		var empty := String(sl.name).begins_with("[EMPTY")
@@ -426,18 +568,128 @@ func _draw() -> void:
 		UiText.draw_fit(self, font, Vector2(cx + 10, cy + 58), "PG %.0f MW  ·  LU %.0f" % [float(sl.pg), float(sl.lu)],
 				inner, 13, Color(Palette.TEAL, 0.7))
 
+	if total_rows > vis_per_side:
+		UiText.draw_scrollbar(self, Rect2(ox + pw - 16.0, oy + 148.0, 6.0, float(vis_per_side) * (card_h + 14.0) - 14.0),
+				_slot_scroll, total_rows, vis_per_side, Palette.TEAL)
+
 	# Bottom inspector & quick actions
-	var foot_y := oy + ph - 82.0
+	var foot_y := oy + ph - 96.0
+	_foot_y = foot_y
 	draw_line(Vector2(ox + 28, foot_y), Vector2(ox + pw - 28, foot_y), Color(Palette.TEAL, 0.35), 1.0)
 	if slots.size() > 0:
 		var sel: Dictionary = slots[_selected_idx]
-		UiText.draw_fit(self, font, Vector2(ox + 28, foot_y + 26), "SELECTED [%s] %s — %s" % [sel.code, sel.name, sel.desc],
-				pw - 56.0, 15, Palette.FOAM, 11)
-	_weapon_btn_rect = Rect2(ox + 28, foot_y + 38, 330, 28)
+		var desc_res := UiText.draw_wrapped_scrolled(self, font, Vector2(ox + 28, foot_y + 22),
+				"SELECTED [%s] %s — %s" % [sel.code, sel.name, sel.desc],
+				pw - 56.0, 14, Palette.FOAM, 17.0, 2, _desc_scroll, Palette.AMBER)
+		_desc_scroll = int(desc_res.scroll)
+	_weapon_btn_rect = Rect2(ox + 28, oy + ph - 44.0, 330, 28)
 	draw_rect(_weapon_btn_rect, Palette.NAVY, true)
 	draw_rect(_weapon_btn_rect, Palette.AMBER, false, 1.0)
-	draw_string(font, Vector2(_weapon_btn_rect.position.x + 10, _weapon_btn_rect.position.y + 19),
-			"[3] TOGGLE DART TUBE / PULSE LASER", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Palette.AMBER)
-	var hint_txt := _flash if _flash != "" else "READ-ONLY MODULE TELEMETRY · REFIT MODULES/HULL AT STATION OR HAB POD · [3]/[V] DART<->LASER FREE"
-	UiText.draw_fit(self, font, Vector2(ox + 376, foot_y + 57), hint_txt,
+	var cur_w := String(Game.get("equipped_weapon")) if Game.get("equipped_weapon") != null else "dart"
+	var w_short := Game.weapon_short_label(cur_w) if Game.has_method("weapon_short_label") else cur_w.to_upper()
+	UiText.draw_fit(self, font, Vector2(_weapon_btn_rect.position.x + 10, _weapon_btn_rect.position.y + 19),
+			"[3/V] CYCLE WEAPON (%s)" % w_short, _weapon_btn_rect.size.x - 20.0, 14, Palette.AMBER)
+	var hint_txt := _flash if _flash != "" else "READ-ONLY TELEMETRY · [WHEEL] SCROLL SLOTS/DESC · REFIT AT STATION OR HAB POD"
+	UiText.draw_fit(self, font, Vector2(ox + 376, oy + ph - 25.0), hint_txt,
 			pw - 376.0 - 28.0, 14, Palette.AMBER if _flash != "" else Color(Palette.TEAL, 0.75), 10)
+
+
+func _draw_pilot_sheet(font: Font, ox: float, oy: float, pw: float, ph: float, _data: Dictionary) -> void:
+	_slot_rects.clear()
+	_slot_rect_indices.clear()
+	_attr_btn_rects.clear()
+	var s := _active_sub()
+	var fit: Variant = s.get("fitting") if s else null
+	if fit == null:
+		fit = Fitting.from_ids(Game.hull_id, Game.fitted_modules, Game.pilot_attrs)
+	var ch_ratio := float(s.call("charge_ratio")) if (s and s.has_method("charge_ratio")) else 1.0
+	var sheet := PilotStats.derived_sheet(fit, Game.pilot_attrs, Depth.current_tier, Game.upgrade, ch_ratio)
+
+	var lv: int = Game.pilot_level
+	var xp: int = Game.pilot_xp
+	var need: int = Game.xp_to_next()
+	var unspent: int = Game.pilot_unspent
+	var xp_frac := clampf(float(xp) / maxf(1.0, float(need)), 0.0, 1.0)
+	_draw_budget_bar(font, Vector2(ox + 28, oy + 76), pw * 0.56, "PILOT LV %d XP" % lv, float(xp), float(need), "XP")
+	var pts_col := Palette.AMBER if unspent > 0 else Palette.TEAL
+	UiText.draw_fit(self, font, Vector2(ox + 48 + pw * 0.56, oy + 86),
+			"UNSPENT ATTRIBUTE POINTS: %d   (%.0f%% TO LV %d)" % [unspent, xp_frac * 100.0, lv + 1],
+			pw * 0.40 - 28.0, 16, pts_col, 11)
+
+	# Left column: 4 Core Attributes + Neural Recalibration (Respec)
+	var left_x := ox + 28.0
+	var left_w := pw * 0.44 - 20.0
+	var y := oy + 128.0
+	UiText.draw_fit(self, font, Vector2(left_x, y), "CORE ATTRIBUTES ([1-4] OR CLICK +1)", left_w, 16, Palette.TEAL, 12)
+	y += 14.0
+	var keys := PilotStats.ATTR_IDS
+	for idx in keys.size():
+		var aid: String = keys[idx]
+		var spec: Dictionary = PilotStats.ATTR_SPECS[aid]
+		var val := int(Game.pilot_attrs.get(aid, 0))
+		var card := Rect2(left_x, y, left_w, 82.0)
+		draw_rect(card, Color(Palette.NAVY, 0.82), true)
+		draw_rect(card, Color(Palette.TEAL, 0.45), false, 1.0)
+		UiText.draw_fit(self, font, Vector2(card.position.x + 12, card.position.y + 24),
+				"[%d] %s (%s) : %d" % [idx + 1, str(spec.name), str(spec.role), val],
+				left_w - 86.0, 16, Palette.FOAM, 12)
+		var btn := Rect2(card.end.x - 68.0, card.position.y + 8.0, 56.0, 26.0)
+		_attr_btn_rects[aid] = btn
+		var b_col := Palette.AMBER if unspent > 0 else Color(Palette.TEAL, 0.35)
+		draw_rect(btn, Palette.VIOLET_DEEP if unspent > 0 else Palette.NAVY_DEEP, true)
+		draw_rect(btn, b_col, false, 1.2)
+		UiText.draw_fit(self, font, Vector2(btn.position.x + 14, btn.position.y + 19), "+1", btn.size.x - 16.0, 15, b_col)
+		UiText.draw_wrapped(self, font, Vector2(card.position.x + 12, card.position.y + 46),
+				str(spec.desc), left_w - 24.0, 13, Color(Palette.TEAL, 0.85), 16.0)
+		y += 92.0
+
+	var spent := PilotStats.total_spent(Game.pilot_attrs)
+	var r_cost := PilotStats.respec_cost(lv)
+	var can_respec := Game.at_station_bank() and spent > 0 and Game.qbits >= r_cost
+	_respec_btn_rect = Rect2(left_x, y + 6.0, left_w, 34.0)
+	var r_col := Palette.AMBER if can_respec else Color(Palette.TEAL, 0.45)
+	draw_rect(_respec_btn_rect, Palette.NAVY, true)
+	draw_rect(_respec_btn_rect, r_col, false, 1.2)
+	var r_txt := "[R] NEURAL RECALIBRATION (%d qb)" % r_cost
+	if not Game.at_station_bank():
+		r_txt = "[R] RESPEC AT BENTHIC STATION (%d qb)" % r_cost
+	UiText.draw_fit(self, font, Vector2(_respec_btn_rect.position.x + 12, _respec_btn_rect.position.y + 23),
+			r_txt, left_w - 24.0, 14, r_col, 11)
+
+	# Right column: Derived Character Sheet
+	var right_x := left_x + left_w + 28.0
+	var right_w := (ox + pw - 28.0) - right_x
+	var ry := oy + 128.0
+	UiText.draw_fit(self, font, Vector2(right_x, ry), "DERIVED TELEMETRY (%s)" % str(sheet.hull_name).to_upper(), right_w, 16, Palette.TEAL, 12)
+	ry += 14.0
+	var panel_r := Rect2(right_x, ry, right_w, ph - 196.0)
+	draw_rect(panel_r, Color(Palette.NAVY, 0.82), true)
+	draw_rect(panel_r, Color(Palette.TEAL, 0.45), false, 1.0)
+	var lines: Array[String] = [
+		"DEFENSE LAYERS   · EHP %.0f  (SHLD %.0f / ARMR %.0f / STRC %.0f)" % [sheet.ehp_total, sheet.shield_max, sheet.armor_max, sheet.struct_max],
+		"PRESSURE RATING  · MK %s (Headroom %+d tier(s) at current depth)" % [WorldLaws.roman(int(sheet.pressure_rating)), int(sheet.pressure_headroom)],
+		"ABYSSAL RESIST   · %+.0f%% global tier penalty" % float(sheet.abyssal_resist_penalty_pct),
+		"PROPULSION       · %.1f m/s max cruise   · Tracking %+.0f%%" % [float(sheet.speed_mps), float(sheet.tracking_pct)],
+		"",
+		"KINETIC MULT     · x%.2f   · Dart Tube ~%.1f DPS" % [float(sheet.kin_dmg_mult), float(sheet.kin_dps)],
+		"ENERGY/RES MULT  · x%.2f   · Pulse Laser ~%.1f DPS" % [float(sheet.energy_dmg_mult), float(sheet.laser_dps)],
+		"SONIC PULSE DPS  · %s" % (("%.1f DPS" % float(sheet.sonic_dps)) if bool(sheet.sonic_active) else "Not Fitted"),
+		"CRIT TELEMETRY   · %.1f%% chance   · x%.2f damage" % [float(sheet.crit_chance_pct), float(sheet.crit_mult)],
+		"",
+		"FITTING HEADROOM · PG %+0.1f MW   · Logic %+0.1f LU" % [float(sheet.pg_headroom), float(sheet.lu_headroom)],
+		"ENGINE CHARGE    · %.0f EC max   · %.1f / s regen" % [float(sheet.ec_max), float(sheet.ec_regen)],
+		"PHASE-LOCK BAND  · %+.1f%% total width modifier" % float(sheet.lock_band_bonus_pct),
+		"SALVAGE & QBITS  · SF +%.0f%% (Rare eff %.1f%%) · QF +%.0f%%" % [float(sheet.salvage_find_pct), float(sheet.effective_rare_sf), float(sheet.qbit_find_pct)],
+	]
+	var ly := ry + 26.0
+	for ln in lines:
+		if ln == "":
+			ly += 10.0
+			continue
+		var col := Palette.FOAM if ln.begins_with("DEFENSE") or ln.begins_with("KINETIC") or ln.begins_with("CRIT") else Palette.TEAL
+		UiText.draw_fit(self, font, Vector2(right_x + 14, ly), ln, right_w - 28.0, 14, col, 11)
+		ly += 24.0
+
+	var hint_txt := _flash if _flash != "" else "[P / C] BACK TO SHIP BAY  ·  [1-4] SPEND POINTS  ·  [R] RESPEC AT STATION"
+	UiText.draw_fit(self, font, Vector2(ox + 28, oy + ph - 25.0), hint_txt,
+			pw - 56.0, 14, Palette.AMBER if _flash != "" else Color(Palette.TEAL, 0.75), 11)

@@ -387,6 +387,20 @@ def mix_tracks(
 	return out
 
 
+def loop_wrap_crossfade(samples: Sequence[float], target_len: int, fade_samples: int) -> list[float]:
+	"""Fold the tail of a longer buffer back onto its start for a seamless non-periodic loop."""
+	n = max(1, int(target_len))
+	if len(samples) < n:
+		out = list(samples) + [0.0] * (n - len(samples))
+		return out
+	fade = min(max(0, int(fade_samples)), len(samples) - n, n // 2)
+	out = list(samples[:n])
+	for i in range(fade):
+		t = i / float(fade)
+		out[i] = out[i] * t + samples[n + i] * (1.0 - t)
+	return out
+
+
 def normalize_peak(samples: Sequence[float], max_peak: float = MAX_AMP_SAFE) -> list[float]:
 	"""Peak-normalize samples safely below clipping (max_peak < 0.90)."""
 	target = min(0.899, max(0.05, max_peak))

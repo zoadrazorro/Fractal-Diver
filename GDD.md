@@ -661,7 +661,7 @@ EVE-style fitting, re-themed for submarines.
 | **Drone Bay** | Frigate/Cruiser only | Pilotfish (combat), Remora (mining), Wrasse (repair) drones | Deployed |
 
 ### 10.2 Constraints
-1. **Dock-Only Refit Rule:** Fitted modules, hulls, and customized sockets can **only** be modified while docked at a **Benthic Station** or a scattered **Habitation Pod** (`[TAB]` opens read-only Fitting telemetry during traversal). Pilots may still switch freely mid-traversal (`[V]` / `[3]`) between fitted **energy weapons** (`Pulse Laser`) and kinetic **darts**.
+1. **Dock-Only Refit Rule:** Fitted modules, hulls, and customized sockets can **only** be modified while docked at a **Benthic Station** or a scattered **Habitation Pod** (`[TAB]` opens read-only Fitting telemetry during traversal). Pilots may still switch freely mid-traversal (`[V]` / `[3]`) between kinetic **darts**, **energy weapons** (`Pulse Laser`), and fitted **Sonic Weapons** (`Sonic Emitter`).
 2. **Power Grid (PG, MW):** reactor output. Every module costs PG to fit, and weapons cost the most.
 2. **Logic (LU):** onboard computing. Electronic, targeting and sonar modules cost the most Logic.
 3. **Engine Charge (EC):** the runtime "mana" pool. Energy weapons and active modules spend it. See the Desperation Curve below.
@@ -779,6 +779,7 @@ All numbers are **Tier I, Light size**. Scale by size (§10.4) and tier (§20). 
 
 | Weapon | Type | PG | Logic | DPS | Range | Charge cost | Behaviour |
 |---|---|---|---|---|---|---|---|
+| **Sonic Emitter** *(all tiers)* | Resonance | 10 | 10 | 7.5+ | 230+ px radial AoE | 11 / pulse | Emits a radial shockwave around the sub that damages and **stuns** nearby enemies (Abyss + Descent). AoE radius, stun duration, cooldown, and damage scale with item tier, affixes (`Resonant`, `of Echoes`, `Overclocked`, `Charged`), and socketed Lemmas (`Resonance Coil`), allowing sustained **stunlocks**. |
 | **Plasma Lance** | Thermal | 10 | 20 | 18 | 450 m | 6 / s | Continuous beam. Ramps to +50% over 3 s on the same target. |
 | **Julia Projector** | Thermal | 11 | 26 | 17 | 600 m | 9 / volley | Fractal spread. 3 bolts at full charge, up to **7 bolts near empty** (Desperation adds projectiles). |
 | **Resonance Cannon** | Resonance | 9 | 22 | 15 | 350 m cone | 14 / shot | Sonic cone pulse. +50% vs crystalline and shelled targets. Cracks deposits (+10% Phase-Lock yield on the next lock). |
@@ -935,6 +936,7 @@ Values shown are for affix tier I → V.
 | **Prospector's** | +% mining yield | 5% → 35% | Drills, mid, low |
 | **Desperate** | + Desperation Curve max | +0.05 → +0.3 | Energy weapons |
 | **Tidal** | Projectiles ride currents (+% range) | 10% → 50% | Weapons |
+| **Resonant** | +% Sonic stun duration | +22% (scaled by tier) | Modules |
 
 **Suffixes**
 
@@ -950,7 +952,8 @@ Values shown are for affix tier I → V.
 | **of Precision** | + crit chance / + tracking | 2% → 10% |
 | **of Warding** | +% resistance to one type | 8% → 40% |
 | **of Cooling** | −% Strain buildup | 5% → 35% |
-| **of Echoes** | +% sonar range / reveal time | 10% → 50% |
+| **Resonant** | +% Sonic stun duration | 22% (scaled by tier) | Sonic / Weapons |
+| **of Echoes** | +% sonar range / Sonic AoE radius | 10% → 50% (22% base in T1 loot) |
 | **of the Shoal** | +% drone damage / HP | 8% → 50% |
 | **of Recursion** | % chance on hit to fire a half-size duplicate | 3% → 15% |
 | **of Storms** | % chance on hit to trigger an Arc Nova | 2% → 10% |
@@ -1618,10 +1621,10 @@ VOID [··········]   CARGO 212/450 m³   ⚠ MINDVIRUS SIGNATURE 380 m
 | ASCII sub | `scripts/player/ascii_sub.gd` | Lighting-driven glyphs, damage corruption, reef push-out |
 | Vector life | `current_ribbons.gd`, `creatures/nautilus.gd` | |
 | Expedition loop (M2) | `world/deposits.gd`, `world/station.gd`, `player/sonar.gd`, `player/phase_lock.gd`, `player/weapons.gd`, `player/pilotfish.gd`, `creatures/krill_swarm.gd`, `ui/dock_screen.gd`, `ui/minimap.gd` | Seed/Tide, deposit reveal, Phase-Lock, krill noise, darts, death, upgrade choice, route ghost, JSON logs |
-| Trenches & Descent (M3) | `world/trench_markers.gd`, `descent/descent_mode.gd`, `descent/descent_shelves.gd`, `creatures/descent_cryptids.gd` | Q/E portals; lane shoot-'em-up between sublevels |
-| Enemies (M3) | `creatures/enemy_base.gd` + Sierpinski Ray, Menger Cube, Julia Angler, Cantor Jelly, Hilbert Eel; `apollonian_grouper.gd` miniboss | Shared `nearest` / `damage_area` / `spawn_near` interface (`docs/M3_CONTRACTS.md`) |
-| Fitting (M3) | `fitting/hull_def.gd`, `fitting/module_def.gd`, `fitting/fitting.gd`, `ui/fitting_screen.gd`, `data/hulls/*.tres`, `data/modules/*.tres` | `HullDef` / `ModuleDef` are `Resource`s loaded from one `.tres` per id; PG / Logic / Charge budgets, Desperation Curve, pressure rating |
-| Economy & loot (M3) | `economy/mineral_db.gd`, `economy/loot_gen.gd`, `world/loot_drops.gd`, `ui/inventory_screen.gd` | 5 minerals, Data Crystals, Tier I rarity (Standard / Uncommon / Magic), 2-socket crafting, wallet vs bank Qbits |
+| Trenches & Descent (M3) | `world/trench_markers.gd`, `descent/descent_mode.gd`, `descent/descent_shelves.gd`, `creatures/descent_cryptids.gd` | Q/E portals; lane shoot-'em-up between sublevels; Recursor Fry, Fold Ray, and Great Trench Depth Warden miniboss |
+| Enemies (M3) | `creatures/enemy_base.gd` + Sierpinski Ray, Menger Cube, Julia Angler, Cantor Jelly, Hilbert Eel; `apollonian_grouper.gd` miniboss | Shared `nearest` / `damage_area` / `stun_area` / `spawn_near` / `spawn_variant` interface; Champion packs & Named Uniques with enemy affixes |
+| Fitting & Pilot Stats (M3) | `fitting/hull_def.gd`, `fitting/module_def.gd`, `fitting/fitting.gd`, `fitting/pilot_stats.gd`, `ui/fitting_screen.gd`, `data/hulls/*.tres`, `data/modules/*.tres` | `HullDef` / `ModuleDef` `.tres` resources; PG / Logic / Charge budgets, stacking penalties, Desperation Curve, pressure rating, XP/leveling, 4 core attributes, respec, and derived Character Sheet |
+| Economy & loot (M3) | `economy/mineral_db.gd`, `economy/loot_gen.gd`, `world/loot_drops.gd`, `ui/inventory_screen.gd` | 5 minerals, Data Crystals, Standard / Uncommon / Magic / Rare multi-affix drops, Salvage Find / Qbit Find, 2-socket crafting & Upgrade Bench affix rerolls, wallet vs bank Qbits |
 | Stations & NPCs (Tier I, early) | `quests/agent_system.gd`, `quests/contract_db.gd`, `ui/agent_mission.gd`, `creatures/npc_diver.gd`, `ui/npc_comms.gd`, `world/habitation_pods.gd` | Contract board, Contract 00 tutorial, Drifters, pods |
 | Saves & menu | `ui/main_menu.gd`, `Game` save/load | 3 slots in `user://saves/`; station auto-save |
 | Audio | `autoload/audio.gd`, `tools/audio/gen_audio.py` | Generated chiptune music states + SFX |
@@ -1644,7 +1647,7 @@ VOID [··········]   CARGO 212/450 m³   ⚠ MINDVIRUS SIGNATURE 380 m
 |---|---|
 | **M1: Look & Feel** ✅ | Three-layer render, endless zoom, Abyss Disc (projective wrap), ASCII sub, currents, sonar, Nautilus, title card, CRT |
 | **M2: First Expedition** (vertical slice) ⏳ | One short loop across every core system (spec below). **Gate:** the playtest questions pass. *Status: built and playable. Gate not run yet.* |
-| **M3: Widen the loop** | 5 minerals + Data Crystals, full fitting (PG / Logic / Engine Charge, Desperation Curve), Light weapons, enemies 1–6, the loot generator (rarity, affixes), pilot stats, **first Dive Trench** (Tier I Mid → Low) with the Descent shoot-'em-up (shelves + 2 Cryptids), three landing basins, and the Cantor Drop biome palette (§4.6–4.7). *Status: mostly built. Pilot stats aren't built, and loot covers Tier I rarities only (Standard / Uncommon / Magic, with affixes and 2-socket crafting).* |
+| **M3: Widen the loop (M3.2)** ✅ | 5 minerals + Data Crystals, full fitting (PG / Logic / Engine Charge, stacking penalties, Desperation Curve), Light + Sonic AoE weapons, enemies 1–6 + Champion/Named Unique variants, loot generator (Standard / Uncommon / Magic / Rare + Salvage Find + 2-socket crafting & Upgrade Bench), Pilot Level/XP, 4 attributes, Station respec & Character Sheet, Dive Trenches + Great Trench **Depth Warden** miniboss, **Recursor Fry** & **Fold Ray** Cryptids, three landing basins, and Cantor Drop biome (§4.6–4.7). |
 | **M4: Artifact Dives** | Tier I artifact runs (strata, run modifiers, Substations, Jump Gate extraction, Restore Beacons), Tier I Drifters. *Status: Tier I Drifters are built. Artifact runs exist only as data stubs (`artifact_dive_stub.gd`).* |
 | **M5: Depth & Mastery** | Tiers II–V, the other hulls, skill trees and mastery, Mindvirus, NPC pirates / Warbands / Grudges / alignment, enemies 7–17, Leviathan. *Status: built early: grudges on NPC kills, Drifter standing, and the station contract board (§17.5–17.6). Tier II+ NPC roles and Mindvirus are stubs. The rest is design.* |
 | **M6: Endgame** | Voidwhales + Voidic Gas, Tier V, QAD / Wormhole, recursive artifacts, bosses, NG+, Lore chips, Cryptic Figures, ALEPH-NULL, Singularity Drive |

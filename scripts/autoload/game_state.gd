@@ -17,11 +17,13 @@ signal expedition_finished(summary: Dictionary)
 signal disc_built(tier: int, sublevel: int)
 signal pod_docked(pod: Dictionary)
 signal pod_undocked
+signal pilot_changed
 
 const WorldLawsScript := preload("res://scripts/world/world_laws.gd")
 const BiomeDefScript := preload("res://scripts/world/biome_def.gd")
 const DiscLayoutScript := preload("res://scripts/world/disc_layout.gd")
 const MineralDBScript := preload("res://scripts/economy/mineral_db.gd")
+const PilotStatsScript := preload("res://scripts/fitting/pilot_stats.gd")
 
 const PX := AbyssField.PX_PER_M
 const STATION_POS := Vector2(150.0, -100.0) * PX       # Station Primus (world px)
@@ -96,6 +98,10 @@ var agent_chains: Dictionary = {}
 var grudges: Array[Dictionary] = []
 var last_damage_source := ""
 var _next_item_uid := 1
+var pilot_level := 1
+var pilot_xp := 0
+var pilot_unspent := 0
+var pilot_attrs: Dictionary = {"hull": 0, "drive": 0, "sync": 0, "cognition": 0}
 
 ## Coves carved into the reef: Array of {pos: Vector2 (px), radius_m: float, amp: float}.
 var coves: Array[Dictionary] = []
@@ -225,6 +231,7 @@ func add_mineral(id: String, amount: int) -> void:
 	cargo_minerals[mid] = int(cargo_minerals.get(mid, 0)) + amount
 	cargo_ore += amount
 	stats.ore_mined += amount
+	add_xp(maxi(4, amount * 4 * MineralDBScript.tier_for(mid)), "mining")
 	cargo_changed.emit(cargo_ore)
 
 
@@ -261,11 +268,43 @@ func bind_blueprint(id: String, tier: int, cost: int) -> bool:
 	return true
 
 
-## Toggles active weapon between "dart" and "pulse_laser".
+## Active bow weapons available to cycle; "sonic_emitter" unlocks when fitted.
+func available_weapons() -> Array[String]:
+	var list: Array[String] = ["dart", "pulse_laser"]
+	if "sonic_emitter" in fitted_modules or equipped_weapon == "sonic_emitter":
+		list.append("sonic_emitter")
+	return list
+
+
+## Cycles active weapon across available bow weapons ("dart", "pulse_laser", and fitted "sonic_emitter").
 func toggle_weapon() -> String:
-	equipped_weapon = "pulse_laser" if equipped_weapon == "dart" else "dart"
+	var list := available_weapons()
+	var idx := list.find(equipped_weapon)
+	equipped_weapon = list[(idx + 1) % list.size()] if idx >= 0 else list[0]
 	weapon_toggled.emit(equipped_weapon)
 	return equipped_weapon
+
+
+## Human-readable weapon label for dock/fitting/toast UI.
+func weapon_label(id: String) -> String:
+	match id:
+		"pulse_laser":
+			return "Pulse Laser (Energy)"
+		"sonic_emitter":
+			return "Sonic Emitter (AoE Stun)"
+		_:
+			return "Dart Tube (Kinetic)"
+
+
+## Short HUD/button tag for active weapon.
+func weapon_short_label(id: String) -> String:
+	match id:
+		"pulse_laser":
+			return "LASER"
+		"sonic_emitter":
+			return "SONIC"
+		_:
+			return "DART"
 
 
 func can_afford_upgrade() -> bool:
@@ -418,6 +457,8 @@ func steal_random_fitted_module() -> String:
 	fitted_modules.remove_at(idx)
 	if idx < fitted_items.size():
 		fitted_items.remove_at(idx)
+	if mod_id == "sonic_emitter" and equipped_weapon == "sonic_emitter" and not ("sonic_emitter" in fitted_modules):
+		equipped_weapon = "dart"
 	inventory_changed.emit()
 	return mod_id
 
@@ -435,7 +476,7 @@ func _begin_expedition() -> void:
 		"damage_taken": 0.0, "damage_by_source": {}, "krill_killed": 0, "barracuda_killed": 0,
 		"locks_attempted": 0, "locks_completed": 0, "locks_timed_out": 0,
 		"locks_abandoned": 0, "perfect_locks": 0, "sonar_pings": 0,
-		"darts_fired": 0, "deaths": 0, "max_dist_m": 0.0,
+		"darts_fired": 0, "sonic_pulses_fired": 0, "deaths": 0, "max_dist_m": 0.0,
 		"deposits_found": [], "death_positions": [], "outcome": "",
 	}
 
@@ -477,6 +518,8 @@ func finish_expedition(outcome: String) -> Dictionary:
 		qbits += earned + wallet_banked
 		wallet_qbits = 0
 		_clear_cargo()
+		if earned > 0:
+			add_xp(maxi(10, roundi(float(earned) * 0.15)), "haul")
 	last_damage_source = ""
 	stats.crystals = data_crystals.duplicate(true)
 	darts = MAX_DARTS
@@ -576,6 +619,10 @@ func reset_new_game(slot_idx: int, new_seed: float = 1337.0) -> void:
 	grudges.clear()
 	last_damage_source = ""
 	_next_item_uid = 1
+	pilot_level = 1
+	pilot_xp = 0
+	pilot_unspent = 0
+	pilot_attrs = {"hull": 0, "drive": 0, "sync": 0, "cognition": 0}
 	last_route = PackedVector2Array()
 	last_deaths = PackedVector2Array()
 	last_deposits = PackedVector2Array()
@@ -586,6 +633,7 @@ func reset_new_game(slot_idx: int, new_seed: float = 1337.0) -> void:
 	wallet_changed.emit(wallet_qbits)
 	contracts_changed.emit()
 	inventory_changed.emit()
+	pilot_changed.emit()
 
 
 static func _persist_default() -> bool:
@@ -633,6 +681,10 @@ func save_slot(slot_idx: int = -1) -> bool:
 		"agent_chains": agent_chains,
 		"grudges": grudges,
 		"next_item_uid": _next_item_uid,
+		"pilot_level": pilot_level,
+		"pilot_xp": pilot_xp,
+		"pilot_unspent": pilot_unspent,
+		"pilot_attrs": pilot_attrs,
 	}
 	var f := FileAccess.open(_slot_path(s), FileAccess.WRITE)
 	if not f:
@@ -715,6 +767,10 @@ func load_slot(slot_idx: int) -> bool:
 		if gr is Dictionary:
 			grudges.append(gr as Dictionary)
 	_next_item_uid = maxi(1, int(d.get("next_item_uid", 1)))
+	pilot_level = clampi(int(d.get("pilot_level", 1)), 1, PilotStatsScript.max_level(0))
+	pilot_xp = maxi(0, int(d.get("pilot_xp", 0)))
+	pilot_unspent = maxi(0, int(d.get("pilot_unspent", 0)))
+	pilot_attrs = PilotStatsScript.sanitize_attrs(d.get("pilot_attrs", {}))
 	docked = false
 	dock_kind = "station"
 	docked_pod = {}
@@ -728,7 +784,84 @@ func load_slot(slot_idx: int) -> bool:
 	wallet_changed.emit(wallet_qbits)
 	contracts_changed.emit()
 	inventory_changed.emit()
+	pilot_changed.emit()
 	return true
+
+
+# ── Pilot XP, Attributes & Respec (GDD §14.8) ────────────────────────────────
+
+func xp_to_next() -> int:
+	return PilotStatsScript.xp_for_next_level(pilot_level)
+
+
+## Grant pilot XP and apply any level-ups (+5 attribute points per level). Returns levels gained.
+func add_xp(amount: int, _reason: String = "") -> int:
+	if amount <= 0:
+		return 0
+	var cap := PilotStatsScript.max_level(0)
+	if pilot_level >= cap:
+		return 0
+	pilot_xp += amount
+	var gained := 0
+	while pilot_level < cap:
+		var need := PilotStatsScript.xp_for_next_level(pilot_level)
+		if pilot_xp < need:
+			break
+		pilot_xp -= need
+		pilot_level += 1
+		pilot_unspent += PilotStatsScript.POINTS_PER_LEVEL
+		gained += 1
+	if stats.has("xp_earned"):
+		stats["xp_earned"] = int(stats["xp_earned"]) + amount
+	else:
+		stats["xp_earned"] = amount
+	if gained > 0:
+		_sync_player_sub()
+	pilot_changed.emit()
+	return gained
+
+
+## Spend `count` unspent attribute points on Hull, Drive, Sync, or Cognition.
+func spend_attr(attr_id: String, count: int = 1) -> bool:
+	if count <= 0 or not PilotStatsScript.ATTR_IDS.has(attr_id) or pilot_unspent < count:
+		return false
+	pilot_attrs[attr_id] = int(pilot_attrs.get(attr_id, 0)) + count
+	pilot_unspent -= count
+	_sync_player_sub()
+	pilot_changed.emit()
+	if docked and active_slot >= 1 and active_slot <= NUM_SAVE_SLOTS:
+		save_slot(active_slot)
+	return true
+
+
+## Neural Recalibration (respec) at a Benthic Station: refund spent attribute points for Qbits.
+func respec_pilot() -> Dictionary:
+	if not at_station_bank():
+		return {"ok": false, "reason": "Neural Recalibration is only available at a Benthic Station."}
+	var spent := PilotStatsScript.total_spent(pilot_attrs)
+	if spent <= 0:
+		return {"ok": false, "reason": "No allocated pilot attribute points to reset."}
+	var cost := PilotStatsScript.respec_cost(pilot_level)
+	if qbits < cost:
+		return {"ok": false, "reason": "Need %d Bank Qbits (have %d qb)." % [cost, qbits]}
+	qbits -= cost
+	pilot_attrs = {"hull": 0, "drive": 0, "sync": 0, "cognition": 0}
+	pilot_unspent += spent
+	_sync_player_sub()
+	qbits_changed.emit(qbits)
+	pilot_changed.emit()
+	if active_slot >= 1 and active_slot <= NUM_SAVE_SLOTS:
+		save_slot(active_slot)
+	return {"ok": true, "cost": cost, "refunded": spent}
+
+
+func _sync_player_sub() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null:
+		return
+	var s := tree.get_first_node_in_group("player_sub")
+	if s != null and s.has_method("refresh_fitting"):
+		s.call("refresh_fitting")
 
 
 func delete_slot(slot_idx: int) -> bool:

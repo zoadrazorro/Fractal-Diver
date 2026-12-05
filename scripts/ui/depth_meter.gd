@@ -13,6 +13,7 @@ var trench_markers: Node
 var main_ref: Node
 var _panel: StyleBoxFlat
 var _alert: Label
+var _bg_layer: Control
 
 
 func _ready() -> void:
@@ -22,11 +23,23 @@ func _ready() -> void:
 	add_theme_color_override("font_color", Palette.TEAL)
 	position = Vector2(20, 16)
 	_panel = StyleBoxFlat.new()
-	_panel.bg_color = Color(Palette.NAVY, 0.78)
+	_panel.bg_color = Color(0.0, 0.0, 0.0, 0.0)
 	_panel.border_color = Color(Palette.TEAL, 0.35)
 	_panel.set_border_width_all(1)
 	_panel.set_content_margin_all(10)
 	add_theme_stylebox_override("normal", _panel)
+
+	_bg_layer = Control.new()
+	_bg_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bg_layer.show_behind_parent = true
+	_bg_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_bg_layer.draw.connect(func() -> void:
+		var r := Rect2(Vector2.ZERO, size)
+		_bg_layer.draw_rect(r, Color(Palette.NAVY, 0.78), true)
+		UiText.draw_window_bg(_bg_layer, r)
+	)
+	add_child(_bg_layer)
+	resized.connect(_bg_layer.queue_redraw)
 
 	_alert = Label.new()
 	_alert.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -104,6 +117,8 @@ func _portal_cue(world_pos: Vector2) -> Dictionary:
 
 
 func _process(_delta: float) -> void:
+	if _bg_layer != null:
+		_bg_layer.queue_redraw()
 	var hull := 1.0
 	var world_pos := Vector2.ZERO
 	var pos := Vector2.ZERO
@@ -143,7 +158,8 @@ func _process(_delta: float) -> void:
 		charge_line = "CHRG %s %3d%%%s\n" % [_bar(cr, 10, "▓", "░"), int(round(cr * 100.0)), desp_str]
 
 	var weap_v: Variant = Game.get("equipped_weapon")
-	var weap_str := "LASER" if String(weap_v) == "pulse_laser" else ("DART %02d" % Game.darts)
+	var weap_id := String(weap_v) if weap_v != null else "dart"
+	var weap_str := ("DART %02d" % Game.darts) if weap_id == "dart" else Game.weapon_short_label(weap_id)
 	var cue := _portal_cue(world_pos)
 	var cue_str: String = cue.text
 
@@ -151,8 +167,10 @@ func _process(_delta: float) -> void:
 	var cell_cnt := int(Game.consumables.get("charge_cell", 0)) if Game.get("consumables") is Dictionary else 0
 	var cell_str := "   [C]CELL:%d" % cell_cnt if cell_cnt > 0 else ""
 
-	text = "TIER %s · %s · %s   DEPTH %06.1f m   EXP %02d   TIDE %02d\nPOS %+06.0f %+06.0f m   R %04.0f/%04.0f   CHIR %s   %s\nSHLD %s  ARMR %s  HULL %s\n%sCARGO %3d ore   BANK %4d qb   WALLET %3d ¤   %s%s   UTILITY %s   [TAB] FIT  [I] INV\n%s  ·  WASD move · LMB fire · SPACE sonar · F lock/dock · T warp · V wpn" % [
-		tier_str, sub_str, biome_str, Depth.depth_m, Game.expedition_index, Game.tide,
+	var lv_str := "LV %d (+%d)" % [Game.pilot_level, Game.pilot_unspent] if Game.pilot_unspent > 0 else "LV %d" % Game.pilot_level
+
+	text = "TIER %s · %s · %s   DEPTH %06.1f m   EXP %02d   TIDE %02d   %s\nPOS %+06.0f %+06.0f m   R %04.0f/%04.0f   CHIR %s   %s\nSHLD %s  ARMR %s  HULL %s\n%sCARGO %3d ore   BANK %4d qb   WALLET %3d ¤   %s%s   UTILITY %s   [TAB] FIT/PILOT  [I] INV\n%s  ·  WASD move · LMB fire · SPACE sonar · F lock/dock · T warp · V wpn" % [
+		tier_str, sub_str, biome_str, Depth.depth_m, Game.expedition_index, Game.tide, lv_str,
 		pos.x, -pos.y, pos.length(), AbyssField.MAP_RADIUS_M, chir, station_str,
 		sh_str, _bar(ar, 8, "#", "·"), _bar(hull, 8, "=", "-"),
 		charge_line,
