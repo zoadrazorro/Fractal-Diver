@@ -71,6 +71,8 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
+	var snow_col := Depth.biome.snow if Depth.biome else Palette.FOAM
+	var rim_col := Depth.biome.rim if Depth.biome else Palette.TEAL
 	for r in _ribbons:
 		var trail: PackedVector2Array = r.trail
 		if trail.size() < 2:
@@ -81,7 +83,7 @@ func _draw() -> void:
 		var cols := PackedColorArray()
 		for j in pts.size():
 			var k := float(j) / (pts.size() - 1)
-			cols.append(Color(Palette.TEAL, k * k * 0.75 * fade))
+			cols.append(Color(rim_col, k * k * 0.75 * fade))
 		draw_polyline_colors(pts, cols, 1.6, true)
 	for i in _snow.size():
-		draw_rect(Rect2(_snow[i], Vector2(2, 2)), Color(Palette.FOAM, _snow_a[i]))
+		draw_rect(Rect2(_snow[i], Vector2(2, 2)), Color(snow_col, _snow_a[i]))

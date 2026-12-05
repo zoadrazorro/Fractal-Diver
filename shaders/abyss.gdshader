@@ -1,4 +1,4 @@
-// Pixel abyss: domain-warped endless fractal reef, crushed to a dithered palette.
+// Pixel abyss: domain-warped endless fractal reef, crushed to a dithered 6-step biome palette.
 // Rendered into a 480x270 SubViewport and upscaled with nearest filtering.
 shader_type canvas_item;
 render_mode unshaded;
@@ -8,11 +8,10 @@ render_mode unshaded;
 uniform float t = 0.0;
 uniform float z_floor = 0.0;
 uniform float z_fract = 0.0;
-uniform float warp_amt = 0.25;
-uniform float ridge_mix = 0.5;
+uniform float warp_amt = 0.18;
+uniform float ridge_mix = 0.35;
 uniform float threshold = 0.565;
 uniform vec2 julia_c = vec2(-0.8, 0.156);
-uniform vec3 tint = vec3(1.0);
 uniform vec2 view_size = vec2(480.0, 270.0);
 uniform vec2 cam = vec2(0.0);         // camera centre, field units (world)
 uniform float map_r = 50.0;           // Abyss Disc radius, field units
@@ -27,13 +26,13 @@ uniform vec2 sonar_pos = vec2(0.0);   // field units
 uniform float sonar_r = 0.0;          // field units
 uniform float sonar_a = 0.0;
 
-const vec3 C_NAVY = vec3(0.0235, 0.0431, 0.1216);
-const vec3 C_NAVY_DEEP = vec3(0.051, 0.086, 0.212);
-const vec3 C_VIOLET_DEEP = vec3(0.141, 0.071, 0.247);
-const vec3 C_VIOLET = vec3(0.231, 0.122, 0.361);
-const vec3 C_TEAL = vec3(0.176, 0.886, 0.769);
-const vec3 C_FOAM = vec3(0.847, 1.0, 0.965);
-const vec3 C_AMBER = vec3(1.0, 0.69, 0.0);
+// 6-step biome colour ramp (derived from core Palette, contrast >= 1.8:1).
+uniform vec3 col_water = vec3(0.0392, 0.0706, 0.1804);
+uniform vec3 col_water_deep = vec3(0.0706, 0.1255, 0.2824);
+uniform vec3 col_reef_shadow = vec3(0.2353, 0.1333, 0.3686);
+uniform vec3 col_reef = vec3(0.3608, 0.2196, 0.5294);
+uniform vec3 col_rim = vec3(0.1765, 0.8863, 0.7686);
+uniform vec3 col_highlight = vec3(0.8471, 1.0, 0.9647);
 
 float bayer4(vec2 px) {
 	int x = int(mod(px.x, 4.0));
@@ -80,17 +79,18 @@ float julia_layered(vec2 p) {
 }
 
 vec3 ramp(int i) {
-	if (i <= 0) return C_NAVY;
-	if (i == 1) return C_NAVY_DEEP;
-	if (i == 2) return C_VIOLET_DEEP * tint;
-	if (i == 3) return C_VIOLET * tint;
-	if (i == 4) return C_TEAL;
-	return C_FOAM;
+	if (i <= 0) return col_water;
+	if (i == 1) return col_water_deep;
+	if (i == 2) return col_reef_shadow;
+	if (i == 3) return col_reef;
+	if (i == 4) return col_rim;
+	return col_highlight;
 }
 
 // Twin of ChannelNet.sample_m / carve_for: manual bilinear on texel centres.
 const float CH_N = 512.0;
 const float CH_CELL = 3000.0 / 512.0;
+const float CH_AMP = 0.75;
 float ch_at(ivec2 ij) {
 	return texelFetch(channel_tex, clamp(ij, ivec2(0), ivec2(511)), 0).r;
 }
@@ -108,11 +108,11 @@ float ch_dist(vec2 pm) {
 float ch_carve(vec2 q) {
 	const float M = 30.0;   // metres per field unit
 	float w = 0.5 * smoothstep(map_r - FD_RIM_BAND, map_r, length(q));
-	float c = 0.65 * (1.0 - smoothstep(13.0, 32.0, ch_dist(q * M)));
+	float c = CH_AMP * (1.0 - smoothstep(13.0, 32.0, ch_dist(q * M)));
 	if (w <= 0.0) {
 		return c;
 	}
-	return mix(c, 0.65 * (1.0 - smoothstep(13.0, 32.0, ch_dist(-q * M))), w);
+	return mix(c, CH_AMP * (1.0 - smoothstep(13.0, 32.0, ch_dist(-q * M))), w);
 }
 
 void fragment() {
@@ -136,16 +136,16 @@ void fragment() {
 
 	float v;
 	if (edge > 0.0) {
-		// Reef body: violet coral, teal-lit rim.
+		// Reef body: shadow/body ramp, rim-lit edge.
 		float interior = clamp(edge / 0.1, 0.0, 1.0);
 		float rim = 1.0 - smoothstep(0.0, 0.018, edge);
 		float grain = fd_noise(pw * 34.0 + vec2(t * 0.15, z_fract * 7.0));
-		// Interior stays in the violet band (ramp 2-3) at every thickness so a
-		// reef can never dither down to open-water navy (no invisible walls).
+		// Interior stays in ramp 2-3 at every thickness so a reef can never
+		// dither down to open-water navy (no invisible walls).
 		v = mix(0.64, 0.52, interior) + (grain - 0.5) * 0.08 + rim * (0.33 + inside * 0.25);
 		v += ring * 0.45;
 	} else {
-		// Open water: navy, faint glow near reefs, Julia filigree.
+		// Open water: deep-water ramp, faint glow near reefs, Julia filigree.
 		float glow = exp(edge * 22.0);
 		float fil = clamp(jl * (1.0 - jl) * 4.0, 0.0, 1.0);
 		float core = step(0.97, jl);
@@ -161,12 +161,11 @@ void fragment() {
 	int idx = int(floor(clamp(v, 0.0, 1.0) * 5.0 + b - 0.25));
 	vec3 col = ramp(clamp(idx, 0, 5));
 
-	// Foam "core" sparks: deep Julia interior hugging the reef edge. Kept
-	// sparse and NOT amber: amber is reserved for things you can interact
-	// with (deposits, Primus, pickups), so the abyss never fakes a vein.
+	// Highlight sparks: deep Julia interior hugging the reef edge. Never amber:
+	// amber stays reserved for interactables.
 	float spark = smoothstep(0.96, 1.0, jl) * (1.0 - smoothstep(0.0, 0.02, abs(edge))) * 0.5;
 	if (spark > b) {
-		col = C_FOAM;
+		col = col_highlight;
 	}
 	COLOR = vec4(col, 1.0);
 }

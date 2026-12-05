@@ -3,14 +3,23 @@ extends Node2D
 ## dangerous in numbers. Drilling makes noise, and noise draws krill.
 
 const MAX_KRILL := 28
-const SPEED := 270.0
-const HP := 6.0
-const BITE := 3.0
-const BITE_CD := 1.1
+const SPEED := 315.0
+const HP := 8.0
+const BITE := 7.0
+const BITE_CD := 0.85
+const BITE_DIST := 30.0
+const BITE_REACH := 38.0
+const AGGRO_GLINT_DIST := 78.0
+const BITE_WINDUP := 0.14
 const SPAWN_DIST := 1150.0
 const AMBIENT_EVERY := 14.0
-const LOCK_GRACE_S := 1.5          # first krill arrive after this much drilling
-const LOCK_SPAWN_EVERY := 1.6       # then a pair of krill per this many seconds of drilling
+const CARGO_AMBIENT_EVERY := 9.0
+const CARGO_ORE_THRESHOLD := 20
+const AMBIENT_CAP := 6
+const CARGO_AMBIENT_CAP := 8
+const LOCK_GRACE_S := 1.0          # first krill arrive after this much drilling
+const LOCK_SPAWN_EVERY := 1.25       # then a pack of krill per this many seconds of drilling
+const LOCK_SURGE_NOISE_S := 4.0
 
 var sub: Node2D
 var lock: Control
@@ -31,9 +40,11 @@ func spawn_near(center: Vector2, n: int) -> void:
 		if krill.size() >= MAX_KRILL:
 			return
 		var dir := Vector2.RIGHT.rotated(randf() * TAU)
-		krill.append({"pos": center + dir * randf_range(SPAWN_DIST, SPAWN_DIST + 200.0),
-				"vel": Vector2.ZERO, "hp": HP, "bite": 0.0, "phase": randf() * TAU,
-				"spin": randf_range(-3.0, 3.0), "hit": 0.0})
+		krill.append({
+			"pos": center + dir * randf_range(SPAWN_DIST, SPAWN_DIST + 200.0),
+			"vel": Vector2.ZERO, "hp": HP, "bite": 0.0, "windup": 0.0,
+			"phase": randf() * TAU, "spin": randf_range(-3.0, 3.0), "hit": 0.0,
+		})
 
 
 ## Damage krill within radius of a point; returns kills.
@@ -64,19 +75,23 @@ func nearest(at: Vector2, max_dist: float) -> Dictionary:
 func _process(delta: float) -> void:
 	if not sub or Game.docked:
 		return
-	# Ambient trickle.
-	_ambient_t -= delta
+	# Ambient trickle (faster and slightly larger cap when hauling ore home).
+	var heavy_cargo := Game.cargo_ore >= CARGO_ORE_THRESHOLD
+	var ambient_every := CARGO_AMBIENT_EVERY if heavy_cargo else AMBIENT_EVERY
+	var ambient_cap := CARGO_AMBIENT_CAP if heavy_cargo else AMBIENT_CAP
+	_ambient_t = minf(_ambient_t, ambient_every) - delta
 	if _ambient_t <= 0.0:
-		_ambient_t = AMBIENT_EVERY
-		if krill.size() < 6:
-			spawn_near(sub.position, 3)
+		_ambient_t = ambient_every
+		if krill.size() < ambient_cap:
+			spawn_near(sub.position, mini(3, ambient_cap - krill.size()))
 	# Noise from drilling.
 	if lock and lock.get("active"):
-		if float(lock.get("noise_s")) > LOCK_GRACE_S:
+		var noise_s := float(lock.get("noise_s"))
+		if noise_s > LOCK_GRACE_S:
 			_lock_t -= delta
 			if _lock_t <= 0.0:
 				_lock_t = LOCK_SPAWN_EVERY
-				spawn_near(sub.position, 2)
+				spawn_near(sub.position, 3 if noise_s > LOCK_SURGE_NOISE_S else 2)
 	else:
 		_lock_t = 0.0
 
@@ -84,6 +99,7 @@ func _process(delta: float) -> void:
 		var k := krill[i]
 		if k.hp <= 0.0:
 			Game.note("krill_killed")
+			Audio.play_sfx("krill_pop", 0.08, -3.0)
 			krill.remove_at(i)
 			continue
 		k.bite = maxf(0.0, k.bite - delta)
@@ -97,13 +113,21 @@ func _process(delta: float) -> void:
 		var dir := to / maxf(dist, 0.001)
 		var wobble := dir.orthogonal() * sin(Depth.time * 4.0 + k.phase) * 0.6
 		var desired := (dir + wobble).normalized() * SPEED
-		if k.bite > 0.0:
+		if k.windup > 0.0:
+			desired = dir * SPEED * 1.15
+		elif k.bite > 0.0:
 			desired = -dir * SPEED * 0.6   # back off after a bite
-		k.vel = (k.vel as Vector2).lerp(desired, 1.0 - exp(-3.0 * delta))
+		k.vel = (k.vel as Vector2).lerp(desired, 1.0 - exp(-3.5 * delta))
 		k.pos += k.vel * delta + Depth.flow_at(k.pos) * 40.0 * delta
-		if dist < 30.0 and k.bite <= 0.0:
-			k.bite = BITE_CD
-			sub.call("take_damage", BITE, "koch_krill")
+
+		if k.windup > 0.0:
+			k.windup = maxf(0.0, k.windup - delta)
+			if k.windup <= 0.0 and dist < BITE_REACH and k.bite <= 0.0:
+				k.bite = BITE_CD
+				sub.call("take_damage", BITE, "koch_krill")
+				Audio.play_sfx("krill_bite", 0.06, -1.0)
+		elif dist < BITE_DIST and k.bite <= 0.0:
+			k.windup = BITE_WINDUP
 	queue_redraw()
 
 
@@ -125,9 +149,15 @@ func _koch(center: Vector2, r: float, rot: float) -> PackedVector2Array:
 
 
 func _draw() -> void:
+	var base_col := Palette.FOAM.lerp(Palette.TEAL, 0.5)
 	for k in krill:
-		var col := Palette.FOAM.lerp(Palette.TEAL, 0.5)
-		if k.hit > 0.0:
+		var col := base_col
+		if k.hit > 0.0 or k.windup > 0.0:
 			col = Palette.AMBER
+		elif sub and k.bite <= 0.0 and sub.position.distance_to(k.pos) < AGGRO_GLINT_DIST:
+			col = base_col.lerp(Palette.AMBER, 0.45)
 		draw_polyline(_koch(k.pos, 11.0, k.phase), Color(col, 0.9), 1.4, true)
+		if k.windup > 0.0:
+			draw_line(k.pos + Vector2(-4.8, 0.0), k.pos + Vector2(4.8, 0.0), Color(Palette.AMBER, 0.95), 1.3, true)
+			draw_line(k.pos + Vector2(0.0, -4.8), k.pos + Vector2(0.0, 4.8), Color(Palette.AMBER, 0.95), 1.3, true)
 		draw_circle(k.pos, 2.2, Color(Palette.AMBER, 0.9))

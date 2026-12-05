@@ -22,6 +22,9 @@ func _process(delta: float) -> void:
 		origin = sub.position
 		_t = 0.0
 		_cool = COOLDOWN
+		var audio := get_node_or_null("/root/Audio")
+		if audio:
+			audio.call("play_sfx", "sonar_ping", 0.03, 0.0)
 	if _t >= 0.0:
 		_t += delta
 		var k := _t / DURATION

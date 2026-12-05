@@ -1,12 +1,17 @@
 extends Node
-## Game state for the M2 "First Expedition" slice: world seed + Tide, economy,
-## the single upgrade choice, the current expedition's stats, route memory and
-## telemetry logs (user://expeditions/).
+## Game state for the M2 "First Expedition" slice + multi-tier Abyss disc wiring:
+## world seed + Tide, per-sublevel DiscLayout + ChannelNet, economy, upgrade
+## choice, expedition stats, route memory and telemetry logs (user://expeditions/).
 
 signal tide_turned(tide: int)
 signal qbits_changed(qbits: int)
 signal cargo_changed(ore: int)
 signal expedition_finished(summary: Dictionary)
+signal disc_built(tier: int, sublevel: int)
+
+const WorldLawsScript := preload("res://scripts/world/world_laws.gd")
+const BiomeDefScript := preload("res://scripts/world/biome_def.gd")
+const DiscLayoutScript := preload("res://scripts/world/disc_layout.gd")
 
 const PX := AbyssField.PX_PER_M
 const STATION_POS := Vector2(150.0, -100.0) * PX       # Station Primus (world px)
@@ -17,23 +22,29 @@ const MAX_DARTS := 40
 const ROUTE_SAMPLE_S := 0.4
 
 const UPGRADES := {
-	"drill2": {"name": "Lattice Drill Mk II", "desc": "+33% lock band width, +40% yield rate. Lock faster, get out sooner."},
-	"drone": {"name": "Pilotfish Drone", "desc": "Orbits you and shoots krill while you lock."},
+	"drill2": {"name": "Lattice Drill Mk II", "desc": "+35% lock band width, +45% lock speed. Lock faster, get out sooner."},
+	"drone": {"name": "Pilotfish Drone", "desc": "Orbits you and auto-intercepts krill while you mine."},
 }
 
 var world_seed := 1337.0
 var tide := 0
+var current_tier := 1
+var current_sublevel := 1
+var disc_seed := 1
+var station_pos := STATION_POS
+var layout: DiscLayoutScript
 
 
-## The shader hashes in 32-bit floats; large inputs lose precision and the GPU
-## reef stops matching the CPU collision reef. So the field only ever sees
-## small keys (0..10) derived from the seed and Tide.
+## Small keys [0..10) derived via 32-bit integer mixing from the active disc seed
+## and Tide, so CPU and 32-bit GPU shader floats remain bit-identical.
 func seed_key() -> float:
-	return fposmod(world_seed * 0.6180339, 1.0) * 10.0
+	return WorldLawsScript.seed_key_from_disc(disc_seed)
 
 
 func tide_key() -> float:
-	return fposmod(tide * 0.7548777 + world_seed * 0.31, 1.0) * 10.0
+	return WorldLawsScript.tide_key_from_disc(disc_seed, tide)
+
+
 var qbits := 0
 var cargo_ore := 0
 var darts := MAX_DARTS
@@ -56,11 +67,27 @@ var _route_t := 0.0
 
 
 func _ready() -> void:
-	var t0 := Time.get_ticks_msec()
-	channels.build(int(world_seed), [STATION_POS / PX, Vector2.ZERO])
-	print("[Game] channel net: %d nodes, %d segments, baked in %d ms" % [
-			channels.nodes.size(), channels.segments.size(), Time.get_ticks_msec() - t0])
+	build_disc(1, 1)
 	_begin_expedition()
+
+
+## Generate the DiscLayout and bake the guaranteed-navigable ChannelNet for (tier, sublevel).
+func build_disc(t: int, s: int) -> void:
+	var t0 := Time.get_ticks_msec()
+	current_tier = maxi(1, t)
+	current_sublevel = clampi(s, 0, WorldLawsScript.sublevel_count(current_tier) - 1)
+	disc_seed = WorldLawsScript.disc_seed(int(world_seed), current_tier, current_sublevel)
+	layout = DiscLayoutScript.generate(int(world_seed), current_tier, current_sublevel)
+	station_pos = layout.station_pos_m * PX if layout.has_station else STATION_POS
+	channels.build(disc_seed, layout.required_nodes_m(), layout.trench_segments_m(), layout.basins_m())
+	print("[Game] T%s %s (%s) disc: %d nodes, %d segs, %d trenches, %d basins, baked in %d ms" % [
+		WorldLawsScript.roman(current_tier), WorldLawsScript.sublevel_name(current_tier, current_sublevel),
+		BiomeDefScript.for_sublevel(current_tier, current_sublevel).id,
+		channels.nodes.size(), channels.segments.size(),
+		layout.dive_trenches.size(), layout.landing_basins.size(),
+		Time.get_ticks_msec() - t0,
+	])
+	disc_built.emit(current_tier, current_sublevel)
 
 
 func _process(delta: float) -> void:
@@ -73,7 +100,7 @@ func _process(delta: float) -> void:
 		var sub := _sub()
 		if sub:
 			route.append(sub.position)
-			stats.max_dist_m = maxf(stats.max_dist_m, sub.position.distance_to(STATION_POS) / PX)
+			stats.max_dist_m = maxf(stats.max_dist_m, sub.position.distance_to(station_pos) / PX)
 
 
 func _sub() -> Node2D:
@@ -84,7 +111,8 @@ func _sub() -> Node2D:
 
 func set_deposit_coves(deposit_positions: Array) -> void:
 	coves.clear()
-	coves.append({"pos": STATION_POS, "radius_m": STATION_COVE_M, "amp": 0.3})
+	if layout == null or layout.has_station:
+		coves.append({"pos": station_pos, "radius_m": STATION_COVE_M, "amp": 0.3})
 	for p in deposit_positions:
 		coves.append({"pos": p, "radius_m": 7.0, "amp": 0.12})
 
@@ -211,6 +239,8 @@ func _write_log(summary: Dictionary) -> void:
 		path_m.append([snappedf(p.x / PX, 0.1), snappedf(p.y / PX, 0.1)])
 	var data := summary.duplicate(true)
 	data["seed"] = world_seed
+	data["tier"] = current_tier
+	data["sublevel"] = current_sublevel
 	data["path_m"] = path_m
 	data["timestamp"] = Time.get_datetime_string_from_system()
 	var f := FileAccess.open("%s/exp_%03d.json" % [dir, summary.expedition], FileAccess.WRITE)

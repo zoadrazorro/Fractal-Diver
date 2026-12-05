@@ -235,7 +235,7 @@ Every disc carries a seeded **channel network**: a web of open water that **the 
 
 **Acceptance test (run for every seed and Tide):** a flood fill from the station must reach every deposit, every trench mouth, every landing basin and all 36 rim directions with sub-sized clearance. Enclosed lagoons off the network are allowed; unreachable objectives are not. Measured in M2: 8/8 deposits and 36/36 rim directions reached at every Tide tested, with reef coverage ~16%.
 
-**Implementation:** the network is baked once into a distance-field texture. The shader and the CPU collision code sample it with an identical manual bilinear filter, so the channel you see is exactly the channel you can fly through.
+**Implementation:** the network is baked once into a distance-field texture (`512×512` `RF`, clamped `[0, 40] m`). Wide Dive Trenches (`120 m` wide) and circular basins (Station, Great Trench, Up-currents, Landing Basins) use an effective-distance mapping into the same field, and raw reef density is clamped to `[0, 1]` before carving by `AMP = 0.75` — guaranteeing every channel core stays below every biome's `reef_threshold`. The shader and the CPU collision code sample it with an identical manual bilinear filter, so the channel you see is exactly the channel you can fly through.
 
 **Later [PROPOSED]:** caves, deliberate dead ends and static biomes (wreck fields, kelp-lattice mazes) are layered on top as authored exceptions. Each must still pass the acceptance test for its objectives.
 
@@ -1554,10 +1554,13 @@ VOID [··········]   CARGO 212/450 m³   ⚠ MINDVIRUS SIGNATURE 380 m
 
 | System | File | Notes |
 |---|---|---|
-| Endless-zoom fractal | `shaders/flow.gdshaderinc`, `shaders/abyss.gdshader` | **Log-periodic octave sliding:** octaves are indexed by absolute number, so the zoom wrap is mathematically seamless and never loses float precision. Verified: the density on both sides of the zoom wrap matches to 1e-7. |
+| Endless-zoom fractal | `shaders/flow.gdshaderinc`, `shaders/abyss.gdshader` | **Log-periodic octave sliding:** octaves are indexed by absolute number, so the zoom wrap is mathematically seamless and never loses float precision. Unified parameterized biome morphology (`rect_mix`, `hex_mix`, `cantor_mix`, `spiral_amt`, `radial_amt`, `aniso`), clamped `[0, 1]` before carving. |
 | CPU field twin | `scripts/world/abyss_field.gd` | Same math in GDScript for collision and currents. **Must stay in sync with the shader.** |
 | Abyss Disc | `flow.gdshaderinc` (`fd_wrap`, `fd_density_disc`, `fd_flow_disc`), `abyss_field.gd` (`wrap_disc`, `mirror_velocity`) | Real-projective-plane wrap. Verified: rim density matches its antipode to 4e-8; crossing mirrors velocity and flips chirality. |
-| Depth state | `scripts/autoload/depth.gd` | `zoom_log`, `depth_m`, bands, `difficulty()`, `tier()`, variety parameters |
+| Tier & sublevel laws | `scripts/world/world_laws.gd`, `scripts/world/disc_layout.gd` | Closed-form tier floors `B(k) = 250·(k−1)·(k+2)` across NG+ cycles; deterministic 32-bit `disc_seed` hierarchy; per-sublevel Dive Trenches, Great Trench, Up-currents & Landing Basins. |
+| Biome system | `scripts/world/biome_def.gd` | All 11 depth-defined biomes with morphology parameters, 6-step ramps, per-sublevel darkening/cooling, and enforced WCAG reef-vs-water contrast ≥ 1.8:1. |
+| Navigable channels | `scripts/world/channel_net.gd` | Spanning-tree + loop channel web, wide trenches, basins, `AMP = 0.75` carve, and built-in flood-fill acceptance test (`verify_navigability`). |
+| Depth state | `scripts/autoload/depth.gd` | `zoom_log`, `depth_m`, `current_tier`, `current_sublevel`, active `BiomeDef`, `difficulty()`, `tier()` |
 | Palette / input | `scripts/autoload/palette.gd`, `input_setup.gd` | |
 | Render stack | `scripts/main.gd` | SubViewport ¼-res abyss → vector layer → ASCII → UI → CRT |
 | ASCII sub | `scripts/player/ascii_sub.gd` | Lighting-driven glyphs, damage corruption, reef push-out |
@@ -1566,9 +1569,9 @@ VOID [··········]   CARGO 212/450 m³   ⚠ MINDVIRUS SIGNATURE 380 m
 ### 22.2 Planned architecture
 - **Data-driven content:** `Resource` classes (`.tres`) for `HullDef`, `ModuleDef`, `WeaponDef`, `EnemyDef`, `MineralDef`, `ModifierDef`. Base Tier I values come from this GDD, and scaling is applied at runtime by a single `Scaling.gd` (§20), never baked into the data.
 - **Fitting:** `Fitting.gd` validates PG / Logic / slot / size and computes stacked stats (stacking penalties, skills, mastery, Recursion bonus).
-- **World coordinates:** ✅ done. World px with the origin at the Eye (18 px = 1 m), a camera that follows the sub, and the shader sampling the disc at camera position. The Abyss seed sets octave offsets (computed on the CPU, uploaded as a uniform), the integer-hashed reef noise, landmark placement and the **channel network** distance field (§4.6). The CPU and GPU reef are bit-identical. **Next:** per-sublevel discs (channel network + Dive Trenches + landing basins) and biome palettes driven by depth. Artifacts use the same shader with a different seed, fractal family and modifier set.
+- **World coordinates:** ✅ done. World px with the origin at the Eye (18 px = 1 m), a camera that follows the sub, and the shader sampling the disc at camera position. Per-sublevel discs (`DiscLayout` + `ChannelNet` + `BiomeDef`) generate every tier and sublevel across Cycle 0 and NG+ orders with verified 100% CPU/GPU parity. **Next:** interactive Descent shoot-'em-up inside Dive Trenches (M3) and Artifact fractal families / modifiers (M4).
 - **Saves:** autosave at stations. Artifact runs snapshot on entry and at Restore Beacons (no save-scumming outside them).
-- **Depth tiers:** ✅ `tier()` now uses the §4.1 depth table.
+- **Depth tiers:** ✅ `tier()` and `WorldLaws.location_at_depth()` cover Tiers I → ∞.
 
 ---
 

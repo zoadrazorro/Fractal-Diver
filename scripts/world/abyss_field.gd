@@ -24,7 +24,6 @@ static func hash12(p: Vector2) -> float:
 	var a := _fract(p.x * 0.1031)
 	var b := _fract(p.y * 0.1031)
 	var c := a
-	# p3 += dot(p3, p3.yzx + 33.33)
 	var d := a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33)
 	a += d
 	b += d
@@ -35,14 +34,7 @@ static func hash12(p: Vector2) -> float:
 const _M32 := 0xFFFFFFFF
 
 
-## 32-bit unsigned multiply (mod 2^32) without 64-bit overflow.
-static func _mul32(a: int, b: int) -> int:
-	return (a * (b & 0xFFFF) + (((a * (b >> 16)) & 0xFFFF) << 16)) & _M32
-
-
 ## Integer lattice hash: bit-identical twin of fd_ihash in the shader.
-## The 32-bit multiplies are written out (split into 16-bit halves so they
-## never overflow int64) because function calls are slow in GDScript.
 static func ihash(x: int, y: int) -> float:
 	x &= _M32
 	y &= _M32
@@ -81,26 +73,66 @@ static func flow(p: Vector2, t: float) -> Vector2:
 	return Vector2(dy, -dx)
 
 
-static func density(p: Vector2, t: float, zoom_log: float, warp_amt: float, ridge_mix: float, seed := 0.0, tide := 0.0) -> float:
+static func density(
+	p: Vector2, t: float, zoom_log: float, warp_amt: float, ridge_mix: float,
+	seed := 0.0, tide := 0.0,
+	persist := PERSIST, macro_gain := MACRO_GAIN, aniso := Vector2.ONE,
+	rect_mix := 0.0, hex_mix := 0.0, cantor_mix := 0.0,
+	spiral_amt := 0.0, radial_amt := 0.0, density_bias := 0.0
+) -> float:
 	var q := p + flow(p, t) * warp_amt
+	if spiral_amt > 0.001:
+		var r := p.length()
+		var sw_ang := spiral_amt * (1.25 / (1.0 + 0.14 * r) + 0.35 * (potential(p * 0.4, t) - 0.75))
+		var cs := cos(sw_ang)
+		var sn := sin(sw_ang)
+		q = Vector2(q.x * cs - q.y * sn, q.x * sn + q.y * cs)
+	q = Vector2(q.x * aniso.x, q.y * aniso.y)
+
 	var z_floor := floorf(zoom_log)
 	var z_fract := zoom_log - z_floor
 	var sum := 0.0
 	var wsum := 0.0
+	var p_clamp := maxf(persist, 0.1)
 	for i in range(OCTAVES + 1):
 		var n := z_floor + i
 		var k := i - z_fract
 		var w := smoothstep(-1.0, 0.0, k) * (1.0 - smoothstep(OCTAVES - 1.0, float(OCTAVES), k))
-		var amp := pow(PERSIST, k) * w
+		var amp := pow(p_clamp, k) * w
 		var freq := BASE_FREQ * pow(2.0, k)
 		var off := octave_offset(n, k, seed, tide)
-		var v := noise(q * freq + off)
-		v = lerpf(v, 0.86 - absf(2.0 * v - 1.0), ridge_mix)
+		var u := q * freq + off
+		var v_fbm := noise(u)
+		var v := lerpf(v_fbm, clampf(0.86 - absf(2.0 * v_fbm - 1.0), 0.0, 1.0), ridge_mix)
+		if rect_mix > 0.001:
+			var cu := Vector2(_fract(u.x * 0.5), _fract(u.y * 0.5))
+			var mbox := maxf(absf(cu.x - 0.5), absf(cu.y - 0.5)) * 2.0
+			var v_rect := smoothstep(0.28, 0.44, mbox) * (0.62 + 0.38 * v_fbm)
+			v = lerpf(v, v_rect, rect_mix)
+		if hex_mix > 0.001:
+			var h1 := absf(_fract(u.x * 0.65) - 0.5) * 2.0
+			var h2 := absf(_fract((u.x * 0.5 + u.y * 0.8660254) * 0.65) - 0.5) * 2.0
+			var h3 := absf(_fract((-u.x * 0.5 + u.y * 0.8660254) * 0.65) - 0.5) * 2.0
+			var v_hex := clampf(1.0 - minf(minf(h1, h2), h3) * 1.35, 0.0, 1.0) * (0.55 + 0.45 * v_fbm)
+			v = lerpf(v, v_hex, hex_mix)
+		if cantor_mix > 0.001:
+			var notch := smoothstep(0.18, 0.42, absf(2.0 * v_fbm - 1.0))
+			var v_can := pow(maxf(v_fbm, 1e-4), 1.45) * (0.35 + 0.65 * notch)
+			v = lerpf(v, v_can, cantor_mix)
 		sum += v * amp
 		wsum += amp
+
 	var macro := noise(p / 12.0 + Vector2(seed * 0.71, seed * 0.39)) * 0.65 \
 			+ noise(p / 5.0 + Vector2(seed * 0.23, 3.0 + seed * 0.53)) * 0.35
-	return sum / maxf(wsum, 1e-4) + (macro - 0.5) * MACRO_GAIN
+	var d := sum / maxf(wsum, 1e-4) + (macro - 0.5) * macro_gain + density_bias
+	if radial_amt > 0.001:
+		var rp := p.length()
+		var ang := atan2(p.y, p.x) if rp > 1e-4 else 0.0
+		var spokes := 0.5 + 0.5 * cos(ang * 12.0 + sin(rp * 0.4) * 0.8)
+		var rings := 0.5 + 0.5 * cos(rp * 1.25)
+		var rad_wave := (spokes * 0.6 + rings * 0.4 - 0.5) * smoothstep(0.0, 0.4, rp)
+		d += radial_amt * 0.24 * rad_wave
+	return clampf(d, 0.0, 1.0)
 
 
 ## Noise offset for absolute octave n at scale k. Coarse octaves (small k) use
@@ -147,13 +179,22 @@ static func mirror_velocity(v: Vector2, p: Vector2) -> Vector2:
 	return radial - (v - radial)
 
 
-static func density_disc(p: Vector2, t: float, zoom_log: float, warp_amt: float, ridge_mix: float, seed := 0.0, tide := 0.0) -> float:
+static func density_disc(
+	p: Vector2, t: float, zoom_log: float, warp_amt: float, ridge_mix: float,
+	seed := 0.0, tide := 0.0,
+	persist := PERSIST, macro_gain := MACRO_GAIN, aniso := Vector2.ONE,
+	rect_mix := 0.0, hex_mix := 0.0, cantor_mix := 0.0,
+	spiral_amt := 0.0, radial_amt := 0.0, density_bias := 0.0
+) -> float:
 	var q := wrap_disc(p, R_UNITS)
 	var w := 0.5 * smoothstep(R_UNITS - RIM_BAND, R_UNITS, q.length())
-	var a := density(q, t, zoom_log, warp_amt, ridge_mix, seed, tide)
+	var a := density(q, t, zoom_log, warp_amt, ridge_mix, seed, tide,
+		persist, macro_gain, aniso, rect_mix, hex_mix, cantor_mix, spiral_amt, radial_amt, density_bias)
 	if w <= 0.0:
 		return a
-	return lerpf(a, density(-q, t, zoom_log, warp_amt, ridge_mix, seed, tide), w)
+	var b := density(-q, t, zoom_log, warp_amt, ridge_mix, seed, tide,
+		persist, macro_gain, aniso, rect_mix, hex_mix, cantor_mix, spiral_amt, radial_amt, density_bias)
+	return lerpf(a, b, w)
 
 
 static func flow_disc(p: Vector2, t: float) -> Vector2:

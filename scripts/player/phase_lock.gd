@@ -44,11 +44,11 @@ func _ready() -> void:
 
 
 func band_width() -> float:
-	return BASE_BAND * (1.33 if Game.upgrade == "drill2" else 1.0)
+	return BASE_BAND * (1.35 if Game.upgrade == "drill2" else 1.0)
 
 
 func fill_rate() -> float:
-	return FILL * (1.4 if Game.upgrade == "drill2" else 1.0)
+	return FILL * (1.45 if Game.upgrade == "drill2" else 1.0)
 
 
 ## Prompt shown by the HUD when a deposit is in range and no lock is running.
@@ -94,6 +94,10 @@ func _process(delta: float) -> void:
 		_step_t = PRIMES[_prime_i] * 0.25
 		var hw := band_width() * 0.5
 		band_target = clampf(band_center + randf_range(-0.45, 0.45), hw, 1.0 - hw)
+		if in_range:
+			var audio := get_node_or_null("/root/Audio")
+			if audio:
+				audio.call("play_sfx", "lock_tick", 0.04, -5.0)
 	band_center = lerpf(band_center, band_target, 1.0 - exp(-3.0 * delta))
 
 	var inside := in_range and absf(marker - band_center) <= band_width() * 0.5
@@ -172,8 +176,15 @@ func _draw() -> void:
 			draw_string(_font, Vector2(x0, y0 + 40), msg, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE + 2, col)
 		return
 	var panel := Rect2(x0 - 16, y0 - 34, width + 32, 132)
+	var noise_k := clampf((noise_s - 0.8) / 5.5, 0.0, 1.0)
+	var pulse := 0.5 + 0.5 * sin(Depth.time * (5.0 + noise_k * 7.0))
 	draw_rect(panel, Color(Palette.NAVY, 0.82))
-	draw_rect(panel, Color(Palette.TEAL, 0.4), false, 1.0)
+	if noise_k > 0.01:
+		draw_rect(panel, Color(Palette.AMBER, 0.05 * noise_k * pulse))
+		var wave := fmod(Depth.time * (0.85 + noise_k * 1.15), 1.0)
+		draw_rect(panel.grow(wave * 8.0), Color(Palette.AMBER, 0.28 * noise_k * (1.0 - wave)), false, 1.0)
+	var border_col := Palette.TEAL.lerp(Palette.AMBER, noise_k * (0.35 + 0.45 * pulse))
+	draw_rect(panel, Color(border_col, 0.4 + 0.35 * noise_k * pulse), false, 1.0 + 0.8 * noise_k)
 	var yb := "▓".repeat(int(yield_v * 12)) + "░".repeat(12 - int(yield_v * 12))
 	draw_string(_font, Vector2(x0, y0 - 10), "%s  ·  PRIMEITE  ·  TIER I" % dep.name,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Palette.TEAL)
@@ -196,8 +207,10 @@ func _draw() -> void:
 	draw_string(_font, Vector2(x0, y0 + 22), "│" + bar + "│", HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE, bar_col)
 	draw_string(_font, Vector2(x0 + (mk + 1) * cw, y0 + 46), "^", HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE, Palette.AMBER)
 	var lock := "PERFECT ●" if perfect else "PERFECT ○"
-	var line := "%s     hold [F] to rise     TIMER %04.1f s" % [lock, maxf(timer, 0.0)]
+	var noise_lvl := clampi(int(round(noise_k * 3.0)), 0, 3)
+	var noise_bar := "▓".repeat(noise_lvl) + "░".repeat(3 - noise_lvl)
+	var line := "%s  hold [F] to rise  NOISE %s  TIMER %04.1f s" % [lock, noise_bar, maxf(timer, 0.0)]
 	if away:
 		line = "!! OUT OF RANGE: RETURN TO THE DEPOSIT  (%.1f s)" % (AWAY_LIMIT_S - _away)
-	draw_string(_font, Vector2(x0, y0 + 76), line, HORIZONTAL_ALIGNMENT_LEFT, -1, 15,
-			Palette.AMBER if away else Palette.FOAM)
+	var line_col := Palette.AMBER if away else Palette.FOAM.lerp(Palette.AMBER, noise_k * 0.45 * pulse)
+	draw_string(_font, Vector2(x0, y0 + 76), line, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, line_col)

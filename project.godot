@@ -21,6 +21,7 @@ InputSetup="*res://scripts/autoload/input_setup.gd"
 Palette="*res://scripts/autoload/palette.gd"
 Game="*res://scripts/autoload/game_state.gd"
 Depth="*res://scripts/autoload/depth.gd"
+Audio="*res://scripts/autoload/audio.gd"
 
 [display]
 

@@ -10,6 +10,7 @@ const PX := AbyssField.PX_PER_M
 const LANDMARK_NAMES := ["PRIME SPIRE α", "PRIME SPIRE β", "PRIME SPIRE γ"]
 const REVEAL_S := 20.0
 const NEAR_SEE_PX := 30.0 * PX   # you notice a vein yourself within 30 m
+const LANDMARK_GLINT_PX := 45.0 * PX   # landmarks glint amber when unrevealed within 45 m
 const FONT_SIZE := 18
 
 var sonar: Node2D
@@ -26,33 +27,69 @@ func _ready() -> void:
 	regenerate()
 
 
-## A point on a channel bank (always reachable), at a straight-line distance
-## from `center` in [min_m, max_m], away from `avoid` spots.
+## A point on a channel bank (strictly connected to ChannelNet), at a straight-line
+## distance from `center` in [min_m, max_m], away from `avoid` spots and Primus.
 func _find_bank(rng: RandomNumberGenerator, center: Vector2, min_m: float, max_m: float, avoid: Array) -> Vector2:
 	var thr := Depth.reef_threshold
+	var has_station: bool = Game.layout == null or Game.layout.has_station
+	var primus_clear_px := (Game.STATION_COVE_M + 40.0) * PX
 	var fallback := Vector2.ZERO
-	for attempt in 400:
-		var p: Vector2 = Game.channels.random_bank_point(rng, 20.0) * PX
+	for pass_cfg in [[1200, 20.0, 22.0], [600, 13.0, 18.0]]:
+		var attempts: int = pass_cfg[0]
+		var offset_m: float = pass_cfg[1]
+		var max_ch_m: float = pass_cfg[2]
+		for _attempt in attempts:
+			var p: Vector2 = Game.channels.random_bank_point(rng, offset_m) * PX
+			var dm := p.distance_to(center) / PX
+			if dm < min_m or dm > max_m:
+				continue
+			if p.length() > AbyssField.MAP_RADIUS_PX - 150.0 * PX:
+				continue
+			if has_station and p.distance_to(Game.station_pos) < primus_clear_px:
+				continue
+			var ok := true
+			for a in avoid:
+				if (a as Vector2).distance_to(p) < 90.0 * PX:
+					ok = false
+					break
+			if not ok:
+				continue
+			var ch_m: float = Game.channels.sample_m(p / PX)
+			if ch_m > max_ch_m:
+				continue
+			var d_raw: float = Depth.raw_density_at(p)
+			if d_raw < thr - 0.05:
+				return p
+			if d_raw < thr and fallback == Vector2.ZERO:
+				fallback = p
+	if fallback != Vector2.ZERO:
+		return fallback
+	# Guaranteed ChannelNet-connected fallback from baked MST nodes.
+	var target_m := 0.5 * (min_m + max_m)
+	var best := Vector2.ZERO
+	var best_err := INF
+	for n_m in Game.channels.nodes:
+		var p: Vector2 = (n_m as Vector2) * PX
 		var dm := p.distance_to(center) / PX
 		if dm < min_m or dm > max_m:
 			continue
 		if p.length() > AbyssField.MAP_RADIUS_PX - 150.0 * PX:
+			continue
+		if has_station and p.distance_to(Game.station_pos) < primus_clear_px:
 			continue
 		var ok := true
 		for a in avoid:
 			if (a as Vector2).distance_to(p) < 90.0 * PX:
 				ok = false
 				break
-		if not ok:
-			continue
-		fallback = p
-		if Depth.raw_density_at(p) < thr - 0.05:
-			return p
-	return fallback
+		if ok and absf(dm - target_m) < best_err:
+			best_err = absf(dm - target_m)
+			best = p
+	return best
 
 
 func regenerate() -> void:
-	var station := Game.STATION_POS
+	var station := Game.station_pos
 	if _landmark_spots.is_empty():
 		Game.set_deposit_coves([])
 		var rng := RandomNumberGenerator.new()
@@ -133,6 +170,7 @@ func _draw() -> void:
 		if d.mined:
 			continue
 		var known: bool = d.known or d.reveal > 0.0
+		var near_landmark: bool = d.landmark and not known and sub != null and sub.position.distance_to(d.pos) <= LANDMARK_GLINT_PX
 		# Unrevealed veins still glint (so sharp eyes can find them without
 		# sonar); revealed ones blaze.
 		var vis: float = 0.45 + 0.25 * maxf(0.0, sin(t * 1.7 + d.phase)) ** 6.0
@@ -155,7 +193,20 @@ func _draw() -> void:
 			for j in sides + 1:
 				pts.append(d.pos + Vector2.RIGHT.rotated(a + TAU * j / sides) * r)
 			draw_polyline(pts, Color(col, vis), 2.0, true)
-		draw_circle(d.pos, 3.5, Color(Palette.AMBER, vis))
+		if d.landmark:
+			# Distinct double-ring prime geometry so Landmarks read as macro route anchors.
+			var ring_col := Palette.AMBER if known else col
+			draw_arc(d.pos, size * 1.32, 0.0, TAU, 42, Color(ring_col, vis * 0.65), 1.6, true)
+			draw_arc(d.pos, size * 1.54, 0.0, TAU, 48, Color(ring_col, vis * 0.42), 1.2, true)
+			for j in 7:
+				var a7: float = t * 0.14 + float(d.phase) + TAU * j / 7.0
+				var dir7 := Vector2.RIGHT.rotated(a7)
+				draw_line(d.pos + dir7 * (size * 1.24), d.pos + dir7 * (size * 1.62), Color(ring_col, vis * 0.75), 1.6, true)
+		var core_r := 4.8 if near_landmark else (4.2 if d.landmark else 3.5)
+		var core_a: float = maxf(vis, 0.76 + 0.18 * sin(t * 3.2 + float(d.phase))) if near_landmark else vis
+		if near_landmark:
+			draw_circle(d.pos, 9.5, Color(Palette.AMBER, 0.20 * core_a))
+		draw_circle(d.pos, core_r, Color(Palette.AMBER, core_a))
 		# Sonar reveal: a short expanding ping ring.
 		var since: float = REVEAL_S - d.reveal
 		if d.reveal > 0.0 and since < 1.2:

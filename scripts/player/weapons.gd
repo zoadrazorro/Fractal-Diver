@@ -26,6 +26,7 @@ func _process(delta: float) -> void:
 		Game.note("darts_fired")
 		var dir: Vector2 = sub.get("aim_dir")
 		darts.append({"pos": sub.position + dir * 60.0, "vel": dir * SPEED + sub.get("velocity") * 0.3, "life": LIFE})
+		_play_sfx("dart_fire", 0.06, -2.0)
 
 	for i in range(darts.size() - 1, -1, -1):
 		var d := darts[i]
@@ -34,18 +35,26 @@ func _process(delta: float) -> void:
 		if not target.is_empty():
 			var want: Vector2 = (target.pos - d.pos).normalized() * SPEED
 			d.vel = (d.vel as Vector2).lerp(want, 1.0 - exp(-4.0 * delta))
-		d.pos += d.vel * delta
+		var prev_pos: Vector2 = d.pos
+		d.pos += d.vel * delta + Depth.flow_at(d.pos) * 35.0 * delta
 		var hit := false
 		if not target.is_empty() and d.pos.distance_to(target.pos) < 20.0:
 			target.hp -= DAMAGE
 			target.hit = 0.15
 			hit = true
-		elif Depth.density_at(d.pos) > Depth.reef_threshold:
-			hit = true   # detonates on the reef
+		else:
+			var mid_pos := prev_pos.lerp(d.pos, 0.5)
+			if Depth.density_at(mid_pos) > Depth.reef_threshold:
+				d.pos = mid_pos
+				hit = true   # detonates on the reef
+			elif Depth.density_at(d.pos) > Depth.reef_threshold:
+				hit = true   # detonates on the reef
 		if hit or d.life <= 0.0:
 			if krill:
 				krill.call("damage_area", d.pos, SPLASH_R, SPLASH_DMG)
 			bursts.append({"pos": d.pos, "t": 0.0})
+			if hit:
+				_play_sfx("dart_hit", 0.08, -2.0)
 			darts.remove_at(i)
 	for i in range(bursts.size() - 1, -1, -1):
 		bursts[i].t += delta
@@ -67,3 +76,9 @@ func _draw() -> void:
 		for j in n:
 			var p: Vector2 = b.pos + Vector2.RIGHT.rotated(TAU * j / n) * SPLASH_R * k
 			draw_string(font, p + Vector2(-5, 6), "*", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(Palette.AMBER, 1.0 - k))
+
+
+func _play_sfx(id: String, pitch_jitter: float, vol_db: float) -> void:
+	var audio := get_node_or_null("/root/Audio")
+	if audio:
+		audio.call("play_sfx", id, pitch_jitter, vol_db)

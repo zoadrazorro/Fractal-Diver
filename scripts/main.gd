@@ -20,6 +20,7 @@ const WeaponsScript := preload("res://scripts/player/weapons.gd")
 const PilotfishScript := preload("res://scripts/player/pilotfish.gd")
 const PhaseLockScript := preload("res://scripts/player/phase_lock.gd")
 const DockScreenScript := preload("res://scripts/ui/dock_screen.gd")
+const BiomeDefScript := preload("res://scripts/world/biome_def.gd")
 
 const PIXEL_SHRINK := 4   # 1920x1080 -> 480x270 fractal
 
@@ -41,11 +42,19 @@ var prompt_label: Label
 func _ready() -> void:
 	process_priority = 100   # update shader uniforms after the sub has moved
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
-	RenderingServer.set_default_clear_color(Palette.NAVY)
+	RenderingServer.set_default_clear_color(Depth.biome.water)
 	_build_abyss()
 	_build_world()
 	_build_ui()
+	Audio.bind_world(self)
 	_build_crt()
+	Game.disc_built.connect(func(_t: int, _s: int) -> void:
+		if abyss_mat:
+			abyss_mat.set_shader_parameter("channel_tex", Game.channels.texture)
+	)
+	Depth.sublevel_changed.connect(func(_t: int, _s: int, b: BiomeDefScript) -> void:
+		RenderingServer.set_default_clear_color(b.water)
+	)
 	title_card.call("show_zone", "oceanic_abyss")
 
 
@@ -160,7 +169,7 @@ func _on_dock() -> void:
 
 func _on_died() -> void:
 	var s: Dictionary = Game.finish_expedition("died")
-	sub.call("respawn_at", Game.STATION_POS + Vector2(0, 14.0 * AbyssField.PX_PER_M))
+	sub.call("respawn_at", Game.station_pos + Vector2(0, 14.0 * AbyssField.PX_PER_M))
 	dock_screen.call("open", s)
 
 
@@ -189,7 +198,22 @@ func _process(_delta: float) -> void:
 	abyss_mat.set_shader_parameter("ridge_mix", Depth.ridge_mix)
 	abyss_mat.set_shader_parameter("threshold", Depth.reef_threshold)
 	abyss_mat.set_shader_parameter("julia_c", Depth.julia_c)
-	abyss_mat.set_shader_parameter("tint", Vector3(Depth.tint.r, Depth.tint.g, Depth.tint.b))
+	abyss_mat.set_shader_parameter("fd_persist", Depth.persist)
+	abyss_mat.set_shader_parameter("fd_macro_gain", Depth.macro_gain)
+	abyss_mat.set_shader_parameter("fd_aniso", Depth.aniso)
+	abyss_mat.set_shader_parameter("fd_rect_mix", Depth.rect_mix)
+	abyss_mat.set_shader_parameter("fd_hex_mix", Depth.hex_mix)
+	abyss_mat.set_shader_parameter("fd_cantor_mix", Depth.cantor_mix)
+	abyss_mat.set_shader_parameter("fd_spiral_amt", Depth.spiral_amt)
+	abyss_mat.set_shader_parameter("fd_radial_amt", Depth.radial_amt)
+	abyss_mat.set_shader_parameter("fd_density_bias", Depth.density_bias)
+	var b: BiomeDefScript = Depth.biome
+	abyss_mat.set_shader_parameter("col_water", Vector3(b.water.r, b.water.g, b.water.b))
+	abyss_mat.set_shader_parameter("col_water_deep", Vector3(b.deep_water.r, b.deep_water.g, b.deep_water.b))
+	abyss_mat.set_shader_parameter("col_reef_shadow", Vector3(b.reef_shadow.r, b.reef_shadow.g, b.reef_shadow.b))
+	abyss_mat.set_shader_parameter("col_reef", Vector3(b.reef.r, b.reef.g, b.reef.b))
+	abyss_mat.set_shader_parameter("col_rim", Vector3(b.rim.r, b.rim.g, b.rim.b))
+	abyss_mat.set_shader_parameter("col_highlight", Vector3(b.highlight.r, b.highlight.g, b.highlight.b))
 	abyss_mat.set_shader_parameter("view_size", get_viewport_rect().size / PIXEL_SHRINK)
 	abyss_mat.set_shader_parameter("sonar_pos", sonar.call("field_pos"))
 	abyss_mat.set_shader_parameter("sonar_r", sonar.call("field_radius"))

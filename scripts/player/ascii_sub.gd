@@ -73,7 +73,7 @@ func _ready() -> void:
 	var sz := _font.get_string_size("M", HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE)
 	_cell = Vector2(sz.x, FONT_SIZE * 1.05)
 	add_to_group("player_sub")
-	position = Game.STATION_POS + Vector2(0, 14.0 * AbyssField.PX_PER_M)   # just below Primus
+	position = Game.station_pos + Vector2(0, 14.0 * AbyssField.PX_PER_M)   # just below Station
 	aim_point = position + Vector2(200, 0)
 
 
@@ -108,6 +108,7 @@ func take_damage(amount: float, source: String) -> void:
 	Game.note_damage(amount, source)
 	_since_hit = 0.0
 	_hit_flash = 0.12
+	var had_shield := shield > 0.0
 	var rest := amount
 	var s_used := minf(shield, rest)
 	shield -= s_used
@@ -116,6 +117,13 @@ func take_damage(amount: float, source: String) -> void:
 	armor -= a_used
 	rest -= a_used
 	structure = maxf(0.0, structure - rest)
+	if structure > 0.0:
+		if had_shield and shield <= 0.0:
+			Audio.play_sfx("shield_break", 0.03, 0.0)
+		elif a_used > 0.0 or rest > 0.0 or source == "reef":
+			Audio.play_sfx("hull_hit", 0.06, -1.0)
+		elif s_used > 0.0:
+			Audio.play_sfx("hull_hit", 0.06, -7.0)
 	set_integrity(structure / MAX_STRUCT)
 	if structure <= 0.0:
 		died.emit()

@@ -75,15 +75,22 @@ func _draw() -> void:
 	for p in rim_pts:
 		draw_circle(p, 1.0, Color(Palette.TEAL, 0.6))
 
-	# Primus.
-	var sp := _to_map(c, Game.STATION_POS)
-	if _inside(c, sp):
-		_glyph(font, sp, "P", Palette.FOAM, 17)
-	else:
-		var dir := (Game.STATION_POS - sub.position).normalized()
-		_glyph(font, c + dir * (RADIUS - 6.0), "P", Color(Palette.FOAM, 0.6), 13)
+	# Station + cargo home-bearing chevron when carrying ore.
+	if Game.layout == null or Game.layout.has_station:
+		var sp := _to_map(c, Game.station_pos)
+		if _inside(c, sp):
+			_glyph(font, sp, "P", Palette.AMBER if Game.cargo_ore > 0 else Palette.FOAM, 17)
+		else:
+			var dir := (Game.station_pos - sub.position).normalized()
+			_glyph(font, c + dir * (RADIUS - 6.0), "P", Color(Palette.AMBER if Game.cargo_ore > 0 else Palette.FOAM, 0.85), 13)
+		if Game.cargo_ore > 0 and sub.position.distance_to(Game.station_pos) > 1.0:
+			var hdir := (Game.station_pos - sub.position).normalized()
+			var tip := c + hdir * (RADIUS + 14.0)
+			var base := c + hdir * (RADIUS + 5.0)
+			var side := hdir.orthogonal() * 4.5
+			draw_colored_polygon(PackedVector2Array([tip, base + side, base - side]), Color(Palette.AMBER, 0.9))
 
-	# Deposits: known ones (and last expedition's finds as faint ghosts).
+	# Deposits: known ones (landmarks show larger diamond + α/β/γ tag) and last-run ghosts.
 	for p in Game.last_deposits:
 		var mp := _to_map(c, p)
 		if _inside(c, mp):
@@ -94,8 +101,14 @@ func _draw() -> void:
 				continue
 			var mp := _to_map(c, d.pos)
 			if _inside(c, mp):
-				var col := Palette.AMBER if d.landmark else Palette.TEAL
-				_glyph(font, mp, "◆", Color(col, 1.0 if d.reveal > 0.0 else 0.55), 14)
+				var is_lm: bool = d.landmark
+				var col := Palette.AMBER if is_lm else Palette.TEAL
+				var alpha := 1.0 if d.reveal > 0.0 else (0.75 if is_lm else 0.55)
+				_glyph(font, mp, "◆", Color(col, alpha), 18 if is_lm else 13)
+				if is_lm:
+					var dname: String = d.name
+					var tag := dname.substr(dname.length() - 1, 1)
+					_glyph(font, mp + Vector2(9.0, -4.0), tag, Color(Palette.AMBER, alpha), 12)
 
 	# Eye direction on the edge.
 	if sub.position.length() > 60.0:

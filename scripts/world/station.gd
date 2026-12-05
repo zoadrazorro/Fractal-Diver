@@ -1,6 +1,8 @@
 extends Node2D
 ## Benthic Station PRIMUS: a vector docking ring. [F] within range to dock.
 
+const WorldLawsScript := preload("res://scripts/world/world_laws.gd")
+
 signal dock_requested
 
 const DOCK_RANGE := 16.0 * AbyssField.PX_PER_M
@@ -11,11 +13,15 @@ var lock: Control
 
 
 func _ready() -> void:
-	position = Game.STATION_POS
+	position = Game.station_pos
 	var m := CanvasItemMaterial.new()
 	m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	material = m
 	add_to_group("abyss_light")
+	Game.disc_built.connect(func(_t: int, _s: int) -> void:
+		position = Game.station_pos
+		visible = Game.layout == null or Game.layout.has_station
+	)
 
 
 func light_position() -> Vector2:
@@ -31,11 +37,11 @@ func light_energy() -> float:
 
 
 func in_range() -> bool:
-	return sub != null and sub.position.distance_to(position) <= DOCK_RANGE
+	return visible and sub != null and sub.position.distance_to(position) <= DOCK_RANGE
 
 
 func prompt() -> String:
-	return "[F] DOCK AT PRIMUS" if in_range() and not Game.docked else ""
+	return "[F] DOCK AT %s" % WorldLawsScript.station_name(Depth.current_tier) if in_range() and not Game.docked else ""
 
 
 func _process(_delta: float) -> void:
@@ -64,6 +70,6 @@ func _draw() -> void:
 	var pulse := fmod(t, 2.0) / 2.0
 	draw_arc(Vector2.ZERO, R * (1.4 + pulse * 1.2), 0.0, TAU, 64, Color(Palette.AMBER, 0.35 * (1.0 - pulse)), 1.2, true)
 	var font := Palette.mono_font
-	draw_string(font, Vector2(-R, -R * 1.55), "BENTHIC STATION PRIMUS", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Palette.FOAM)
+	draw_string(font, Vector2(-R, -R * 1.55), "BENTHIC STATION %s" % WorldLawsScript.station_name(Depth.current_tier), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Palette.FOAM)
 	if in_range():
 		draw_string(font, Vector2(-R, R * 1.75), "[F] DOCK", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Palette.AMBER)

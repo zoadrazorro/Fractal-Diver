@@ -91,13 +91,17 @@ func _draw() -> void:
 			Palette.TEAL, 20)
 	y += 18
 	y = _line(font, y, x, "UTILITY BAY  ·  %d qb  ·  one module at a time" % Game.UPGRADE_COST, Palette.TEAL, 20)
+	var specs := {
+		"drill2": "+35% band, +45% lock speed (shorter exposure — unguarded vs krill)",
+		"drone": "auto-intercepts krill while you mine (holds perimeter — base drill speed)",
+	}
 	var keys := ["drill2", "drone"]
 	for i in keys.size():
 		var id: String = keys[i]
 		var u: Dictionary = Game.UPGRADES[id]
 		var tag := "  (INSTALLED)" if Game.upgrade == id else ""
 		var col := Palette.AMBER if Game.upgrade == id else (Palette.FOAM if Game.can_afford_upgrade() else Color(Palette.FOAM, 0.45))
-		y = _line(font, y, x, "[%d] %-22s %s%s" % [i + 1, u.name, u.desc, tag], col)
+		y = _line(font, y, x, "[%d] %-22s %s%s" % [i + 1, u.name, specs[id], tag], col)
 	if _flash != "":
 		y = _line(font, y + 4, x, _flash, Palette.AMBER)
 	y += 24
