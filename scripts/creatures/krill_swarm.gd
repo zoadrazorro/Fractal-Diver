@@ -2,6 +2,8 @@ extends Node2D
 ## Koch Krill (Bestiary #1): snowflake-outline swarmers. Harmless alone,
 ## dangerous in numbers. Drilling makes noise, and noise draws krill.
 
+const AgentSystemScript := preload("res://scripts/quests/agent_system.gd")
+
 const MAX_KRILL := 28
 const SPEED := 315.0
 const HP := 8.0
@@ -23,6 +25,7 @@ const LOCK_SURGE_NOISE_S := 4.0
 
 var sub: Node2D
 var lock: Control
+var loot_drops: Node2D
 var krill: Array[Dictionary] = []
 var _ambient_t := 6.0
 var _lock_t := 0.0
@@ -99,6 +102,9 @@ func _process(delta: float) -> void:
 		var k := krill[i]
 		if k.hp <= 0.0:
 			Game.note("krill_killed")
+			AgentSystemScript.record_event("kill_hostile", 1)
+			if loot_drops != null and is_instance_valid(loot_drops) and randf() < 0.25:
+				loot_drops.call("spawn_qbits", k.pos, randi_range(2, 5) * maxi(1, Depth.current_tier))
 			Audio.play_sfx("krill_pop", 0.08, -3.0)
 			krill.remove_at(i)
 			continue

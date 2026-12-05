@@ -123,18 +123,32 @@ func _is_descent_active() -> bool:
 	return bool(Game.get("descent_active"))
 
 
-## Re-read Game.hull_id and Game.fitted_modules into active ship stats.
+## Re-read Game.hull_id, Game.fitted_items, and Game.fitted_modules into active ship stats.
 func refresh_fitting() -> void:
 	var raw_hull: Variant = Game.get("hull_id")
 	var h_id: String = str(raw_hull) if raw_hull != null and str(raw_hull) != "" else "diver_mk1"
+	var raw_items: Variant = Game.get("fitted_items")
 	var raw_mods: Variant = Game.get("fitted_modules")
 	var m_ids: Array = raw_mods if raw_mods is Array else []
-	apply_fitting(h_id, m_ids)
+	if raw_items is Array and not (raw_items as Array).is_empty() and (raw_items as Array).size() == m_ids.size():
+		apply_fitting_items(h_id, raw_items as Array)
+	else:
+		apply_fitting(h_id, m_ids)
 
 
 ## Apply a HullDef + module id array to charge, rating, and defence caps.
 func apply_fitting(hull_id: String, module_ids: Array) -> void:
 	fitting = Fitting.from_ids(hull_id, module_ids)
+	_sync_fitting_stats()
+
+
+## Apply a HullDef + rich item Dictionaries (crafted sockets, Lemmas, affixes).
+func apply_fitting_items(hull_id: String, items: Array) -> void:
+	fitting = Fitting.from_items(hull_id, items)
+	_sync_fitting_stats()
+
+
+func _sync_fitting_stats() -> void:
 	max_charge = fitting.hull.max_charge * fitting.charge_mult
 	charge_regen = fitting.hull.charge_regen * fitting.charge_mult
 	hull_rating = fitting.hull.rating + fitting.pressure_bonus

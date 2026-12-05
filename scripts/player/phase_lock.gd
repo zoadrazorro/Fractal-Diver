@@ -21,6 +21,7 @@ const PHI := 1.6180339887
 const ZETA_NODES := [0.18, 0.36, 0.50, 0.68, 0.84]
 const BAR_CHARS := 56
 const FONT_SIZE := 18
+const AgentSystemScript := preload("res://scripts/quests/agent_system.gd")
 
 var sub: Node2D
 var deposits: Node2D
@@ -251,11 +252,14 @@ func _finish(result: String) -> void:
 				ore = int(ceil(ore * 1.5))
 				Game.note("perfect_locks")
 			Game.note("locks_completed")
+			AgentSystemScript.record_event("locks", 1)
+			AgentSystemScript.record_event("mine_ore", ore)
 			deposits.call("mine", dep, ore, perfect)
 		"timed_out":
 			var ore: int = int(floor(dep.amount * yield_v))
 			Game.note("locks_timed_out")
 			if ore > 0:
+				AgentSystemScript.record_event("mine_ore", ore)
 				deposits.call("mine", dep, ore, false)
 		"abandoned":
 			Game.note("locks_abandoned")

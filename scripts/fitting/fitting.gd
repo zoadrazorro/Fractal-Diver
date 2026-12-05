@@ -60,6 +60,31 @@ static func from_ids(hull_id: String, module_ids: Array) -> Fitting:
 	return Fitting.new(h, mods)
 
 
+## Build and evaluate a Fitting from rich item Dictionaries (applying affixes & inserted Lemmas).
+static func from_items(hull_id: String, items: Array) -> Fitting:
+	var h := HullDef.get_hull(hull_id)
+	var mods: Array[ModuleDef] = []
+	for raw in items:
+		if raw is Dictionary:
+			var it := raw as Dictionary
+			var m := ModuleDef.get_module(str(it.get("def_id", "")))
+			if m:
+				var bonus: Variant = it.get("bonus", {})
+				if bonus is Dictionary:
+					var b := bonus as Dictionary
+					m.shield_bonus += float(b.get("shield_bonus", 0.0))
+					m.speed_bonus += float(b.get("speed_bonus", 0.0))
+					m.weapon_dmg_bonus += float(b.get("weapon_dmg_bonus", 0.0))
+					m.charge_bonus += float(b.get("charge_bonus", 0.0))
+					m.pressure_bonus += int(b.get("pressure_bonus", 0))
+				mods.append(m)
+		else:
+			var m2 := ModuleDef.get_module(str(raw))
+			if m2:
+				mods.append(m2)
+	return Fitting.new(h, mods)
+
+
 ## Re-evaluate slot counts, PG/Logic/Charge budgets, and stacked stat multipliers.
 func recompute() -> void:
 	pg_used = 0.0

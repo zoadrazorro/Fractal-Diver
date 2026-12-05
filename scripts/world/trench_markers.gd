@@ -26,7 +26,16 @@ func _process(_delta: float) -> void:
 	queue_redraw()
 
 
-## Return the nearest portal within entry radius (65 m for trenches, 42 m for up-currents), else {}.
+func _trench_closest_px(world_pos: Vector2, tr: Dictionary) -> Vector2:
+	var mouth_px := (tr.mouth as Vector2) * PX
+	var mid_px := (tr.get("mid", tr.mouth) as Vector2) * PX
+	var tail_px := (tr.tail as Vector2) * PX
+	var p0 := Geometry2D.get_closest_point_to_segment(world_pos, mouth_px, mid_px)
+	var p1 := Geometry2D.get_closest_point_to_segment(world_pos, mid_px, tail_px)
+	return p0 if world_pos.distance_squared_to(p0) <= world_pos.distance_squared_to(p1) else p1
+
+
+## Return the nearest portal within entry radius (65 m along trenches, 42 m for up-currents), else {}.
 func nearest_portal(world_pos: Vector2) -> Dictionary:
 	var layout := Game.layout
 	if layout == null:
@@ -34,11 +43,14 @@ func nearest_portal(world_pos: Vector2) -> Dictionary:
 	var best := {}
 	var best_dist := INF
 	for tr in layout.dive_trenches:
-		var mouth_px := (tr.mouth as Vector2) * PX
-		var dist_m := world_pos.distance_to(mouth_px) / PX
-		if dist_m <= TRENCH_ENTRY_M and dist_m < best_dist:
+		var closest_px := _trench_closest_px(world_pos, tr)
+		var dist_m := world_pos.distance_to(closest_px) / PX
+		var mouth_m := world_pos.distance_to((tr.mouth as Vector2) * PX) / PX
+		var tail_m := world_pos.distance_to((tr.tail as Vector2) * PX) / PX
+		var in_trench := mouth_m <= TRENCH_ENTRY_M or tail_m <= TRENCH_ENTRY_M or dist_m <= TRENCH_ENTRY_M * 0.85
+		if in_trench and dist_m < best_dist:
 			best_dist = dist_m
-			best = {"kind": "dive", "pos": mouth_px, "dist_m": dist_m, "data": tr}
+			best = {"kind": "dive", "pos": closest_px, "dist_m": dist_m, "data": tr}
 	if layout.has_great_trench:
 		var gt_px := (layout.great_trench_pos_m as Vector2) * PX
 		var dist_m := world_pos.distance_to(gt_px) / PX
@@ -169,7 +181,11 @@ func _draw_dive_trench(tr: Dictionary, t: float, font: Font, next_rim: Color, ne
 		draw_line(pt_r, pt_r + n * bleed_len, Color(next_rim, 0.35), 1.4, true)
 
 	# Wide 120 m mouth threshold arc & entry highlight.
-	var in_entry := sub != null and sub.position.distance_to(mouth) <= TRENCH_ENTRY_M * PX
+	var in_entry := sub != null and (
+		sub.position.distance_to(mouth) <= TRENCH_ENTRY_M * PX
+		or sub.position.distance_to(tail) <= TRENCH_ENTRY_M * PX
+		or sub.position.distance_to(_trench_closest_px(sub.position, tr)) <= TRENCH_ENTRY_M * 0.85 * PX
+	)
 	var mouth_col := Palette.AMBER if in_entry else Color(Palette.TEAL, 0.55)
 	draw_line(l0, r0, Color(mouth_col, 0.35), 1.4, true)
 	draw_arc(mouth, hw, dir0.angle() + PI * 0.5, dir0.angle() + PI * 1.5, 28, mouth_col, 2.0, true)
@@ -178,8 +194,9 @@ func _draw_dive_trench(tr: Dictionary, t: float, font: Font, next_rim: Color, ne
 	draw_circle(tail, hw_tail * 1.55, Color(next_water, 0.92))
 	draw_circle(tail, hw_tail * 0.92, Color(Palette.NAVY, 0.98))
 	var sink_pulse := fmod(t * 0.75, 1.0)
-	draw_arc(tail, hw_tail * (1.5 - sink_pulse * 1.1), 0.0, TAU, 36, Color(next_rim, 0.65 * (1.0 - sink_pulse)), 1.6, true)
-	draw_arc(tail, hw_tail * 0.95, 0.0, TAU, 32, Color(next_rim, 0.55), 1.4, true)
+	var sink_col := Palette.AMBER if in_entry else next_rim
+	draw_arc(tail, hw_tail * (1.5 - sink_pulse * 1.1), 0.0, TAU, 36, Color(sink_col, 0.65 * (1.0 - sink_pulse)), 1.6, true)
+	draw_arc(tail, hw_tail * 0.95, 0.0, TAU, 32, Color(sink_col, 0.75 if in_entry else 0.55), 1.4, true)
 
 	# Inward flowing chevrons (mouth -> tail).
 	for i in CHEVRON_COUNT:

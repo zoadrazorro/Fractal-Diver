@@ -5,6 +5,7 @@ const DURATION := 1.7
 const MAX_RADIUS := 1150.0
 const COOLDOWN := 0.8
 const FONT_SIZE := 20
+const AgentSystemScript := preload("res://scripts/quests/agent_system.gd")
 
 var sub: Node2D
 var origin := Vector2.ZERO
@@ -19,6 +20,7 @@ func _process(delta: float) -> void:
 	_cool -= delta
 	if Input.is_action_just_pressed("sonar") and _cool <= 0.0 and sub and not Game.docked and not bool(Game.get("descent_active")):
 		Game.note("sonar_pings")
+		AgentSystemScript.record_event("sonar", 1)
 		origin = sub.position
 		_t = 0.0
 		_cool = COOLDOWN

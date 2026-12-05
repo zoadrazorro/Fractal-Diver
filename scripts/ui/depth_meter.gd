@@ -10,6 +10,7 @@ const UP_CURRENT_RADIUS_M := 42.0
 
 var sub: Node
 var trench_markers: Node
+var main_ref: Node
 var _panel: StyleBoxFlat
 var _alert: Label
 
@@ -146,12 +147,16 @@ func _process(_delta: float) -> void:
 	var cue := _portal_cue(world_pos)
 	var cue_str: String = cue.text
 
-	text = "TIER %s · %s · %s   DEPTH %06.1f m   EXP %02d   TIDE %02d\nPOS %+06.0f %+06.0f m   R %04.0f/%04.0f   CHIR %s   %s\nSHLD %s  ARMR %s  HULL %s\n%sCARGO %3d ore   QBITS %4d   %s   UTILITY %s   [TAB] FIT\n%s  ·  WASD move · LMB fire · SPACE sonar · F lock/dock · SHIFT boost" % [
+	var wallet_qb := int(Game.get("wallet_qbits"))
+	var cell_cnt := int(Game.consumables.get("charge_cell", 0)) if Game.get("consumables") is Dictionary else 0
+	var cell_str := "   [C]CELL:%d" % cell_cnt if cell_cnt > 0 else ""
+
+	text = "TIER %s · %s · %s   DEPTH %06.1f m   EXP %02d   TIDE %02d\nPOS %+06.0f %+06.0f m   R %04.0f/%04.0f   CHIR %s   %s\nSHLD %s  ARMR %s  HULL %s\n%sCARGO %3d ore   BANK %4d qb   WALLET %3d ¤   %s%s   UTILITY %s   [TAB] FIT  [I] INV\n%s  ·  WASD move · LMB fire · SPACE sonar · F lock/dock · T warp · V wpn" % [
 		tier_str, sub_str, biome_str, Depth.depth_m, Game.expedition_index, Game.tide,
 		pos.x, -pos.y, pos.length(), AbyssField.MAP_RADIUS_M, chir, station_str,
 		sh_str, _bar(ar, 8, "#", "·"), _bar(hull, 8, "=", "-"),
 		charge_line,
-		Game.cargo_ore, Game.qbits, weap_str, up,
+		Game.cargo_ore, Game.qbits, wallet_qb, weap_str, cell_str, up,
 		cue_str,
 	]
 
@@ -166,14 +171,31 @@ func _process(_delta: float) -> void:
 
 	if _alert:
 		var alerts := PackedStringArray()
+		var warp_t := float(main_ref.get("warp_spool_t")) if main_ref and main_ref.get("warp_spool_t") != null else -1.0
+		if warp_t > 0.0:
+			alerts.append("WARP HOME SPOOLING: %.1fs (DON'T TAKE DAMAGE)" % warp_t)
 		if crush_danger:
 			alerts.append("! CRUSH DEPTH — HULL RATING EXCEEDED")
 		if shield_exposed:
 			alerts.append("! ARMOR EXPOSED")
 		if cue.ready:
 			alerts.append(cue_str)
+		if Game.active_contracts.size() > 0:
+			var parts := PackedStringArray()
+			for ac in Game.active_contracts.slice(0, 2):
+				parts.append("%s [%d/%d]" % [str(ac.title), int(ac.get("progress", 0)), int(ac.get("target", 1))])
+			var more := " (+%d)" % (Game.active_contracts.size() - 2) if Game.active_contracts.size() > 2 else ""
+			alerts.append("CONTRACTS %d/%d: %s%s" % [Game.active_contracts.size(), Game.MAX_CONTRACTS, ", ".join(parts), more])
 		if Game.cargo_ore >= CARGO_RISK_THRESHOLD:
-			alerts.append("CARGO %d ore — RETURN TO %s (%d m)" % [Game.cargo_ore, station_name, int(round(dist))])
+			var has_station_here := Game.layout == null or Game.layout.has_station
+			if has_station_here:
+				alerts.append("CARGO %d ore — RETURN TO %s (%d m)" % [Game.cargo_ore, station_name, int(round(dist))])
+			else:
+				var st_sub := WorldLawsScript.station_sublevel(Depth.current_tier)
+				if Depth.current_sublevel < st_sub:
+					alerts.append("CARGO %d ore — DIVE TRENCH TO %s (1 SUBLEVEL DOWN)" % [Game.cargo_ore, station_name])
+				else:
+					alerts.append("CARGO %d ore — RIDE UP-CURRENT TO %s" % [Game.cargo_ore, station_name])
 		if alerts.is_empty():
 			_alert.visible = false
 		else:

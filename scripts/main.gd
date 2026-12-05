@@ -17,21 +17,31 @@ const TitleCardScript := preload("res://scripts/ui/title_card.gd")
 const MinimapScript := preload("res://scripts/ui/minimap.gd")
 const DepositsScript := preload("res://scripts/world/deposits.gd")
 const StationScript := preload("res://scripts/world/station.gd")
+const HabitationPodsScript := preload("res://scripts/world/habitation_pods.gd")
 const KrillScript := preload("res://scripts/creatures/krill_swarm.gd")
 const SierpinskiRayScript := preload("res://scripts/creatures/sierpinski_ray.gd")
 const MengerCubeScript := preload("res://scripts/creatures/menger_cube.gd")
 const JuliaAnglerScript := preload("res://scripts/creatures/julia_angler.gd")
 const CantorJellyScript := preload("res://scripts/creatures/cantor_jelly.gd")
 const HilbertEelScript := preload("res://scripts/creatures/hilbert_eel.gd")
+const ApollonianGrouperScript := preload("res://scripts/creatures/apollonian_grouper.gd")
+const NpcDiverScript := preload("res://scripts/creatures/npc_diver.gd")
+const LootDropsScript := preload("res://scripts/world/loot_drops.gd")
 const WeaponsScript := preload("res://scripts/player/weapons.gd")
 const PilotfishScript := preload("res://scripts/player/pilotfish.gd")
 const PhaseLockScript := preload("res://scripts/player/phase_lock.gd")
 const DockScreenScript := preload("res://scripts/ui/dock_screen.gd")
 const FittingScreenScript := preload("res://scripts/ui/fitting_screen.gd")
+const InventoryScreenScript := preload("res://scripts/ui/inventory_screen.gd")
+const AgentMissionScript := preload("res://scripts/ui/agent_mission.gd")
+const NpcCommsScript := preload("res://scripts/ui/npc_comms.gd")
+const MainMenuScript := preload("res://scripts/ui/main_menu.gd")
+const AgentSystemScript := preload("res://scripts/quests/agent_system.gd")
 const BiomeDefScript := preload("res://scripts/world/biome_def.gd")
 const WorldLawsScript := preload("res://scripts/world/world_laws.gd")
 
 const PIXEL_SHRINK := 4   # 1920x1080 -> 480x270 fractal
+const WARP_SPOOL_S := 10.0
 
 var abyss_mat: ShaderMaterial
 var sub: Node2D
@@ -40,17 +50,27 @@ var title_card: Control
 var camera: Camera2D
 var deposits: Node2D
 var station: Node2D
+var habitation_pods: Node2D
 var trench_markers: Node2D
 var descent_mode: Node2D
 var krill: Node2D
+var grouper: Node2D
+var npc_divers: Node2D
+var loot_drops: Node2D
 var enemy_nodes: Array[Node2D] = []
 var weapons: Node2D
 var pilotfish: Node2D
 var phase_lock: Control
 var dock_screen: Control
 var fitting_screen: Control
+var inventory_screen: Control
+var agent_mission: Control
+var npc_comms: Control
+var main_menu: Control
 var depth_meter: Label
 var prompt_label: Label
+var warp_spool_t := -1.0
+var _warp_dmg_snap := 0.0
 
 
 func _ready() -> void:
@@ -101,16 +121,25 @@ func _build_world() -> void:
 	add_child(trench_markers)
 	station = StationScript.new()
 	add_child(station)
+	habitation_pods = HabitationPodsScript.new()
+	add_child(habitation_pods)
 	deposits = DepositsScript.new()
 	add_child(deposits)
+	loot_drops = LootDropsScript.new()
+	add_child(loot_drops)
 
 	krill = KrillScript.new()
 	add_child(krill)
 	enemy_nodes = [krill]
-	for escript in [CantorJellyScript, SierpinskiRayScript, MengerCubeScript, JuliaAnglerScript, HilbertEelScript]:
+	for escript in [CantorJellyScript, SierpinskiRayScript, MengerCubeScript, JuliaAnglerScript, HilbertEelScript, ApollonianGrouperScript]:
 		var emgr: Node2D = escript.new()
 		add_child(emgr)
 		enemy_nodes.append(emgr)
+		if escript == ApollonianGrouperScript:
+			grouper = emgr
+
+	npc_divers = NpcDiverScript.new()
+	add_child(npc_divers)
 
 	var bubbles: Node2D = BubblesScript.new()
 	add_child(bubbles)
@@ -132,21 +161,30 @@ func _build_world() -> void:
 	sonar.set("sub", sub)
 	deposits.set("sonar", sonar)
 	deposits.set("sub", sub)
+	loot_drops.set("sub", sub)
 	station.set("sub", sub)
+	habitation_pods.set("sub", sub)
 	trench_markers.set("sub", sub)
 	descent_mode.set("sub", sub)
 	descent_mode.set("camera", camera)
 	for emgr in enemy_nodes:
 		emgr.set("sub", sub)
+		emgr.set("loot_drops", loot_drops)
+	npc_divers.set("sub", sub)
+	npc_divers.set("sonar", sonar)
+	npc_divers.set("loot_drops", loot_drops)
+	npc_divers.set("grouper_node", grouper)
 	weapons.set("sub", sub)
 	weapons.set("krill", krill)
 	weapons.set("enemy_nodes", enemy_nodes)
+	weapons.set("npc_divers", npc_divers)
 	pilotfish.set("sub", sub)
 	pilotfish.set("krill", krill)
 	pilotfish.set("enemy_nodes", enemy_nodes)
 
 	sub.connect("died", _on_died)
 	station.connect("dock_requested", _on_dock)
+	habitation_pods.connect("dock_requested", _on_pod_dock)
 	descent_mode.connect("descent_finished", _on_descent_finished)
 
 
@@ -169,6 +207,7 @@ func _build_ui() -> void:
 	for emgr in enemy_nodes:
 		emgr.set("lock", phase_lock)
 	station.set("lock", phase_lock)
+	habitation_pods.set("lock", phase_lock)
 	prompt_label = Label.new()
 	prompt_label.add_theme_font_override("font", Palette.mono_font)
 	prompt_label.add_theme_font_size_override("font_size", 20)
@@ -179,20 +218,46 @@ func _build_ui() -> void:
 	prompt_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	layer.add_child(prompt_label)
 	dock_screen = DockScreenScript.new()
+	dock_screen.set("sub", sub)
 	dock_screen.connect("undocked", func() -> void:
 		if sub and sub.has_method("refresh_fitting"):
 			sub.call("refresh_fitting")
 	)
-	layer.add_child(dock_screen)
 	fitting_screen = FittingScreenScript.new()
 	fitting_screen.set("sub", sub)
 	fitting_screen.connect("fitting_changed", func() -> void:
 		if sub and sub.has_method("refresh_fitting"):
 			sub.call("refresh_fitting")
 	)
+	agent_mission = AgentMissionScript.new()
+	agent_mission.set("sub", sub)
+	agent_mission.set("krill", krill)
+	agent_mission.set("fitting_screen", fitting_screen)
+	npc_comms = NpcCommsScript.new()
+	npc_comms.set("sub", sub)
+	npc_comms.set("grouper_node", grouper)
+	npc_comms.set("trench_markers", trench_markers)
+	npc_divers.connect("hail_requested", func(d: Dictionary) -> void:
+		npc_comms.call("open_for", d)
+	)
+	main_menu = MainMenuScript.new()
+	main_menu.connect("slot_started", _on_slot_started)
+	dock_screen.connect("main_menu_requested", func() -> void:
+		main_menu.call("open_menu")
+	)
+	inventory_screen = InventoryScreenScript.new()
+	inventory_screen.set("sub", sub)
+	var blk: Array[Control] = [dock_screen, fitting_screen, npc_comms, main_menu]
+	inventory_screen.set("blocked_nodes", blk)
+	depth_meter.set("main_ref", self)
+	layer.add_child(agent_mission)
+	layer.add_child(dock_screen)
 	layer.add_child(fitting_screen)
+	layer.add_child(inventory_screen)
+	layer.add_child(npc_comms)
 	title_card = TitleCardScript.new()
 	layer.add_child(title_card)
+	layer.add_child(main_menu)
 
 
 func _build_crt() -> void:
@@ -208,13 +273,49 @@ func _build_crt() -> void:
 	layer.add_child(rect)
 
 
+func _on_slot_started(_slot_idx: int, _is_new: bool) -> void:
+	warp_spool_t = -1.0
+	if loot_drops and loot_drops.has_method("clear_drops"):
+		loot_drops.call("clear_drops")
+	var st_sub := WorldLawsScript.station_sublevel(Depth.current_tier)
+	var arrival := Vector2.ZERO
+	if Game.layout != null and Game.layout.has_station:
+		arrival = Game.station_pos + Vector2(0, 14.0 * AbyssField.PX_PER_M)
+	elif Game.layout != null and not Game.layout.dive_trenches.is_empty():
+		arrival = (Game.layout.dive_trenches[0].mouth as Vector2) * AbyssField.PX_PER_M
+	if sub:
+		sub.call("refresh_fitting")
+		sub.call("respawn_at", arrival)
+	if deposits and deposits.has_method("regenerate"):
+		deposits.call("regenerate")
+	if krill:
+		krill.get("krill").clear()
+	for emgr in enemy_nodes:
+		if emgr != krill and emgr.get("enemies") is Array:
+			(emgr.get("enemies") as Array).clear()
+	if npc_divers and npc_divers.has_method("_respawn_for_disc"):
+		npc_divers.call("_respawn_for_disc")
+	if agent_mission and agent_mission.has_method("sync_with_game"):
+		agent_mission.call("sync_with_game")
+	if Depth.current_sublevel == st_sub and Depth.biome != null:
+		title_card.call("show_zone", Depth.biome.id)
+
+
 func _on_dock() -> void:
+	warp_spool_t = -1.0
 	var s: Dictionary = Game.finish_expedition("docked")
 	sub.call("repair_full")
 	dock_screen.call("open", s)
 
 
+func _on_pod_dock(pod: Dictionary) -> void:
+	warp_spool_t = -1.0
+	Game.dock_pod(pod)
+	dock_screen.call("open_pod", pod)
+
+
 func _on_died() -> void:
+	warp_spool_t = -1.0
 	if descent_mode and bool(descent_mode.get("active")):
 		descent_mode.call("_cleanup_inactive")
 	var s: Dictionary = Game.finish_expedition("died")
@@ -222,12 +323,16 @@ func _on_died() -> void:
 	if Depth.current_sublevel != st_sub:
 		Depth.set_sublevel(Depth.current_tier, st_sub, true)
 		deposits.call("regenerate")
+	if loot_drops and loot_drops.has_method("clear_drops"):
+		loot_drops.call("clear_drops")
+	sub.call("refresh_fitting")
 	sub.call("respawn_at", Game.station_pos + Vector2(0, 14.0 * AbyssField.PX_PER_M))
 	dock_screen.call("open", s)
 
 
 func _on_descent_finished(target_tier: int, target_sublevel: int, lane: int, survivors: int, clean: bool) -> void:
 	Depth.set_sublevel(target_tier, target_sublevel, true)
+	AgentSystemScript.record_event("reach_tier", target_tier, true)
 	var arrival := Vector2.ZERO
 	if Game.layout != null and not Game.layout.landing_basins.is_empty():
 		var best := Game.layout.landing_basins[0]
@@ -275,9 +380,9 @@ func _ascend_up_current() -> void:
 	title_card.call("show_zone", Depth.biome.id)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	var in_descent := bool(descent_mode and descent_mode.get("active"))
-	var modal := Game.docked or (fitting_screen != null and fitting_screen.visible)
+	var modal := Game.docked or (fitting_screen != null and fitting_screen.visible) or (inventory_screen != null and inventory_screen.visible) or (npc_comms != null and npc_comms.visible) or (main_menu != null and main_menu.visible)
 	if not modal and not in_descent and sub and not bool(phase_lock.get("active")):
 		var portal: Dictionary = trench_markers.call("nearest_portal", sub.position)
 		if not portal.is_empty():
@@ -287,11 +392,48 @@ func _process(_delta: float) -> void:
 			elif kind == "up" and Input.is_action_just_pressed("ascend"):
 				_ascend_up_current()
 
+		# Charge Cell quick refill ([C]).
+		if Input.is_key_pressed(KEY_C) and int(Game.consumables.get("charge_cell", 0)) > 0:
+			var cur_c := float(sub.get("charge"))
+			var max_c := float(sub.get("max_charge"))
+			if cur_c < max_c - 5.0:
+				Game.consumables["charge_cell"] = int(Game.consumables.get("charge_cell", 0)) - 1
+				sub.set("charge", max_c)
+				Game.inventory_changed.emit()
+
+		# 10 s Warp Home spool ([T]) to current tier's registered Station (§4.4).
+		var has_st := Game.layout == null or Game.layout.has_station
+		if warp_spool_t < 0.0:
+			if Input.is_key_pressed(KEY_T) and has_st and sub.position.distance_to(Game.station_pos) > 360.0:
+				warp_spool_t = WARP_SPOOL_S
+				_warp_dmg_snap = float(Game.stats.get("damage_taken", 0.0))
+		else:
+			if float(Game.stats.get("damage_taken", 0.0)) > _warp_dmg_snap + 0.1 or not has_st:
+				warp_spool_t = -1.0   # interrupted by damage
+			else:
+				warp_spool_t -= delta
+				if warp_spool_t <= 0.0:
+					warp_spool_t = -1.0
+					sub.position = Game.station_pos + Vector2(0.0, 14.0 * AbyssField.PX_PER_M)
+					sub.set("velocity", Vector2.ZERO)
+					Audio.play_sfx("up_current", 0.02, 0.0)
+	else:
+		warp_spool_t = -1.0
+
+	if not modal and sub:
+		var st_dist_m := int(round(sub.position.distance_to(Game.station_pos) / AbyssField.PX_PER_M))
+		AgentSystemScript.record_event("explore_dist", st_dist_m, true)
+
 	var p := ""
-	if not in_descent:
-		p = phase_lock.call("prompt")
+	if not in_descent and not modal:
+		if npc_divers != null:
+			p = str(npc_divers.call("prompt", sub.position))
+		if p == "":
+			p = phase_lock.call("prompt")
 		if p == "":
 			p = station.call("prompt")
+		if p == "":
+			p = habitation_pods.call("prompt")
 		if p == "":
 			p = trench_markers.call("prompt", sub.position)
 	prompt_label.text = p

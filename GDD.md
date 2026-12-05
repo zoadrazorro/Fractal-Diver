@@ -431,7 +431,8 @@ There's one per Abyss tier at a fixed depth (see §4.1). They're large, complete
 | **Neural Fabricator** | Craft modules, hulls, ammo and grafts from **neural blueprints** plus minerals plus Qbits. |
 | **Market** | Buy and sell minerals, modules, ammo, Charge Cells and Temporal Anchors. Stock scales with station tier. |
 | **Repair Dock** | Full repair of shields, armour, structure and Strain-damaged modules. |
-| **Contract Board** | Artifact contracts, bounties (kill X, pirate captains, Warlords), survey jobs (chart Y), delivery runs. Size depends on Drifter standing (§17.6). |
+| **Contract Board** | Standard layout across every station: **4 procedurally generated Specialist Agents** + **2 bespoke Generalist Agents** (each with a 5-mission quest chain + finale payoff), up to **7 active contracts** at once (tier contracts drop if you leave the tier). Completing 3 chains unlocks the **Honor Guard Agent** (optional cross-tier main mission chain, invokes **Faction Enforcement** pirate lockout). Completing all 6 unlocks the **VIP Trading Hub** (better rates + rare Tier + 1 stock). |
+| **VIP Trading Hub** | Unlocked by finishing all 6 agent chains at that station: discounted buy / boosted sell prices plus rare items one tier ahead (`T+1`). |
 | **Recursion Forge** (NG+) | Re-tier an existing module up into the new cycle while keeping its mastery (§20.4). |
 | **Warp Home Anchor** | Registering here enables Warp Home to this station from anywhere in its tier. |
 
@@ -452,6 +453,11 @@ Small, randomly placed outposts inside artifact runs. Each Substation rolls **2�
 | **Black Market** | Mindvirus-tainted modules: big stats with a hull-eating risk (§7.3) | Rare (Tier III+) |
 | **Refit Cradle** | Swap fitted modules from your cargo mid-run | Rare |
 
+### 6.3 Habitation Pods (Abyss sublevel field moorings)
+Every Abyss sublevel disc scatters **4 Habitation Pods** across navigable channels (`POD ALPHA-1` through `POD DELTA-4`, marked `H` on radar):
+- **Field Refit Bay (`[F]` to dock):** Swap hulls, fit/unfit stored modules, or save to the active slot without ending the expedition, selling cargo, repairing for free, or turning the Tide.
+- **No Station Hub Services:** Cargo liquidation, Wallet banking, free Hull Repair, Agents, Market, and Neural Fabricator still require docking at the tier's Benthic Station.
+
 ---
 
 ## 7. Death, Persistence & Mindvirus
@@ -468,7 +474,8 @@ Small, randomly placed outposts inside artifact runs. Each Substation rolls **2�
 
 | Where you die | You lose | You keep | Respawn |
 |---|---|---|---|
-| **Abyss** (normal enemy, pressure, etc.) | **All cargo + one random fitted module** (if an NPC Diver killed you, they take it: see Grudges, §17.5) | Hull, other modules, all meta | Last registered Benthic Station (or Surface Buoy) |
+| **Abyss** (normal enemy, pressure, etc.) | **Carried cargo + wallet Qbits** (fitted modules, hull, banked Qbits & meta stay safe) | Hull, all fitted modules, banked Qbits, all meta | Last registered Benthic Station (or Surface Buoy) |
+| **Killed by an NPC Diver** | Carried cargo + wallet Qbits + **one random fitted module** (the killer takes it: see Grudges, §17.5) | Hull, remaining modules, banked Qbits, all meta | Last registered Benthic Station (or Surface Buoy) |
 | **Artifact Dive** | **Everything gained during that run** (loot, minerals, crystals, run upgrades) | The loadout you entered with, all meta | The artifact's entry point in the Abyss. The artifact is consumed unless it's Elite. |
 | **Artifact Dive + Restore Beacon** | Nothing past the beacon snapshot | Everything up to the beacon | **Rejoin the same seed** at the beacon (§7.4) |
 | **Killed by a Mindvirus-enchanted enemy** | **The hull itself is devoured** (+ the rules above for that location) | Blueprints, skills, other hulls | As above, in a fallback hull from the hangar |
@@ -525,9 +532,10 @@ Values are per unit at Tier I of the cycle. Value and cargo volume scale per §2
 | **Metafractal** | Assembled from all 100 Cryptic Figures | The mineral of intense infinity. Powers the **Singularity Drive**. Can't be mined, bought or lost. |
 | **Lore Archive chips** (89) | Hidden everywhere (§19.2) | The story of the Abyss, told in mathematically perfect poems |
 
-### 8.3 Getting modules (all four routes)
-1. **Crafting:** neural blueprint + minerals + Qbits at a Neural Fabricator. Gives a Standard or Superior module, a clean, socket-ready base for Theorems (§14.7).
-2. **Buying:** Benthic Station markets and Substation trading posts. No blueprint needed, but it costs more.
+### 8.3 Getting modules & gear (Buy OR Craft parity)
+Everything available in Station progression (modules, consumables, Lemmas, and Diver hulls) can be **either bought directly OR crafted** — never locked exclusively behind only one path:
+1. **Crafting (Neural Fabricator):** bind a neural blueprint with Data Crystals (consumables & basic Lemmas need no blueprint), then fabricate cheaper with Qbits/minerals. **Crafted modules include customizable sockets (2 in Tier I)** that you customize with **Lemmas** (and **Axioms/Theorems** in deeper tiers, §14.7).
+2. **Buying (Station Market):** ready-made modules, hulls, Lemmas, and consumables sold directly for Qbits at higher markup with no blueprint required. **Bought modules are fixed (0 sockets)** and cannot be socket-customized.
 3. **Enemy drops:** ARPG-style random loot with rarity, affixes, sets, uniques and sockets (§14).
 4. **Mineral deposits:** rare "geode" deposits contain modules. **Elite bases** (§14.3) are concentrated in **Tier IV artifacts**.
 
@@ -559,7 +567,7 @@ Values are per unit at Tier I of the cycle. Value and cargo volume scale per §2
 | **Gambling** [PROPOSED] | A **Sealed Lattice** vendor at Benthic Stations sells unidentified modules of a chosen base type for Qbits (a D2 gambling homage) |
 
 **Rules**
-- Qbits are **banked at stations**. **Carried** Qbits (picked up since your last dock) count as cargo: you lose them on an Abyss death or an artifact death, and pirates can siphon them.
+- Qbits are split between **Banked Qbits** (stored safely at Benthic Stations; kept on death) and **Wallet Qbits** (carried mid-run from world `¤` drops and Peddler trades; **lost on death** alongside carried cargo, and banked automatically when you dock).
 - All prices scale with tier: `price(T) = P₁ · 1.55^(T−1)` (§20).
 
 ### 8.5 Grudge bounties
@@ -645,7 +653,8 @@ EVE-style fitting, re-themed for submarines.
 | **Drone Bay** | Frigate/Cruiser only | Pilotfish (combat), Remora (mining), Wrasse (repair) drones | Deployed |
 
 ### 10.2 Constraints
-1. **Power Grid (PG, MW):** reactor output. Every module costs PG to fit, and weapons cost the most.
+1. **Dock-Only Refit Rule:** Fitted modules, hulls, and customized sockets can **only** be modified while docked at a **Benthic Station** or a scattered **Habitation Pod** (`[TAB]` opens read-only Fitting telemetry during traversal). Pilots may still switch freely mid-traversal (`[V]` / `[3]`) between fitted **energy weapons** (`Pulse Laser`) and kinetic **darts**.
+2. **Power Grid (PG, MW):** reactor output. Every module costs PG to fit, and weapons cost the most.
 2. **Logic (LU):** onboard computing. Electronic, targeting and sonar modules cost the most Logic.
 3. **Engine Charge (EC):** the runtime "mana" pool. Energy weapons and active modules spend it. See the Desperation Curve below.
 4. **Ammo:** torpedoes, slugs, mines and harpoons use cargo-held munitions and must be restocked.
@@ -878,9 +887,10 @@ These are the only colours allowed outside the core palette, and only for loot (
 
 | Rarity | Colour | Affixes | Notes | Base drop share* |
 |---|---|---|---|---|
-| **Standard** | Foam white | 0 | Can have sockets. Used as Theorem bases. | 60% |
+| **Standard** | Foam white | 0 | Can have sockets. Used as Theorem bases. | 48% |
+| **Uncommon** | Seafoam teal | 1 | Minor single-affix field drop; common in Tier I–II | 22% |
 | **Superior** | Foam white, bold | 0 | +5–15% base stat | (within Standard) |
-| **Magic** | Signal blue `#4fb3ff` | 1–2 (≤1 prefix, ≤1 suffix) | Strong single affixes | 28% |
+| **Magic** | Signal blue `#4fb3ff` | 1–2 (≤1 prefix, ≤1 suffix) | Strong single/paired affixes | 18.3% |
 | **Rare** | Lumen yellow `#ffd23f` | 3–6 (≤3 prefix, ≤3 suffix) | The build-making chase | 9% |
 | **Set** | Kelp green `#5dff7a` | Fixed + set bonuses | §14.6 | 1.5% |
 | **Unique** | Molten orange `#ff8c1a` | Fixed, named, rolled within ranges | §14.5 | 1.2% |
@@ -1103,7 +1113,7 @@ Every enemy follows the art rule: **vector body + amber fractal core (weak point
 | 11 | Lorenz Shoal | Swarm | IV | Kinetic | — (chaotic dodge) | AoE, Resonance | Mandelbrite |
 | 12 | Penrose Crab | Tank | IV | Kinetic | All +20% (adaptive) | Entropic, Ionic | Mandelbrite, elite plating |
 | 13 | Fractal Barracuda | Pack hunter | IV | Kinetic | Thermal | Ionic, depth charges | Mandelbrite, modules |
-| 14 | Apollonian Grouper | **Miniboss** | II | Kinetic | Kinetic | Resonance | Artifact (II), Fibonite cache |
+| 14 | Apollonian Grouper | **Miniboss** | I–II | Kinetic | Kinetic | Resonance | Shallows cove / Artifact (I–II), Primeite/Fibonite cache |
 | 15 | Weierstrass Hammerhead | **Miniboss** | III | Kinetic | Thermal | Kinetic (anchor it) | Artifact (III), Data Crystals |
 | 16 | Peano Hydra | **Miniboss** | IV | Ionic + Thermal | Ionic | Thermal on stumps | Artifact (IV), elite modules |
 | 17 | Collatz Cuttlefish | **Miniboss** | IV | Alternating | Alternating | Whatever it isn't | Artifact (IV/V), Mandelbrite |
@@ -1139,7 +1149,7 @@ Every enemy follows the art rule: **vector body + amber fractal core (weak point
 
 **13. Fractal Barracuda** (Pack hunter, Tier IV). Roams in **bands of 5–9** (a signature of Tier IV artifacts). Silver chevron vectors with stacked self-similar fins. Encircles, then darts in sequence. Depth charges punish chasers, and Arc Tether chains through the band.
 
-**14. Apollonian Grouper** (Miniboss, Tier II). A huge grouper made of an Apollonian circle packing. Its body **spawns smaller circle-fish** from the gaps between circles, and killing the spawn shrinks it. Core inside the largest circle. Guards Tier II artifacts.
+**14. Apollonian Grouper** (Miniboss, Tier I Shallows & Tier II). A huge grouper made of an Apollonian circle packing. Its body **spawns smaller circle-fish** from the gaps between circles, and killing the spawn shrinks it. Core inside the largest circle. Roams Tier I reefs as the signature Shallows miniboss (scaled further in Tier II artifacts).
 
 **15. Weierstrass Hammerhead** (Miniboss, Tier III). Moves on a **continuous-but-nowhere-differentiable path**: jagged, twitching dashes with no readable direction. An Anchor Hook or harpoon locks it into a straight line for a damage window. Its hammer-head core is exposed only mid-dash.
 
@@ -1188,18 +1198,18 @@ You aren't the only one down here. **Roaming NPC Divers** pilot the same subatom
 - **Spawning:** roaming routes and bands re-roll with **the Tide** (§14.10). Fixed havens and warlord strongholds belong to the seed. Artifact Dives roll NPC encounters by artifact tier.
 
 ### 17.2 Tier I: Drifters (friendly)
-Wandering independents who greet you with a sonar ping. **Ping back to hail them.**
+Wandering independents who greet you with a sonar ping. **Ping back with sonar (`[SPACE]`) to lock on, then press `[F]` within range to hail them** in ASCII portrait comms. Tier I spawns **Peddler, Contractor, and Wanderer**; **Surveyor and Salvager** unlock starting in **Tier II** alongside higher-tier NPCs.
 
-| Drifter | Offers |
-|---|---|
-| **Peddler** | A small roaming shop: buys your ore and loot, sells ammo, Charge Cells, Analysis Pings and the odd Magic module |
-| **Contractor** | Contracts on the spot: escort them through a current, deliver ore to a station, clear a krill swarm, find a lost wreck |
-| **Surveyor** | Trades Abyss Atlas fragments: reveals a chunk of map, sometimes a Lore chip location |
-| **Salvager** | Buys junk loot in bulk and will identify items for a fee |
-| **Wanderer** | Just talks: rumours in terse ASCII. Hints at Cryptic Figures, Super-Uniques and pirate havens. This is the gentle discovery channel (§19.1). |
+| Drifter | Tier | Offers |
+|---|---|---|
+| **Peddler** | I+ | A small roaming shop: buys carried ore/modules (to Wallet Qbits), sells ammo, Charge Cells, Analysis Pings and Uncommon/Magic gear |
+| **Contractor** | I+ | Contracts on the spot (counts toward the 7-contract cap): clear hostiles, deliver ore, hunt the Apollonian Grouper, survey anomalies |
+| **Wanderer** | I+ | Just talks: rumours in terse ASCII portrait dialogue. Hints at landmarks, minibosses, Cryptic Figures and pirate havens (§19.1) |
+| **Surveyor** | II+ | Trades Abyss Atlas fragments: reveals map chunks and Lore chip locations |
+| **Salvager** | II+ | Buys junk loot in bulk and identifies items for a fee |
 
 - They'll **help you** against wildlife if you fight nearby, and may join you briefly as a wingman.
-- **Attacking a Drifter** costs Drifter standing and pushes your alignment toward Outlaw (§17.7). At low standing, Drifters flee you, Peddlers refuse to trade and the stations' Contract Board shrinks.
+- **Friendly-fire patience:** each Drifter rolls a hidden tolerance of **2–4 shots** before going hostile, dropping Drifter standing and pushing alignment toward Outlaw (§17.7). At low standing, Drifters flee you, Peddlers refuse to trade and the stations' Contract Board shrinks.
 
 ### 17.3 Tiers II–III: Pirate bands
 The **Brine Corsairs**: raiders who prey on divers in the twilight and midnight reefs.
@@ -1239,7 +1249,7 @@ Organised fleets that rule the Abyssal Menger Halls and the Hadal Void.
 - **V+:** in NG+ cycles and ALEPH-NULL, Warlords scale per §20 and roll from a growing pool of titles and affixes.
 
 ### 17.5 Grudges: NPCs who beat you remember
-When you die in the Abyss you lose your cargo and **one random fitted module** (§7.2). If an **NPC Diver** killed you, they **take that module and fit it**:
+When you die to wildlife/environment in the Abyss, you lose only your carried cargo and wallet Qbits (§7.2). When an **NPC Diver** kills you, they **steal one random fitted module** and fit it:
 - They're promoted one rank (pirate → Captain → Named; Warlord → gains an affix), and their name plate shows your module.
 - They appear on your Atlas as a **Grudge** marker for the rest of the cycle.
 - **Kill them and you get your module back guaranteed**, plus their own loot and a **Qbit bounty** scaled to tier and rank (§8.5).
@@ -1334,6 +1344,7 @@ Fractal Diver rewards curiosity. The game teaches **only the basics**, and every
 | Your first Phase-Lock | Pressure ratings (you *see* glyph flicker and *feel* the weakness) |
 | Docking, selling, repairing | Mindvirus and hull devouring (the first warning is a magenta signature, nothing more) |
 | "Find a Jump Gate to leave" | Run modifiers (shown only as cryptic glyph sigils until you've experienced each one) |
+| **Contract 00 (`Agent Vesper`):** live 5-step Tier I checkout with ASCII portrait comms (`[F1]` to skip) | |
 | | Skill nodes (revealed only when an adjacent node is unlocked) |
 | | Cryptic Figures, the Metafractal and the secret run (no hint they exist beyond the Reliquary) |
 | | The story (told only through Lore Archive chips) |
@@ -1532,6 +1543,8 @@ Gear from a previous cycle keeps working, but its Pressure Rating falls behind (
 | Overdrive toggle | Ctrl + slot key | Hold Y + slot |
 | Phase-Lock (hold) | LMB / Space | A |
 | Fitting / Atlas / Inventory | Tab / M / I | Start / Select |
+| Warp Home (10 s spool to Station) | T | — |
+| Toggle weapon (Dart / Laser) | V | — |
 
 *M1 currently has: move, aim, boost, sonar, dive/ascend, and H/R for debug hull damage.*
 
@@ -1545,6 +1558,10 @@ VOID [··········]   CARGO 212/450 m³   ⚠ MINDVIRUS SIGNATURE 380 m
 - The **fitting screen** is an EVE-style ring around a large ASCII render of the hull. Slots light up as hardpoints.
 - The **Abyss Atlas** is a sonar-painted, dithered map. Charted areas persist, and deposits show respawn timers (Wildcard skill).
 - **Title cards** play on every zone or artifact entry (built in M1: `data/zone_titles.gd`, `data/ascii_font.gd`).
+
+### 21.3 Main Menu, Save Slots & Portraits
+- **Main Menu & 3 Save/Load Slots:** Launch enters an ASCII terminal Main Menu with 3 persistent save slots (`user://saves/slot_1..3.json`) supporting New Expedition (custom seed), Continue/Load, Delete, and Station auto-saves.
+- **Parametric ASCII Portraits:** Station Agents, Honor Guard, Contract 00 Dispatch (Vesper), and hailed NPC Divers share a colored ASCII terminal portrait monitor.
 
 ---
 

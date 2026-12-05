@@ -438,6 +438,6 @@ func _draw() -> void:
 	draw_rect(_weapon_btn_rect, Palette.AMBER, false, 1.0)
 	draw_string(font, Vector2(_weapon_btn_rect.position.x + 10, _weapon_btn_rect.position.y + 19),
 			"[3] TOGGLE DART TUBE / PULSE LASER", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Palette.AMBER)
-	var hint_txt := _flash if _flash != "" else "UP/DOWN or CLICK slot to inspect · DESPERATION MAX ×1.85 at 0% CHRG"
+	var hint_txt := _flash if _flash != "" else "READ-ONLY MODULE TELEMETRY · REFIT MODULES/HULL AT STATION OR HAB POD · [3]/[V] DART<->LASER FREE"
 	draw_string(font, Vector2(ox + 376, foot_y + 57), hint_txt,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Palette.AMBER if _flash != "" else Color(Palette.TEAL, 0.75))

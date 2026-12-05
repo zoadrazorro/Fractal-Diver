@@ -5,12 +5,18 @@ extends Node
 
 signal tide_turned(tide: int)
 signal qbits_changed(qbits: int)
+signal wallet_changed(wallet_qbits: int)
 signal cargo_changed(ore: int)
 signal crystals_changed(crystals: Dictionary)
 signal weapon_toggled(weapon_id: String)
 signal blueprint_bound(id: String)
+signal contracts_changed
+signal inventory_changed
+signal standing_changed
 signal expedition_finished(summary: Dictionary)
 signal disc_built(tier: int, sublevel: int)
+signal pod_docked(pod: Dictionary)
+signal pod_undocked
 
 const WorldLawsScript := preload("res://scripts/world/world_laws.gd")
 const BiomeDefScript := preload("res://scripts/world/biome_def.gd")
@@ -23,6 +29,9 @@ const STATION_COVE_M := 70.0
 const ORE_PRICE := 4                                   # Primeite, qb / unit
 const UPGRADE_COST := 300
 const MAX_DARTS := 40
+const MAX_CONTRACTS := 7
+const NUM_SAVE_SLOTS := 3
+const SAVE_DIR := "user://saves"
 const ROUTE_SAMPLE_S := 0.4
 
 const UPGRADES := {
@@ -49,20 +58,39 @@ func tide_key() -> float:
 	return WorldLawsScript.tide_key_from_disc(disc_seed, tide)
 
 
-var qbits := 0
+var qbits := 0                 # Banked Qbits stored safely at Benthic Stations
+var wallet_qbits := 0          # Carried wallet Qbits; banked on dock, lost on death (§8.4)
 var cargo_ore := 0
 var cargo_minerals: Dictionary = {"primeite": 0, "fibonite": 0, "eulerium": 0, "mandelbrite": 0, "zetacite": 0}
 var data_crystals: Dictionary = {1: 0, 2: 0, 3: 0, 4: 0, 5: 0}
 var equipped_weapon := "dart"
 var hull_id := "diver_mk1"
+var owned_hulls: Array[String] = ["diver_mk1"]
 var fitted_modules: Array[String] = []
+var fitted_items: Array[Dictionary] = []
+var stored_modules: Array[Dictionary] = []
+var stored_lemmas: Array[String] = []
+var consumables: Dictionary = {"charge_cell": 1, "analysis_ping": 1}
 var descent_active := false
+var tutorial_completed := false
 var bound_blueprints: Array[String] = []
 var darts := MAX_DARTS
 var upgrade := ""            # "", "drill2" or "drone"
 var expedition_index := 0
 var docked := false
+var dock_kind := "station"   # "station" or "pod"
+var docked_pod: Dictionary = {}
 var undocked_at_ms := 0
+var active_slot := 0         # 0 = unsaved/test session; 1..3 = user save slot
+
+var drifter_standing := 0
+var alignment := 0           # -100 (Explorer) .. +100 (Outlaw)
+var faction_pirate_locked := false
+var active_contracts: Array[Dictionary] = []
+var agent_chains: Dictionary = {}
+var grudges: Array[Dictionary] = []
+var last_damage_source := ""
+var _next_item_uid := 1
 
 ## Coves carved into the reef: Array of {pos: Vector2 (px), radius_m: float, amp: float}.
 var coves: Array[Dictionary] = []
@@ -84,9 +112,12 @@ func _ready() -> void:
 
 ## Generate the DiscLayout and bake the guaranteed-navigable ChannelNet for (tier, sublevel).
 func build_disc(t: int, s: int) -> void:
+	var prev_tier := current_tier
 	var t0 := Time.get_ticks_msec()
 	current_tier = maxi(1, t)
 	current_sublevel = clampi(s, 0, WorldLawsScript.sublevel_count(current_tier) - 1)
+	if prev_tier != current_tier:
+		drop_tier_contracts(current_tier)
 	disc_seed = WorldLawsScript.disc_seed(int(world_seed), current_tier, current_sublevel)
 	layout = DiscLayoutScript.generate(int(world_seed), current_tier, current_sublevel)
 	station_pos = layout.station_pos_m * PX if layout.has_station else STATION_POS
@@ -254,8 +285,99 @@ func note(key: String, amount: float = 1.0) -> void:
 
 func note_damage(amount: float, source: String) -> void:
 	stats.damage_taken += amount
+	last_damage_source = source
 	var by: Dictionary = stats.damage_by_source
 	by[source] = by.get(source, 0.0) + amount
+
+
+# ── Wallet / Bank Qbits, Standing & Contracts ────────────────────────────────
+
+## Add Qbits to carried wallet (lost on death unless banked at Station).
+func add_wallet_qbits(amount: int) -> void:
+	if amount <= 0:
+		return
+	wallet_qbits += amount
+	wallet_changed.emit(wallet_qbits)
+
+
+## Spend Qbits from carried wallet (e.g. Peddler trades at sea).
+func spend_wallet_qbits(amount: int) -> bool:
+	if amount < 0 or wallet_qbits < amount:
+		return false
+	wallet_qbits -= amount
+	wallet_changed.emit(wallet_qbits)
+	return true
+
+
+## Deposit all wallet Qbits safely into Station bank.
+func bank_wallet_qbits() -> int:
+	if wallet_qbits <= 0:
+		return 0
+	var moved := wallet_qbits
+	qbits += moved
+	wallet_qbits = 0
+	wallet_changed.emit(wallet_qbits)
+	qbits_changed.emit(qbits)
+	return moved
+
+
+## Drop local/tier contracts whenever changing tier; Honor Guard cross-tier chains persist.
+func drop_tier_contracts(new_tier: int) -> int:
+	if active_contracts.is_empty():
+		return 0
+	var kept: Array[Dictionary] = []
+	var dropped := 0
+	for c in active_contracts:
+		if bool(c.get("cross_tier", false)) or int(c.get("tier", new_tier)) == new_tier:
+			kept.append(c)
+		else:
+			dropped += 1
+	if dropped > 0:
+		active_contracts = kept
+		contracts_changed.emit()
+	return dropped
+
+
+func adjust_standing(delta_drifter: int, delta_align: int) -> void:
+	drifter_standing = clampi(drifter_standing + delta_drifter, -100, 100)
+	if faction_pirate_locked:
+		# Faction Enforcement: Honor Guard oath caps alignment cleanly below Corsair territory.
+		alignment = clampi(alignment + delta_align, -100, 0)
+	else:
+		alignment = clampi(alignment + delta_align, -100, 100)
+	standing_changed.emit()
+
+
+## Grant a module item dict into station/cargo storage with a unique id.
+func grant_module_item(item: Dictionary) -> Dictionary:
+	var rec := item.duplicate(true)
+	rec["uid"] = _next_item_uid
+	_next_item_uid += 1
+	stored_modules.append(rec)
+	inventory_changed.emit()
+	return rec
+
+
+func remove_stored_module(uid: int) -> Dictionary:
+	for i in stored_modules.size():
+		if int(stored_modules[i].get("uid", -1)) == uid:
+			var removed := stored_modules[i]
+			stored_modules.remove_at(i)
+			inventory_changed.emit()
+			return removed
+	return {}
+
+
+func steal_random_fitted_module() -> String:
+	if fitted_modules.is_empty():
+		return ""
+	var idx := randi() % fitted_modules.size()
+	var mod_id := String(fitted_modules[idx])
+	fitted_modules.remove_at(idx)
+	if idx < fitted_items.size():
+		fitted_items.remove_at(idx)
+	inventory_changed.emit()
+	return mod_id
 
 
 # ── Expedition lifecycle ─────────────────────────────────────────────────────
@@ -281,19 +403,39 @@ func finish_expedition(outcome: String) -> Dictionary:
 	stats.outcome = outcome
 	if outcome == "died":
 		stats.deaths += 1
+		stats["wallet_lost"] = wallet_qbits
+		stats["last_killer"] = last_damage_source
 		var sub := _sub()
 		if sub:
 			stats.death_positions.append([snappedf(sub.position.x / PX, 0.1), snappedf(sub.position.y / PX, 0.1)])
 		stats.minerals_sold = {}
+		wallet_qbits = 0
 		_clear_cargo()
+		if last_damage_source == "npc_diver":
+			var stolen := steal_random_fitted_module()
+			stats["stolen_module"] = stolen
+			if stolen != "":
+				grudges.append({
+					"tier": current_tier,
+					"module_id": stolen,
+					"bounty_qb": int(round(150.0 * pow(1.55, float(maxi(0, current_tier - 1))))),
+					"expeditions": 0,
+				})
+		elif last_damage_source == "mindvirus":
+			# Tier III+ stub: Mindvirus devours the hull itself (§7.3).
+			stats["hull_devoured"] = true
 	else:
 		var sale := _compute_cargo_sale()
 		var earned: int = sale.earned
+		var wallet_banked := wallet_qbits
 		stats.ore_sold = int(sale.units)
 		stats.minerals_sold = sale.sold
 		stats.qbits_earned = earned
-		qbits += earned
+		stats["wallet_banked"] = wallet_banked
+		qbits += earned + wallet_banked
+		wallet_qbits = 0
 		_clear_cargo()
+	last_damage_source = ""
 	stats.crystals = data_crystals.duplicate(true)
 	darts = MAX_DARTS
 	last_route = route.duplicate()
@@ -306,9 +448,14 @@ func finish_expedition(outcome: String) -> Dictionary:
 	var summary := stats.duplicate(true)
 	_write_log(summary)
 	cargo_changed.emit(cargo_ore)
+	wallet_changed.emit(wallet_qbits)
 	qbits_changed.emit(qbits)
 	expedition_finished.emit(summary)
 	docked = true
+	dock_kind = "station"
+	docked_pod = {}
+	if active_slot >= 1 and active_slot <= NUM_SAVE_SLOTS:
+		save_slot(active_slot)
 	return summary
 
 
@@ -316,9 +463,273 @@ func finish_expedition(outcome: String) -> Dictionary:
 func undock() -> void:
 	tide += 1
 	docked = false
+	dock_kind = "station"
+	docked_pod = {}
+	dock_kind = "station"
+	docked_pod = {}
 	undocked_at_ms = Time.get_ticks_msec()
 	_begin_expedition()
+	if active_slot >= 1 and active_slot <= NUM_SAVE_SLOTS:
+		save_slot(active_slot)
 	tide_turned.emit(tide)
+
+
+## Dock at a mid-traversal Habitation Pod for refitting without ending the expedition or turning the Tide.
+func dock_pod(pod: Dictionary = {}) -> void:
+	docked = true
+	dock_kind = "pod"
+	docked_pod = pod.duplicate(true)
+	pod_docked.emit(docked_pod)
+
+
+## Undock from a Habitation Pod and resume traversal without turning the Tide.
+func undock_pod() -> void:
+	docked = false
+	dock_kind = "station"
+	docked_pod = {}
+	dock_kind = "station"
+	docked_pod = {}
+	undocked_at_ms = Time.get_ticks_msec()
+	if active_slot >= 1 and active_slot <= NUM_SAVE_SLOTS:
+		save_slot(active_slot)
+	pod_undocked.emit()
+
+
+# ── Save / Load (3 persistent slots: user://saves/slot_1..3.json) ────────────
+
+func _slot_path(slot_idx: int) -> String:
+	return "%s/slot_%d.json" % [SAVE_DIR, clampi(slot_idx, 1, NUM_SAVE_SLOTS)]
+
+
+func reset_new_game(slot_idx: int, new_seed: float = 1337.0) -> void:
+	active_slot = clampi(slot_idx, 1, NUM_SAVE_SLOTS)
+	world_seed = new_seed
+	tide = 0
+	qbits = 0
+	wallet_qbits = 0
+	_clear_cargo()
+	data_crystals = {1: 0, 2: 0, 3: 0, 4: 0, 5: 0}
+	equipped_weapon = "dart"
+	hull_id = "diver_mk1"
+	owned_hulls = ["diver_mk1"]
+	fitted_modules.clear()
+	fitted_items.clear()
+	stored_modules.clear()
+	stored_lemmas.clear()
+	consumables = {"charge_cell": 1, "analysis_ping": 1}
+	descent_active = false
+	tutorial_completed = false
+	bound_blueprints.clear()
+	darts = MAX_DARTS
+	upgrade = ""
+	expedition_index = 0
+	docked = false
+	dock_kind = "station"
+	docked_pod = {}
+	drifter_standing = 0
+	alignment = 0
+	faction_pirate_locked = false
+	active_contracts.clear()
+	agent_chains.clear()
+	grudges.clear()
+	last_damage_source = ""
+	_next_item_uid = 1
+	last_route = PackedVector2Array()
+	last_deaths = PackedVector2Array()
+	last_deposits = PackedVector2Array()
+	build_disc(1, 1)
+	_begin_expedition()
+	save_slot(active_slot)
+	qbits_changed.emit(qbits)
+	wallet_changed.emit(wallet_qbits)
+	contracts_changed.emit()
+	inventory_changed.emit()
+
+
+func save_slot(slot_idx: int = -1) -> bool:
+	var s := active_slot if slot_idx < 1 else clampi(slot_idx, 1, NUM_SAVE_SLOTS)
+	if s < 1:
+		return false
+	active_slot = s
+	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
+	var crystals_out := {}
+	for k in data_crystals:
+		crystals_out[str(k)] = int(data_crystals[k])
+	var payload := {
+		"version": 1,
+		"slot": s,
+		"timestamp": Time.get_datetime_string_from_system(),
+		"world_seed": world_seed,
+		"tide": tide,
+		"current_tier": current_tier,
+		"current_sublevel": current_sublevel,
+		"qbits": qbits,
+		"wallet_qbits": wallet_qbits,
+		"cargo_minerals": cargo_minerals,
+		"data_crystals": crystals_out,
+		"equipped_weapon": equipped_weapon,
+		"hull_id": hull_id,
+		"owned_hulls": Array(owned_hulls),
+		"fitted_modules": Array(fitted_modules),
+		"fitted_items": fitted_items,
+		"stored_modules": stored_modules,
+		"stored_lemmas": Array(stored_lemmas),
+		"consumables": consumables,
+		"tutorial_completed": tutorial_completed,
+		"bound_blueprints": Array(bound_blueprints),
+		"upgrade": upgrade,
+		"expedition_index": expedition_index,
+		"drifter_standing": drifter_standing,
+		"alignment": alignment,
+		"faction_pirate_locked": faction_pirate_locked,
+		"active_contracts": active_contracts,
+		"agent_chains": agent_chains,
+		"grudges": grudges,
+		"next_item_uid": _next_item_uid,
+	}
+	var f := FileAccess.open(_slot_path(s), FileAccess.WRITE)
+	if not f:
+		return false
+	f.store_string(JSON.stringify(payload, "  "))
+	return true
+
+
+func load_slot(slot_idx: int) -> bool:
+	var s := clampi(slot_idx, 1, NUM_SAVE_SLOTS)
+	var path := _slot_path(s)
+	if not FileAccess.file_exists(path):
+		return false
+	var f := FileAccess.open(path, FileAccess.READ)
+	if not f:
+		return false
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	if not (parsed is Dictionary):
+		return false
+	var d: Dictionary = parsed
+	active_slot = s
+	world_seed = float(d.get("world_seed", 1337.0))
+	tide = int(d.get("tide", 0))
+	qbits = int(d.get("qbits", 0))
+	wallet_qbits = int(d.get("wallet_qbits", 0))
+	_clear_cargo()
+	var cm: Variant = d.get("cargo_minerals", {})
+	if cm is Dictionary:
+		for mid in MineralDBScript.IDS:
+			var q := int((cm as Dictionary).get(mid, 0))
+			cargo_minerals[mid] = q
+			cargo_ore += q
+	data_crystals = {1: 0, 2: 0, 3: 0, 4: 0, 5: 0}
+	var dc: Variant = d.get("data_crystals", {})
+	if dc is Dictionary:
+		for k in range(1, 6):
+			data_crystals[k] = int((dc as Dictionary).get(str(k), (dc as Dictionary).get(k, 0)))
+	equipped_weapon = str(d.get("equipped_weapon", "dart"))
+	hull_id = str(d.get("hull_id", "diver_mk1"))
+	owned_hulls.clear()
+	for oh in d.get("owned_hulls", ["diver_mk1"]):
+		owned_hulls.append(str(oh))
+	if not owned_hulls.has("diver_mk1"):
+		owned_hulls.append("diver_mk1")
+	fitted_modules.clear()
+	for fm in d.get("fitted_modules", []):
+		fitted_modules.append(str(fm))
+	fitted_items.clear()
+	for fi in d.get("fitted_items", []):
+		if fi is Dictionary:
+			fitted_items.append(fi as Dictionary)
+	stored_modules.clear()
+	for sm in d.get("stored_modules", []):
+		if sm is Dictionary:
+			stored_modules.append(sm as Dictionary)
+	stored_lemmas.clear()
+	for sl in d.get("stored_lemmas", []):
+		stored_lemmas.append(str(sl))
+	consumables = {"charge_cell": 1, "analysis_ping": 1}
+	var cns: Variant = d.get("consumables", {})
+	if cns is Dictionary:
+		for ck in cns:
+			consumables[str(ck)] = int((cns as Dictionary)[ck])
+	tutorial_completed = bool(d.get("tutorial_completed", false))
+	bound_blueprints.clear()
+	for bp in d.get("bound_blueprints", []):
+		bound_blueprints.append(str(bp))
+	upgrade = str(d.get("upgrade", ""))
+	expedition_index = int(d.get("expedition_index", 1))
+	drifter_standing = int(d.get("drifter_standing", 0))
+	alignment = int(d.get("alignment", 0))
+	faction_pirate_locked = bool(d.get("faction_pirate_locked", false))
+	active_contracts.clear()
+	for ac in d.get("active_contracts", []):
+		if ac is Dictionary:
+			active_contracts.append(ac as Dictionary)
+	agent_chains = d.get("agent_chains", {}).duplicate(true) if d.get("agent_chains") is Dictionary else {}
+	grudges.clear()
+	for gr in d.get("grudges", []):
+		if gr is Dictionary:
+			grudges.append(gr as Dictionary)
+	_next_item_uid = maxi(1, int(d.get("next_item_uid", 1)))
+	docked = false
+	dock_kind = "station"
+	docked_pod = {}
+	descent_active = false
+	var target_t := int(d.get("current_tier", 1))
+	var target_s := int(d.get("current_sublevel", 1))
+	current_tier = target_t
+	build_disc(target_t, target_s)
+	_begin_expedition()
+	qbits_changed.emit(qbits)
+	wallet_changed.emit(wallet_qbits)
+	contracts_changed.emit()
+	inventory_changed.emit()
+	return true
+
+
+func delete_slot(slot_idx: int) -> bool:
+	var s := clampi(slot_idx, 1, NUM_SAVE_SLOTS)
+	var path := _slot_path(s)
+	if not FileAccess.file_exists(path):
+		return false
+	var err := DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	if active_slot == s:
+		active_slot = 0
+	return err == OK
+
+
+func slot_summary(slot_idx: int) -> Dictionary:
+	var s := clampi(slot_idx, 1, NUM_SAVE_SLOTS)
+	var path := _slot_path(s)
+	if not FileAccess.file_exists(path):
+		return {"exists": false, "slot": s}
+	var f := FileAccess.open(path, FileAccess.READ)
+	if not f:
+		return {"exists": false, "slot": s}
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	if not (parsed is Dictionary):
+		return {"exists": false, "slot": s}
+	var d: Dictionary = parsed
+	var chains_done := 0
+	var chains: Variant = d.get("agent_chains", {})
+	if chains is Dictionary:
+		for tkey in chains:
+			var tdata: Variant = (chains as Dictionary)[tkey]
+			if tdata is Dictionary:
+				for role_list in ["specialists", "generalists"]:
+					for ag in (tdata as Dictionary).get(role_list, []):
+						if ag is Dictionary and bool((ag as Dictionary).get("completed", false)):
+							chains_done += 1
+	return {
+		"exists": true,
+		"slot": s,
+		"world_seed": float(d.get("world_seed", 1337.0)),
+		"tier": int(d.get("current_tier", 1)),
+		"sublevel": int(d.get("current_sublevel", 1)),
+		"hull_id": str(d.get("hull_id", "diver_mk1")),
+		"qbits": int(d.get("qbits", 0)),
+		"expedition": int(d.get("expedition_index", 1)),
+		"tutorial_completed": bool(d.get("tutorial_completed", false)),
+		"timestamp": str(d.get("timestamp", "")),
+		"chains_done": chains_done,
+	}
 
 
 func _write_log(summary: Dictionary) -> void:

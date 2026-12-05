@@ -78,8 +78,17 @@ func _mineral_tier(mineral_id: String) -> int:
 	return idx + 1 if idx >= 0 else 1
 
 
+func _near_pod_px(p: Vector2) -> bool:
+	if Game.layout == null:
+		return false
+	for hp in Game.layout.habitation_pods:
+		if p.distance_to((hp.pos as Vector2) * PX) < 120.0 * PX:
+			return true
+	return false
+
+
 ## A point on a channel bank (strictly connected to ChannelNet), at a straight-line
-## distance from `center` in [min_m, max_m], away from `avoid` spots and Station.
+## distance from `center` in [min_m, max_m], away from `avoid` spots, Pods, and Station.
 func _find_bank(rng: RandomNumberGenerator, center: Vector2, min_m: float, max_m: float, avoid: Array) -> Vector2:
 	var thr := Depth.reef_threshold
 	var has_station: bool = Game.layout == null or Game.layout.has_station
@@ -97,6 +106,8 @@ func _find_bank(rng: RandomNumberGenerator, center: Vector2, min_m: float, max_m
 			if p.length() > AbyssField.MAP_RADIUS_PX - 150.0 * PX:
 				continue
 			if has_station and p.distance_to(Game.station_pos) < primus_clear_px:
+				continue
+			if _near_pod_px(p):
 				continue
 			var ok := true
 			for a in avoid:
@@ -127,6 +138,8 @@ func _find_bank(rng: RandomNumberGenerator, center: Vector2, min_m: float, max_m
 		if p.length() > AbyssField.MAP_RADIUS_PX - 150.0 * PX:
 			continue
 		if has_station and p.distance_to(Game.station_pos) < primus_clear_px:
+			continue
+		if _near_pod_px(p):
 			continue
 		var ok := true
 		for a in avoid:

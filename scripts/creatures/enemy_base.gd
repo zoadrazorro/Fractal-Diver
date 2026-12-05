@@ -5,6 +5,7 @@ extends Node2D
 ## invariant thin additive vector lines radiating from an always-amber fractal core.
 
 const WorldLawsScript := preload("res://scripts/world/world_laws.gd")
+const AgentSystemScript := preload("res://scripts/quests/agent_system.gd")
 
 const DESPAWN_DIST := 2650.0
 const DEFAULT_HIT_RADIUS := 16.0
@@ -12,6 +13,7 @@ const SUB_HIT_RADIUS := 16.0
 
 var sub: Node2D
 var lock: Node
+var loot_drops: Node2D
 var enemies: Array[Dictionary] = []
 var projectiles: Array[Dictionary] = []
 var _ambient_t := 5.0
@@ -172,6 +174,26 @@ func _on_killed(_e: Dictionary) -> void:
 	pass
 
 
+func _record_kill_and_loot(e: Dictionary, tier: int) -> void:
+	var eid := enemy_id()
+	AgentSystemScript.record_event("kill_hostile", 1)
+	if eid == "cantor_jelly" and not bool(e.get("is_fragment", false)):
+		AgentSystemScript.record_event("kill_jelly", 1)
+	elif eid == "apollonian_grouper" and str(e.get("kind", "")) != "circle_fish":
+		AgentSystemScript.record_event("kill_grouper", 1)
+	if loot_drops == null or not is_instance_valid(loot_drops):
+		return
+	if eid == "apollonian_grouper" and str(e.get("kind", "")) != "circle_fish":
+		loot_drops.call("spawn_qbits", e.pos, 26 + tier * 10)
+		loot_drops.call("spawn_crystal", e.pos, tier, 1)
+		loot_drops.call("spawn_module", e.pos, tier, "uncommon", false)
+		return
+	if randf() < 0.55:
+		loot_drops.call("spawn_qbits", e.pos, randi_range(5, 12) * tier)
+	if randf() < 0.22:
+		loot_drops.call("spawn_module", e.pos, tier, "", false)
+
+
 # ── Main Simulation Loop ─────────────────────────────────────────────────────
 
 func _process(delta: float) -> void:
@@ -192,6 +214,7 @@ func _process(delta: float) -> void:
 		if float(e.get("hp", 0.0)) <= 0.0:
 			_on_killed(e)
 			Game.note("krill_killed")
+			_record_kill_and_loot(e, tier)
 			Audio.play_sfx("krill_pop", 0.08, -3.0)
 			enemies.remove_at(i)
 			continue

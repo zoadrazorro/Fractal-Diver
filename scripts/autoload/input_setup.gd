@@ -20,6 +20,7 @@ func _init() -> void:
 	_action("buy_1", 0.5, [_key(KEY_1), _button(JOY_BUTTON_DPAD_LEFT)])
 	_action("buy_2", 0.5, [_key(KEY_2), _button(JOY_BUTTON_DPAD_RIGHT)])
 	_action("undock", 0.5, [_key(KEY_ENTER), _key(KEY_KP_ENTER), _button(JOY_BUTTON_A)])
+	_action("inventory", 0.5, [_key(KEY_I)])
 	_action("debug_hurt", 0.5, [_key(KEY_H)])
 	_action("debug_repair", 0.5, [_key(KEY_R)])
 

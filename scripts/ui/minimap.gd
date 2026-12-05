@@ -103,6 +103,25 @@ func _draw_layout_landmarks(font: Font, c: Vector2) -> void:
 			var dir := (gp_wp - sub.position).normalized()
 			_glyph(font, c + dir * (RADIUS - 6.0), "◎", Color(Palette.AMBER, 0.85), 13)
 
+	# Habitation Pods (H in TEAL): all inside radar + nearest off-radar pod on rim.
+	if Game.layout.get("habitation_pods") != null:
+		var nearest_off_wp := Vector2.ZERO
+		var nearest_off_d := INF
+		for hp in Game.layout.habitation_pods:
+			var hp_wp: Vector2 = (hp.pos as Vector2) * px
+			var hmp := _to_map(c, hp_wp)
+			if _inside(c, hmp):
+				draw_rect(Rect2(hmp - Vector2(6.5, 6.5), Vector2(13.0, 13.0)), Color(Palette.TEAL, 0.4), false, 1.0)
+				_glyph(font, hmp, "H", Palette.TEAL, 13)
+			else:
+				var hd := sub.position.distance_to(hp_wp)
+				if hd < nearest_off_d:
+					nearest_off_d = hd
+					nearest_off_wp = hp_wp
+		if nearest_off_d < INF:
+			var hdir := (nearest_off_wp - sub.position).normalized()
+			_glyph(font, c + hdir * (RADIUS - 6.0), "H", Color(Palette.TEAL, 0.72), 11)
+
 
 func _draw() -> void:
 	if not sub:

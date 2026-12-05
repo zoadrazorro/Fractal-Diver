@@ -15,6 +15,8 @@ var tier := 1
 var sublevel := 1
 var disc_seed := 1
 
+const POD_NAMES := ["POD ALPHA-1", "POD BETA-2", "POD GAMMA-3", "POD DELTA-4"]
+
 var has_station := false
 var station_pos_m := Vector2.ZERO
 var has_great_trench := false
@@ -26,6 +28,8 @@ var dive_trenches: Array[Dictionary] = []
 var up_currents: Array[Dictionary] = []
 ## Array of {trench_id: int, lane: int, pos: Vector2, radius: float, shoulder: float}
 var landing_basins: Array[Dictionary] = []
+## Array of {id: int, name: String, pos: Vector2, radius: float, shoulder: float}
+var habitation_pods: Array[Dictionary] = []
 
 
 static func generate(w_seed: int, t: int, s: int) -> DiscLayout:
@@ -89,6 +93,9 @@ func _build() -> void:
 	# 5. Landing basins for arrivals from the sublevel/tier directly above.
 	if not (tier == 1 and sublevel == 0):
 		_build_landing_basins(rng)
+
+	# 6. Habitation Pods scattered across every sublevel disc for mid-traversal dock & refit.
+	_build_habitation_pods()
 
 
 static func _generate_trenches(w_seed: int, t: int, s: int, station_here: bool, station_m: Vector2) -> Array[Dictionary]:
@@ -209,7 +216,69 @@ func required_nodes_m() -> Array[Vector2]:
 		pts.append(up.pos)
 	for lb in landing_basins:
 		pts.append(lb.pos)
+	for hp in habitation_pods:
+		pts.append(hp.pos)
 	return pts
+
+
+## Generate 4 deterministically scattered Habitation Pods per disc away from portals & station.
+func _build_habitation_pods() -> void:
+	habitation_pods.clear()
+	var prng := RandomNumberGenerator.new()
+	prng.seed = disc_seed ^ 0x504F4453
+	var base_ang := prng.randf_range(0.0, TAU)
+	var count := 4
+	for i in count:
+		var chosen_pos := Vector2.ZERO
+		var placed := false
+		for attempt in 60:
+			var ang := base_ang + TAU * float(i) / float(count) + prng.randf_range(-0.38, 0.38)
+			var r_min := 290.0 if (i % 2 == 0) else 660.0
+			var r_max := 580.0 if (i % 2 == 0) else 1020.0
+			var rad := prng.randf_range(r_min, r_max)
+			var cand := Vector2.RIGHT.rotated(ang) * rad
+			if cand.length() < 200.0 or cand.length() > 1180.0:
+				continue
+			if has_station and cand.distance_to(station_pos_m) < 240.0:
+				continue
+			var ok := true
+			for tr in dive_trenches:
+				if cand.distance_to(tr.mouth as Vector2) < 135.0 or cand.distance_to(tr.tail as Vector2) < 135.0:
+					ok = false
+					break
+			if not ok:
+				continue
+			for up in up_currents:
+				if cand.distance_to(up.pos as Vector2) < 135.0:
+					ok = false
+					break
+			if not ok:
+				continue
+			for lb in landing_basins:
+				if cand.distance_to(lb.pos as Vector2) < 95.0:
+					ok = false
+					break
+			if not ok:
+				continue
+			for prev in habitation_pods:
+				if cand.distance_to(prev.pos as Vector2) < 380.0:
+					ok = false
+					break
+			if ok:
+				chosen_pos = cand
+				placed = true
+				break
+		if not placed:
+			var fa := base_ang + TAU * float(i) / float(count) + 0.35
+			var fr := 440.0 if (i % 2 == 0) else 820.0
+			chosen_pos = Vector2.RIGHT.rotated(fa) * fr
+		habitation_pods.append({
+			"id": i,
+			"name": POD_NAMES[i % POD_NAMES.size()],
+			"pos": chosen_pos,
+			"radius": 26.0,
+			"shoulder": 44.0,
+		})
 
 
 ## Wide trench polylines to stamp into ChannelNet's distance field.
@@ -221,7 +290,7 @@ func trench_segments_m() -> Array:
 	return segs
 
 
-## Circular open basins (station, Great Trench, up-currents, landing basins).
+## Circular open basins (station, Great Trench, up-currents, landing basins, habitation pods).
 func basins_m() -> Array:
 	var out: Array = []
 	if has_station:
@@ -232,4 +301,6 @@ func basins_m() -> Array:
 		out.append({"pos": up.pos, "radius": up.radius, "shoulder": up.shoulder})
 	for lb in landing_basins:
 		out.append({"pos": lb.pos, "radius": lb.radius, "shoulder": lb.shoulder})
+	for hp in habitation_pods:
+		out.append({"pos": hp.pos, "radius": hp.radius, "shoulder": hp.shoulder})
 	return out

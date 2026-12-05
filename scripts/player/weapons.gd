@@ -23,6 +23,7 @@ const BEAM_LIFE := 0.16
 var sub: Node2D
 var krill: Node2D
 var enemy_nodes: Array[Node2D] = []
+var npc_divers: Node2D
 
 var _cd := 0.0
 var _weapon_mode := "dart"
@@ -35,11 +36,14 @@ var beams: Array[Dictionary] = []
 
 
 func _active_enemies() -> Array[Node2D]:
+	var list: Array[Node2D] = []
 	if not enemy_nodes.is_empty():
-		return enemy_nodes
-	if krill:
-		return [krill]
-	return []
+		list.append_array(enemy_nodes)
+	elif krill:
+		list.append(krill)
+	if npc_divers != null and is_instance_valid(npc_divers):
+		list.append(npc_divers)
+	return list
 
 
 func _nearest_enemy(at: Vector2, max_dist: float) -> Dictionary:

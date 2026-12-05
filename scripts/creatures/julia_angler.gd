@@ -23,7 +23,8 @@ func base_damage() -> float:
 
 
 func min_tier() -> int:
-	return 2
+	# Tier III ambusher per GDD §16.1 (stubbed off Tier I–II ambient pools).
+	return 3
 
 
 func max_local_cap() -> int:

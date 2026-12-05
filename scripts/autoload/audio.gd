@@ -235,6 +235,8 @@ func bind_world(world: Node) -> void:
 	_bound_world_id = wid
 
 	_connect_safe(Game, &"tide_turned", _on_tide_turned)
+	_connect_safe(Game, &"pod_docked", _on_pod_dock_requested)
+	_connect_safe(Game, &"pod_undocked", _on_pod_undocked)
 	_connect_safe(Game, &"expedition_finished", _on_expedition_finished)
 	_connect_safe(Depth, &"sublevel_changed", _on_sublevel_changed)
 	if music_state in ["explore", "cantor_drop"] and Depth.biome != null:
@@ -301,6 +303,16 @@ func _on_sub_died() -> void:
 func _on_dock_requested() -> void:
 	play_sfx("dock_chime", 0.01, 0.0)
 	set_music_state("dock")
+
+
+func _on_pod_dock_requested(_pod: Dictionary) -> void:
+	play_sfx("dock_chime", 0.01, 0.0)
+	set_music_state("dock")
+
+
+func _on_pod_undocked() -> void:
+	play_sfx("undock_tide", 0.02, -4.0)
+	set_music_state(_explore_state_for_biome(Depth.biome))
 
 
 func _on_lock_started() -> void:
