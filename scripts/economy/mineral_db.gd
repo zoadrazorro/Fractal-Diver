@@ -10,11 +10,11 @@ const IDS: Array[String] = ["primeite", "fibonite", "eulerium", "mandelbrite", "
 const MAX_SCALED_TIER := 25
 
 const MINERALS := {
-	"primeite": {"tier": 1, "name": "Primeite", "base_value": 8},   # was 4 (M2 playtest 2026-12-05)
-	"fibonite": {"tier": 2, "name": "Fibonite", "base_value": 11},
-	"eulerium": {"tier": 3, "name": "Eulerium", "base_value": 30},
-	"mandelbrite": {"tier": 4, "name": "Mandelbrite", "base_value": 80},
-	"zetacite": {"tier": 5, "name": "Zetacite", "base_value": 210},
+	"primeite": {"tier": 1, "name": "Primeite", "base_value": 8},   # all ores x2 (M2 playtest 2026-12-05)
+	"fibonite": {"tier": 2, "name": "Fibonite", "base_value": 22},
+	"eulerium": {"tier": 3, "name": "Eulerium", "base_value": 60},
+	"mandelbrite": {"tier": 4, "name": "Mandelbrite", "base_value": 160},
+	"zetacite": {"tier": 5, "name": "Zetacite", "base_value": 420},
 }
 
 
