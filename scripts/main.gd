@@ -30,6 +30,8 @@ const Tier3FaunaScript := preload("res://scripts/creatures/tier3_fauna.gd")
 const Tier4FaunaScript := preload("res://scripts/creatures/tier4_fauna.gd")
 const Tier34MinibossesScript := preload("res://scripts/creatures/tier3_4_minibosses.gd")
 const DeepBossesScript := preload("res://scripts/creatures/deep_bosses.gd")
+const TheDiverBelowScript := preload("res://scripts/creatures/the_diver_below.gd")
+const AlephBossScript := preload("res://scripts/creatures/aleph_boss.gd")
 const NpcDiverScript := preload("res://scripts/creatures/npc_diver.gd")
 const LootDropsScript := preload("res://scripts/world/loot_drops.gd")
 const WeaponsScript := preload("res://scripts/player/weapons.gd")
@@ -45,6 +47,8 @@ const AgentSystemScript := preload("res://scripts/quests/agent_system.gd")
 const BiomeDefScript := preload("res://scripts/world/biome_def.gd")
 const WorldLawsScript := preload("res://scripts/world/world_laws.gd")
 const ArtifactControllerScript := preload("res://scripts/world/artifact_controller.gd")
+const AlephNullRunScript := preload("res://scripts/world/aleph_null_run.gd")
+const ReliquaryArchiveScreenScript := preload("res://scripts/ui/reliquary_archive_screen.gd")
 
 const PIXEL_SHRINK := 4   # 1920x1080 -> 480x270 fractal
 const WARP_SPOOL_S := 10.0
@@ -67,6 +71,8 @@ var tier3_fauna: Node2D
 var tier4_fauna: Node2D
 var tier34_minibosses: Node2D
 var deep_bosses: Node2D
+var the_diver_below: Node2D
+var aleph_boss: Node2D
 var npc_divers: Node2D
 var loot_drops: Node2D
 var enemy_nodes: Array[Node2D] = []
@@ -76,6 +82,7 @@ var phase_lock: Control
 var dock_screen: Control
 var fitting_screen: Control
 var inventory_screen: Control
+var reliquary_screen: Control
 var agent_mission: Control
 var npc_comms: Control
 var main_menu: Control
@@ -83,6 +90,7 @@ var depth_meter: Label
 var prompt_label: Label
 var warp_spool_t := -1.0
 var _warp_dmg_snap := 0.0
+var seed_arena: Dictionary = {}
 
 
 func _ready() -> void:
@@ -147,6 +155,7 @@ func _build_world() -> void:
 		CantorJellyScript, SierpinskiRayScript, MengerCubeScript, JuliaAnglerScript,
 		HilbertEelScript, ApollonianGrouperScript, BayesianBarracudaScript,
 		Tier3FaunaScript, Tier4FaunaScript, Tier34MinibossesScript, DeepBossesScript,
+		TheDiverBelowScript, AlephBossScript,
 	]:
 		var emgr: Node2D = escript.new()
 		add_child(emgr)
@@ -163,6 +172,10 @@ func _build_world() -> void:
 			tier34_minibosses = emgr
 		elif escript == DeepBossesScript:
 			deep_bosses = emgr
+		elif escript == TheDiverBelowScript:
+			the_diver_below = emgr
+		elif escript == AlephBossScript:
+			aleph_boss = emgr
 
 	npc_divers = NpcDiverScript.new()
 	add_child(npc_divers)
@@ -218,6 +231,9 @@ func _build_world() -> void:
 	habitation_pods.connect("dock_requested", _on_pod_dock)
 	descent_mode.connect("descent_finished", _on_descent_finished)
 	artifact_ctrl.connect("dive_ended", _on_artifact_dive_ended)
+	if the_diver_below != null:
+		the_diver_below.connect("phase_changed", _on_seed_phase_changed)
+		the_diver_below.connect("seed_boss_defeated", _on_seed_boss_defeated)
 
 
 func _build_ui() -> void:
@@ -284,7 +300,17 @@ func _build_ui() -> void:
 		if artifact_ctrl != null:
 			artifact_ctrl.call("begin_artifact_run", idx, false)
 	)
-	var blk: Array[Control] = [dock_screen, fitting_screen, npc_comms, main_menu]
+	reliquary_screen = ReliquaryArchiveScreenScript.new()
+	var rel_blk: Array[Control] = [dock_screen, fitting_screen, inventory_screen, npc_comms, main_menu]
+	reliquary_screen.set("blocked_nodes", rel_blk)
+	reliquary_screen.connect("aleph_run_requested", func() -> void:
+		if artifact_ctrl != null and artifact_ctrl.has_method("begin_aleph_null_run"):
+			artifact_ctrl.call("begin_aleph_null_run")
+	)
+	reliquary_screen.connect("singularity_tier_warp_requested", _on_singularity_tier_warp)
+	reliquary_screen.connect("singularity_artifact_warp_requested", _on_singularity_artifact_warp)
+	reliquary_screen.connect("ng_plus_requested", _on_ng_plus_requested)
+	var blk: Array[Control] = [dock_screen, fitting_screen, npc_comms, main_menu, reliquary_screen]
 	inventory_screen.set("blocked_nodes", blk)
 	depth_meter.set("main_ref", self)
 	depth_meter.set("artifact_ctrl", artifact_ctrl)
@@ -300,11 +326,13 @@ func _build_ui() -> void:
 	artifact_ctrl.set("grouper_node", grouper)
 	artifact_ctrl.set("barracuda_node", barracuda)
 	artifact_ctrl.set("deep_bosses", deep_bosses)
+	artifact_ctrl.set("aleph_boss", aleph_boss)
 	layer.add_child(title_card)
 	layer.add_child(agent_mission)
 	layer.add_child(dock_screen)
 	layer.add_child(fitting_screen)
 	layer.add_child(inventory_screen)
+	layer.add_child(reliquary_screen)
 	layer.add_child(npc_comms)
 	layer.add_child(main_menu)
 
@@ -346,12 +374,18 @@ func _on_slot_started(_slot_idx: int, _is_new: bool) -> void:
 		npc_divers.call("_respawn_for_disc")
 	if agent_mission and agent_mission.has_method("sync_with_game"):
 		agent_mission.call("sync_with_game")
+	seed_arena = {}
+	if camera != null:
+		camera.zoom = Vector2.ONE
 	if Depth.current_sublevel == st_sub and Depth.biome != null:
 		title_card.call("show_zone", Depth.biome.id)
+	_check_enter_the_seed()
 
 
 func _on_dock() -> void:
 	warp_spool_t = -1.0
+	if camera != null:
+		camera.zoom = Vector2.ONE
 	var s: Dictionary = Game.finish_expedition("docked")
 	sub.call("repair_full")
 	title_card.call("dismiss")
@@ -415,10 +449,20 @@ func _on_descent_finished(target_tier: int, target_sublevel: int, lane: int, sur
 		Audio.play_sfx("crystal_drop", 0.02, 0.0)
 	if survivors > 0:
 		krill.call("spawn_near", sub.position, mini(survivors, 6))
+	if loot_drops != null and loot_drops.has_method("spawn_cryptic_figure"):
+		var f_id := ""
+		if Game.has_method("collect_figure"):
+			# Spawn an uncollected Tier abyss figure near deep landings (Tier II+).
+			if target_tier >= 2:
+				loot_drops.call("spawn_cryptic_figure", arrival + Vector2(-42.0, 28.0), f_id, target_tier, "abyss")
 	title_card.call("show_zone", Depth.biome.id)
+	_check_enter_the_seed()
 
 
 func _ascend_up_current() -> void:
+	seed_arena = {}
+	if camera != null:
+		camera.zoom = Vector2.ONE
 	var t := Depth.current_tier
 	var s := Depth.current_sublevel
 	if s > 0:
@@ -442,9 +486,15 @@ func _ascend_up_current() -> void:
 	title_card.call("show_zone", Depth.biome.id)
 
 
-func _on_artifact_dive_ended(_outcome: String, detail: Dictionary) -> void:
+func _on_artifact_dive_ended(outcome: String, detail: Dictionary) -> void:
 	Depth.set_sublevel(Game.current_tier, Game.current_sublevel, true)
 	var ret_pos: Vector2 = detail.get("return_pos", Game.station_pos + Vector2(0, 14.0 * AbyssField.PX_PER_M))
+	if outcome in ["extracted", "clean_done"]:
+		var dt := maxi(1, int(detail.get("tier", Game.current_tier)))
+		if Game.has_method("collect_figure_by_category"):
+			Game.call("collect_figure_by_category", "artifact", dt, Game.world_seed + dt * 31)
+		if Game.has_method("unlock_next_lore_for_tier"):
+			Game.call("unlock_next_lore_for_tier", dt)
 	if sub != null:
 		sub.call("refresh_fitting")
 		sub.call("repair_full")
@@ -455,6 +505,114 @@ func _on_artifact_dive_ended(_outcome: String, detail: Dictionary) -> void:
 		loot_drops.call("clear_drops")
 	if title_card != null and Depth.biome != null:
 		title_card.call("show_zone", Depth.biome.id)
+	_check_enter_the_seed()
+
+
+func _check_enter_the_seed() -> void:
+	if Game.has_method("in_artifact") and Game.in_artifact():
+		return
+	var k := WorldLawsScript.tier_in_cycle(Depth.current_tier)
+	if k != 5 or Depth.current_sublevel < 2:
+		seed_arena = {}
+		if camera != null:
+			camera.zoom = Vector2.ONE
+		return
+	seed_arena = AlephNullRunScript.build_seed_arena(Game.world_seed, Game.ng_cycle)
+	var bio: BiomeDef = seed_arena.get("biome") as BiomeDef
+	if bio != null:
+		Depth.apply_external_biome(bio, Depth.current_tier, Depth.current_sublevel)
+	if loot_drops != null and loot_drops.has_method("spawn_cryptic_figure"):
+		var raw_figs: Variant = seed_arena.get("cryptic_figures", [])
+		if raw_figs is Array:
+			for fg in (raw_figs as Array):
+				if fg is Dictionary:
+					var fid := str((fg as Dictionary).get("id", ""))
+					if fid != "" and not Game.collected_figures.has(fid):
+						var pos_px: Vector2 = ((fg as Dictionary).get("pos_m", Vector2.ZERO) as Vector2) * AbyssField.PX_PER_M
+						loot_drops.call("spawn_cryptic_figure", pos_px, fid, 6, "seed")
+	if the_diver_below != null and not bool(the_diver_below.call("has_active_seed")):
+		var altar_px: Vector2 = (seed_arena.get("altar_pos_m", Vector2.ZERO) as Vector2) * AbyssField.PX_PER_M
+		the_diver_below.call("spawn_seed_boss", altar_px, Depth.current_tier)
+
+
+func _on_seed_phase_changed(phase: int, _label: String) -> void:
+	if camera != null:
+		camera.zoom = Vector2(1.22, 1.22) if phase >= 3 else Vector2.ONE
+	if title_card != null:
+		var zid := "seed_phase_%d" % phase
+		if phase >= 3:
+			ZoneTitles.register_artifact_title(zid, "RECURSION DETECTED", "Phase III — Sub-pixel Collapse Imminent")
+		elif phase == 2:
+			ZoneTitles.register_artifact_title(zid, "PHASE II :: MIRROR", "The Diver Below adapts your fitted ordnance")
+		else:
+			ZoneTitles.register_artifact_title(zid, "PHASE I :: ECHO", "It answers your sonar in inverted symmetry")
+		title_card.call("show_zone", zid)
+
+
+func _on_seed_boss_defeated() -> void:
+	if camera != null:
+		camera.zoom = Vector2.ONE
+	if Game.has_method("complete_seed_boss"):
+		Game.call("complete_seed_boss")
+	var order := maxi(2, Game.ng_cycle + 2)
+	if title_card != null:
+		var zid := "seed_victory_%d" % order
+		ZoneTitles.register_artifact_title(zid, "OCEANIC FRACTAL ABYSS :: ORDER %d" % order,
+				"The Seed conquered. Open Codex [K] -> SINGULARITY / NG+ to Begin Recursion.")
+		title_card.call("show_zone", zid)
+
+
+func _on_singularity_tier_warp(target_tier: int) -> void:
+	if not Game.has_method("singularity_warp_to_tier"):
+		return
+	var res: Dictionary = Game.call("singularity_warp_to_tier", target_tier)
+	if not bool(res.get("ok", false)):
+		return
+	var st_sub := WorldLawsScript.station_sublevel(target_tier)
+	Depth.set_sublevel(target_tier, st_sub, true)
+	var arrival := Game.station_pos + Vector2(0.0, 14.0 * AbyssField.PX_PER_M)
+	if sub != null:
+		sub.call("respawn_at", arrival)
+	if deposits != null and deposits.has_method("regenerate"):
+		deposits.call("regenerate")
+	Audio.play_cue("jump_gate", 0.02, 0.0)
+	if title_card != null and Depth.biome != null:
+		title_card.call("show_zone", Depth.biome.id)
+
+
+func _on_singularity_artifact_warp(art_idx: int) -> void:
+	if not Game.has_method("singularity_warp_to_artifact"):
+		return
+	var res: Dictionary = Game.call("singularity_warp_to_artifact", art_idx)
+	if bool(res.get("ok", false)) and artifact_ctrl != null:
+		artifact_ctrl.call("begin_artifact_run", art_idx, false)
+
+
+func _on_ng_plus_requested() -> void:
+	if not Game.has_method("start_ng_plus"):
+		return
+	var res: Dictionary = Game.call("start_ng_plus")
+	if not bool(res.get("ok", false)):
+		return
+	seed_arena = {}
+	if camera != null:
+		camera.zoom = Vector2.ONE
+	Depth.set_sublevel(1, WorldLawsScript.station_sublevel(1), true)
+	var arrival := Game.station_pos + Vector2(0.0, 14.0 * AbyssField.PX_PER_M)
+	if sub != null:
+		sub.call("refresh_fitting")
+		sub.call("repair_full")
+		sub.call("respawn_at", arrival)
+	if deposits != null and deposits.has_method("regenerate"):
+		deposits.call("regenerate")
+	if loot_drops != null and loot_drops.has_method("clear_drops"):
+		loot_drops.call("clear_drops")
+	var order := Game.ng_cycle + 1
+	if title_card != null:
+		var zid := "ng_plus_cycle_%d" % order
+		ZoneTitles.register_artifact_title(zid, "RECURSION :: CYCLE %d" % order,
+				"Primeite^%d awakens · Tiers VI-X unsealed" % order)
+		title_card.call("show_zone", zid)
 
 
 func _process(delta: float) -> void:
@@ -463,7 +621,7 @@ func _process(delta: float) -> void:
 	for abyss_prop in [station, habitation_pods, trench_markers, npc_divers]:
 		if abyss_prop != null:
 			abyss_prop.visible = not in_art
-	var modal := Game.docked or (fitting_screen != null and fitting_screen.visible) or (inventory_screen != null and inventory_screen.visible) or (npc_comms != null and npc_comms.visible) or (main_menu != null and main_menu.visible)
+	var modal := Game.docked or (fitting_screen != null and fitting_screen.visible) or (inventory_screen != null and inventory_screen.visible) or (reliquary_screen != null and reliquary_screen.visible) or (npc_comms != null and npc_comms.visible) or (main_menu != null and main_menu.visible)
 	if not modal and not in_descent and sub and not bool(phase_lock.get("active")):
 		if not in_art:
 			var portal: Dictionary = trench_markers.call("nearest_portal", sub.position)

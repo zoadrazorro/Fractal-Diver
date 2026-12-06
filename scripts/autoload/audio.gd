@@ -618,15 +618,15 @@ func _on_boss_roared(_boss_id: Variant = null) -> void:
 	play_sfx("boss_roar", 0.03, 0.0)
 
 
-func _on_lore_unlocked(_entry_id: Variant = null) -> void:
+func _on_lore_unlocked(_entry_id: Variant = null, _count: Variant = null) -> void:
 	play_sfx("lore_chime", 0.02, 0.0)
 
 
-func _on_mastery_ranked_up(_rank: Variant = null) -> void:
+func _on_mastery_ranked_up(_rank: Variant = null, _extra: Variant = null) -> void:
 	play_sfx("mastery_ding", 0.02, 0.0)
 
 
-func _on_mindvirus_alert(_severity: Variant = null) -> void:
+func _on_mindvirus_alert(_severity: Variant = null, _extra: Variant = null) -> void:
 	play_sfx("mindvirus_alert", 0.02, 0.0)
 
 

@@ -2,6 +2,8 @@ extends Node2D
 ## Sonar ping: an expanding ring of ( ) ~ glyphs that lights up the reef shader,
 ## reveals stealthed enemies (Julia Anglers, Null Moths), and records Bestiary scans (GDD §19.1).
 
+signal sonar_pinged(origin_px: Vector2, radius_px: float)
+
 const DURATION := 1.7
 const MAX_RADIUS := 1150.0
 const COOLDOWN := 0.8
@@ -92,6 +94,10 @@ func trigger_ping() -> bool:
 	var audio := get_node_or_null("/root/Audio")
 	if audio:
 		audio.call("play_sfx", "sonar_ping", 0.03, 0.0)
+	sonar_pinged.emit(origin, effective_max_radius())
+	if int(Game.stats.get("sonar_pings", 0)) >= 21 and Game.has_method("evaluate_riddle_unlocks"):
+		Game.bestiary_riddle_flags["sonar_echo_riddle"] = true
+		Game.evaluate_riddle_unlocks()
 	return true
 
 
@@ -135,6 +141,8 @@ func _sweep_ping_enemies() -> void:
 	var stun_fauna := bool(sk.get("sonar_stuns_fauna", false))
 	var mgrs := _collect_enemy_managers()
 	for mgr in mgrs:
+		if mgr.has_method("on_player_sonar_ping"):
+			mgr.call("on_player_sonar_ping", origin, radius)
 		if mgr.has_method("reveal_sonar"):
 			var argc := mgr.get_method_argument_count("reveal_sonar")
 			if argc >= 2:

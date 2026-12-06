@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ModuleDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/fitting/module_def.gd" id="1_sing"]
+
+[resource]
+script = ExtResource("1_sing")
+id = "singularity_drive"
+name = "Singularity Drive"
+slot = "core"
+stack_group = "core_singularity"
+tree = "wildcard"
+mod_type = "core_singularity"
+pg = 0.0
+logic = 0.0
+rating = 6
+desc = "Core Bay (Post-ALEPH): powered by the Metafractal. Warp to any discovered tier or jump between held Artifacts (0 fuel, 5 s spool, 60 s cooldown)."

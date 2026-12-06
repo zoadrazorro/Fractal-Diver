@@ -101,6 +101,33 @@ func spawn_artifact(pos: Vector2, tier: int, elite: bool = false) -> Dictionary:
 	return art
 
 
+func spawn_cryptic_figure(pos: Vector2, fig_id: String = "", tier: int = 1, category: String = "abyss") -> void:
+	drops.append({
+		"kind": "figure",
+		"pos": pos + Vector2(randf_range(-16.0, 16.0), randf_range(-16.0, 16.0)),
+		"fig_id": fig_id,
+		"category": category,
+		"tier": tier,
+		"t": 0.0,
+		"color": Color("#ffd15c"),
+		"glyph": "Ω",
+		"label": "CRYPTIC FIGURE %s" % (fig_id.to_upper() if fig_id != "" else "T%d" % tier),
+	})
+
+
+func spawn_lore_chip(pos: Vector2, tier: int = 1, lore_id: String = "") -> void:
+	drops.append({
+		"kind": "lore",
+		"pos": pos + Vector2(randf_range(-18.0, 18.0), randf_range(-18.0, 18.0)),
+		"lore_id": lore_id,
+		"tier": tier,
+		"t": 0.0,
+		"color": Color("#d48cff"),
+		"glyph": "✦",
+		"label": "LORE ARCHIVE CHIP [T%d]" % tier,
+	})
+
+
 func _process(delta: float) -> void:
 	if Game.docked or bool(Game.get("descent_active")):
 		return
@@ -135,6 +162,20 @@ func _collect(d: Dictionary) -> void:
 		"artifact":
 			Game.grant_artifact(d.artifact as Dictionary)
 			Audio.play_sfx("lock_complete", 0.04, 2.0)
+		"figure":
+			var fid := str(d.get("fig_id", ""))
+			if fid != "" and Game.has_method("collect_figure"):
+				Game.collect_figure(fid)
+			elif Game.has_method("collect_figure_by_category"):
+				Game.collect_figure_by_category(str(d.get("category", "abyss")), int(d.get("tier", 1)), int(Time.get_ticks_usec()))
+			Audio.play_cue("lore_chime", 0.02, 2.0)
+		"lore":
+			var lid := str(d.get("lore_id", ""))
+			if lid != "" and Game.has_method("unlock_lore"):
+				Game.unlock_lore(lid)
+			elif Game.has_method("unlock_next_lore_for_tier"):
+				Game.unlock_next_lore_for_tier(int(d.get("tier", 1)))
+			Audio.play_cue("lore_chime", 0.02, 0.0)
 	_toasts.append({"pos": d.pos, "text": str(d.label), "color": d.color, "t": 2.0})
 
 
@@ -149,7 +190,7 @@ func _draw() -> void:
 		draw_line(pos + Vector2(0.0, 12.0), pos + Vector2(0.0, -58.0 * pulse), Color(col, 0.35), 2.0, true)
 		draw_circle(pos, 10.0 * pulse, Color(col, 0.16))
 		draw_string(font, pos + Vector2(-7.0, 7.0), str(d.glyph), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, col)
-		if str(d.kind) == "module" or str(d.kind) == "artifact":
+		if str(d.kind) in ["module", "artifact", "figure", "lore"]:
 			draw_string(font, pos + Vector2(-46.0, 24.0), str(d.label), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(col, 0.9))
 
 	for toast in _toasts:

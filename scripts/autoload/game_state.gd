@@ -19,6 +19,10 @@ signal pod_docked(pod: Dictionary)
 signal pod_undocked
 signal pilot_changed
 signal artifact_changed
+signal figure_collected(fig_id: String, count: int)
+signal lore_unlocked(lore_id: String, count: int)
+signal ng_plus_started(ng_cycle: int)
+signal singularity_warped(dest_type: String, target: Variant)
 
 const WorldLawsScript := preload("res://scripts/world/world_laws.gd")
 const BiomeDefScript := preload("res://scripts/world/biome_def.gd")
@@ -26,6 +30,8 @@ const DiscLayoutScript := preload("res://scripts/world/disc_layout.gd")
 const MineralDBScript := preload("res://scripts/economy/mineral_db.gd")
 const PilotStatsScript := preload("res://scripts/fitting/pilot_stats.gd")
 const ArtifactSystemScript := preload("res://scripts/world/artifact_system.gd")
+const LoreReliquaryScript := preload("res://scripts/world/lore_reliquary.gd")
+const LootGenScript := preload("res://scripts/economy/loot_gen.gd")
 
 const PX := AbyssField.PX_PER_M
 const STATION_POS := Vector2(150.0, -100.0) * PX       # Station Primus (world px)
@@ -123,6 +129,36 @@ var voidic_gas: float = 0.0
 var recursion_cube_unlocked: bool = false
 var singularity_drive_mk: int = 0
 var hull_skin: String = "default"
+var collected_figures: Dictionary = {}
+var unlocked_lore: Dictionary = {}
+var seed_defeated: bool = false
+var seed_defeated_count: int = 0
+var aleph_clears: int = 0
+var has_aleph_skin: bool = false
+var bestiary_riddle_flags: Dictionary = {}
+var singularity_spool_remaining_s: float = 0.0
+var singularity_cd_remaining_s: float = 0.0
+var pending_tier_warp: int = 0
+
+var world_tier: int:
+	get:
+		return current_tier
+	set(v):
+		current_tier = maxi(1, v)
+
+var world_sublevel: int:
+	get:
+		return current_sublevel
+	set(v):
+		current_sublevel = maxi(0, v)
+
+var aleph_skin: bool:
+	get:
+		return hull_skin == "aleph" or has_aleph_skin
+
+var aleph_cleared: bool:
+	get:
+		return aleph_clears > 0
 var faction_standing: Dictionary = {
 	"drifters": 0,
 	"corsairs": 0,
@@ -176,9 +212,13 @@ func build_disc(t: int, s: int) -> void:
 
 
 func _process(delta: float) -> void:
+	if singularity_cd_remaining_s > 0.0:
+		singularity_cd_remaining_s = maxf(0.0, singularity_cd_remaining_s - delta)
+	if singularity_spool_remaining_s > 0.0:
+		singularity_spool_remaining_s = maxf(0.0, singularity_spool_remaining_s - delta)
 	if docked:
 		return
-	stats.duration_s += delta
+	stats["duration_s"] = float(stats.get("duration_s", 0.0)) + delta
 	if descent_active:
 		return
 	_route_t += delta
@@ -187,11 +227,12 @@ func _process(delta: float) -> void:
 		var sub := _sub()
 		if sub:
 			route.append(sub.position)
-			stats.max_dist_m = maxf(stats.max_dist_m, sub.position.distance_to(station_pos) / PX)
+			stats["max_dist_m"] = maxf(float(stats.get("max_dist_m", 0.0)), sub.position.distance_to(station_pos) / PX)
 
 
 func _sub() -> Node2D:
-	return get_tree().get_first_node_in_group("player_sub") as Node2D
+	var tree := get_tree()
+	return tree.get_first_node_in_group("player_sub") as Node2D if tree != null else null
 
 
 # ── Coves (station + deposits) ───────────────────────────────────────────────
@@ -262,7 +303,7 @@ func add_mineral(id: String, amount: int) -> void:
 	var mid := id if MineralDBScript.has_mineral(id) else "primeite"
 	cargo_minerals[mid] = int(cargo_minerals.get(mid, 0)) + amount
 	cargo_ore += amount
-	stats.ore_mined += amount
+	stats["ore_mined"] = int(stats.get("ore_mined", 0)) + amount
 	add_xp(maxi(4, amount * 4 * MineralDBScript.tier_for(mid)), "mining")
 	cargo_changed.emit(cargo_ore)
 
@@ -770,6 +811,10 @@ func in_artifact() -> bool:
 	return not active_artifact.is_empty()
 
 
+func is_in_artifact() -> bool:
+	return in_artifact()
+
+
 func _consume_stored_artifact(art: Dictionary) -> bool:
 	var src_uid := int(art.get("_source_uid", art.get("uid", -1)))
 	if src_uid >= 0:
@@ -1151,6 +1196,16 @@ func reset_new_game(slot_idx: int, new_seed: float = 1337.0) -> void:
 	recursion_cube_unlocked = false
 	singularity_drive_mk = 0
 	hull_skin = "default"
+	collected_figures.clear()
+	unlocked_lore.clear()
+	seed_defeated = false
+	seed_defeated_count = 0
+	aleph_clears = 0
+	has_aleph_skin = false
+	bestiary_riddle_flags.clear()
+	singularity_spool_remaining_s = 0.0
+	singularity_cd_remaining_s = 0.0
+	pending_tier_warp = 0
 	faction_standing = {"drifters": 0, "corsairs": 0, "recursive_dominion": 0, "null_covenant": 0, "voidbound_clans": 0}
 	wanted_bounty = 0
 	last_route = PackedVector2Array()
@@ -1229,6 +1284,14 @@ func save_slot(slot_idx: int = -1) -> bool:
 		"recursion_cube_unlocked": recursion_cube_unlocked,
 		"singularity_drive_mk": singularity_drive_mk,
 		"hull_skin": hull_skin,
+		"collected_figures": collected_figures.duplicate(true),
+		"unlocked_lore": unlocked_lore.duplicate(true),
+		"seed_defeated": seed_defeated,
+		"seed_defeated_count": seed_defeated_count,
+		"aleph_clears": aleph_clears,
+		"has_aleph_skin": has_aleph_skin,
+		"bestiary_riddle_flags": bestiary_riddle_flags.duplicate(true),
+		"singularity_cd_remaining_s": singularity_cd_remaining_s,
 		"faction_standing": faction_standing,
 		"wanted_bounty": wanted_bounty,
 	}
@@ -1360,6 +1423,26 @@ func load_slot(slot_idx: int) -> bool:
 	singularity_drive_mk = maxi(0, int(d.get("singularity_drive_mk", 0)))
 	var hs := str(d.get("hull_skin", "default"))
 	hull_skin = hs if hs in ["default", "explorer", "outlaw", "aleph"] else "default"
+	collected_figures = {}
+	var cf_raw: Variant = d.get("collected_figures", {})
+	if cf_raw is Dictionary:
+		for fk in (cf_raw as Dictionary).keys():
+			if bool((cf_raw as Dictionary)[fk]):
+				collected_figures[str(fk)] = true
+	unlocked_lore = {}
+	var ul_raw: Variant = d.get("unlocked_lore", {})
+	if ul_raw is Dictionary:
+		for lk in (ul_raw as Dictionary).keys():
+			if bool((ul_raw as Dictionary)[lk]):
+				unlocked_lore[str(lk)] = true
+	seed_defeated = bool(d.get("seed_defeated", false))
+	seed_defeated_count = maxi(0, int(d.get("seed_defeated_count", 0)))
+	aleph_clears = maxi(0, int(d.get("aleph_clears", 0)))
+	has_aleph_skin = bool(d.get("has_aleph_skin", aleph_clears > 0 or hull_skin == "aleph"))
+	bestiary_riddle_flags = (d.get("bestiary_riddle_flags", {}) as Dictionary).duplicate(true) if d.get("bestiary_riddle_flags") is Dictionary else {}
+	singularity_spool_remaining_s = 0.0
+	singularity_cd_remaining_s = maxf(0.0, float(d.get("singularity_cd_remaining_s", 0.0)))
+	pending_tier_warp = 0
 	faction_standing = {"drifters": drifter_standing, "corsairs": 0, "recursive_dominion": 0, "null_covenant": 0, "voidbound_clans": 0}
 	var fs_raw: Variant = d.get("faction_standing", {})
 	if fs_raw is Dictionary:
@@ -1507,6 +1590,343 @@ func slot_summary(slot_idx: int) -> Dictionary:
 		"tutorial_completed": bool(d.get("tutorial_completed", false)),
 		"timestamp": str(d.get("timestamp", "")),
 		"chains_done": chains_done,
+	}
+
+
+# ── Reliquary, Lore Archive, ALEPH-NULL, NG+ & Singularity Drive (GDD §18.2, §19) ──
+
+## Collect a Cryptic Figure by ID (`"fig_000"`..`"fig_099"` or Seed aliases `"fig_seed_01..03"`). Returns true if newly collected.
+func collect_figure(fid: String, silent := false) -> bool:
+	var norm_id := fid
+	match fid:
+		"fig_seed_01":
+			norm_id = "fig_097"
+		"fig_seed_02":
+			norm_id = "fig_098"
+		"fig_seed_03":
+			norm_id = "fig_099"
+	if norm_id == "" or collected_figures.has(norm_id):
+		return false
+	if LoreReliquaryScript.get_figure(norm_id).is_empty():
+		return false
+	collected_figures[norm_id] = true
+	if not silent:
+		figure_collected.emit(norm_id, figure_count())
+	return true
+
+
+## Collect an uncollected Cryptic Figure in `category` (preferring `tier`). Returns its ID or "".
+func collect_figure_by_category(category: String, tier: int = 1, rng_seed: int = 0) -> String:
+	var figs := LoreReliquaryScript.CRYPTIC_FIGURES
+	var target_t := 6 if category == "seed" else clampi(WorldLawsScript.tier_in_cycle(maxi(1, tier)), 1, 5)
+	var exact: Array[Dictionary] = []
+	var fallback: Array[Dictionary] = []
+	for f in figs:
+		var fid := str(f["id"])
+		if collected_figures.has(fid):
+			continue
+		if str(f["category"]) != category:
+			continue
+		fallback.append(f)
+		if int(f.get("tier", 0)) == target_t:
+			exact.append(f)
+	var pool: Array[Dictionary] = exact if not exact.is_empty() else ([] if category == "abyss" else fallback)
+	if pool.is_empty():
+		return ""
+	var pick_idx := int(WorldLawsScript.u32_mix(rng_seed) % pool.size()) if rng_seed != 0 else (randi() % pool.size())
+	var chosen_id := str(pool[pick_idx]["id"])
+	if collect_figure(chosen_id):
+		return chosen_id
+	return ""
+
+
+## Unlock a Lore Archive chip by ID (`"lore_01"`..`"lore_89"`). Returns true if newly unlocked.
+func unlock_lore(lid: String, silent := false) -> bool:
+	if lid == "" or unlocked_lore.has(lid):
+		return false
+	if LoreReliquaryScript.get_lore(lid).is_empty():
+		return false
+	unlocked_lore[lid] = true
+	if not silent:
+		lore_unlocked.emit(lid, lore_count())
+	return true
+
+
+## Unlock the next uncollected Lore Archive chip for `tier` (1..5 Abyss, 6 Seed). Returns ID or "".
+func unlock_next_lore_for_tier(tier: int) -> String:
+	var target_t := 6 if tier == 6 else WorldLawsScript.tier_in_cycle(maxi(1, tier))
+	for c in LoreReliquaryScript.LORE_CHIPS:
+		if int(c.get("tier", 0)) != target_t:
+			continue
+		var lid := str(c["id"])
+		if not unlocked_lore.has(lid):
+			if unlock_lore(lid):
+				return lid
+	return ""
+
+
+func figure_count() -> int:
+	return collected_figures.size()
+
+
+func lore_count() -> int:
+	return unlocked_lore.size()
+
+
+func is_aleph_unlocked() -> bool:
+	return figure_count() >= 100
+
+
+func aleph_title() -> String:
+	var names := ["NULL", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE", "TEN"]
+	var c := maxi(0, ng_cycle)
+	if c < names.size():
+		return "ALEPH-%s" % names[c]
+	return "ALEPH-%d" % c
+
+
+## Evaluate all 8 Riddle triggers and collect any newly satisfied Cryptic Figures.
+func evaluate_riddle_unlocks() -> Array[String]:
+	var newly := LoreReliquaryScript.check_riddle_unlocks(self)
+	var granted: Array[String] = []
+	for fid in newly:
+		if collect_figure(fid):
+			granted.append(fid)
+	return granted
+
+
+## Mark The Seed (10,000 m) defeated, grant remaining Seed figures and a Seed Lore chip.
+func complete_seed_boss() -> Dictionary:
+	seed_defeated = true
+	seed_defeated_count += 1
+	var granted_figs: Array[String] = []
+	for f in LoreReliquaryScript.CRYPTIC_FIGURES:
+		if str(f.get("category", "")) == "seed":
+			var fid := str(f["id"])
+			if collect_figure(fid):
+				granted_figs.append(fid)
+	var lore_id := unlock_next_lore_for_tier(6)
+	pilot_changed.emit()
+	if active_slot >= 1 and active_slot <= NUM_SAVE_SLOTS:
+		save_slot(active_slot)
+	return {
+		"ok": true,
+		"seed_defeated": seed_defeated,
+		"seed_defeated_count": seed_defeated_count,
+		"figures_granted": granted_figs,
+		"lore_unlocked": lore_id,
+		"ng_plus_ready": true,
+	}
+
+
+## Complete ALEPH-NULL / ALEPH-ONE+ run: upgrade Singularity Drive, grant blueprint, skin, Primeite^2 & Elite loot.
+func complete_aleph_run() -> Dictionary:
+	var first_clear := (aleph_clears == 0)
+	var clear_title := aleph_title()
+	aleph_clears += 1
+	singularity_drive_mk = maxi(singularity_drive_mk, 1 + aleph_clears)
+	has_aleph_skin = true
+	hull_skin = "aleph"
+	if not ("singularity_drive" in bound_blueprints):
+		bound_blueprints.append("singularity_drive")
+		blueprint_bound.emit("singularity_drive")
+	var granted_items: Array[Dictionary] = []
+	if first_clear:
+		var drive_item := LootGenScript.craft_module("singularity_drive", 6, "Singularity Drive", 0)
+		drive_item["rarity"] = "elite"
+		drive_item["base_quality"] = "elite"
+		granted_items.append(grant_module_item(drive_item))
+	var reward_mod := LootGenScript.roll_module(5 + ng_cycle, "rare", true, 19000 + aleph_clears)
+	reward_mod["rarity"] = "elite"
+	reward_mod["base_quality"] = "elite"
+	granted_items.append(grant_module_item(reward_mod))
+	var lore_id := ""
+	if first_clear and unlock_lore("lore_89"):
+		lore_id = "lore_89"
+	else:
+		lore_id = unlock_next_lore_for_tier(6)
+	var primeite_bonus := 10 * aleph_clears
+	add_mineral("primeite", primeite_bonus)
+	add_crystal(5, 2 + aleph_clears)
+	voidic_gas += 5.0 * float(aleph_clears)
+	pilot_changed.emit()
+	inventory_changed.emit()
+	standing_changed.emit()
+	if active_slot >= 1 and active_slot <= NUM_SAVE_SLOTS:
+		save_slot(active_slot)
+	return {
+		"ok": true,
+		"first_clear": first_clear,
+		"aleph_title": clear_title,
+		"aleph_clears": aleph_clears,
+		"singularity_drive_mk": singularity_drive_mk,
+		"hull_skin": hull_skin,
+		"has_aleph_skin": has_aleph_skin,
+		"primeite_sq_bonus": primeite_bonus,
+		"lore_unlocked": lore_id,
+		"granted_items": granted_items,
+	}
+
+
+## Mineral Order (1 in Cycle 0, 2 for Primeite^2 in NG+1, etc.).
+func mineral_order() -> int:
+	return maxi(0, ng_cycle) + 1
+
+
+## Display name for a mineral in the current NG+ cycle (e.g. "Primeite", "Primeite²").
+func mineral_display_name(id: String) -> String:
+	var base := MineralDBScript.name_for(id)
+	var ord := mineral_order()
+	if ord <= 1:
+		return base
+	if ord == 2:
+		return "%s²" % base
+	if ord == 3:
+		return "%s³" % base
+	return "%s^%d" % [base, ord]
+
+
+## Effective Mindvirus spawn chance for `tier` in the current NG+ cycle (starts at T2 in NG+1, T1 in NG+2+).
+func cycle_mindvirus_chance(tier: int = -1) -> float:
+	var t := current_tier if tier < 1 else tier
+	var k := WorldLawsScript.tier_in_cycle(t)
+	return minf(0.20, maxf(0.0, 0.03 * float(k - 2 + maxi(0, ng_cycle))))
+
+
+## Begin New Game+ cycle: preserve meta progression, Reliquary, 89 Lore & Singularity Drive; reset cycle tiers.
+func start_ng_plus() -> Dictionary:
+	ng_cycle += 1
+	var next_seed_i := int(WorldLawsScript.u32_mix(int(world_seed) ^ (ng_cycle * 0x9e3779b1 + 0x517cc1b7)) % 899999) + 100000
+	if float(next_seed_i) == world_seed:
+		next_seed_i += 1
+	world_seed = float(next_seed_i)
+	tide = 0
+	discovered_tiers = [1]
+	current_tier = 1
+	current_sublevel = 0
+	pending_tier_warp = 0
+	singularity_spool_remaining_s = 0.0
+	singularity_cd_remaining_s = 0.0
+	active_artifact.clear()
+	artifact_stack.clear()
+	restore_beacon.clear()
+	artifact_entry_snapshot.clear()
+	descent_active = false
+	docked = false
+	dock_kind = "station"
+	docked_pod = {}
+	active_contracts.clear()
+	_clear_cargo()
+	if aleph_clears > 0 or has_aleph_skin:
+		hull_skin = "aleph"
+	build_disc(1, 0)
+	_begin_expedition()
+	if active_slot >= 1 and active_slot <= NUM_SAVE_SLOTS:
+		save_slot(active_slot)
+	ng_plus_started.emit(ng_cycle)
+	pilot_changed.emit()
+	inventory_changed.emit()
+	contracts_changed.emit()
+	artifact_changed.emit()
+	return {
+		"ok": true,
+		"ng_cycle": ng_cycle,
+		"world_seed": world_seed,
+		"world_tier": current_tier,
+		"world_sublevel": current_sublevel,
+		"discovered_tiers": discovered_tiers.duplicate(),
+		"hull_skin": hull_skin,
+		"recursion_bonus": recursion_bonus(),
+		"mineral_order": mineral_order(),
+		"primeite_label": mineral_display_name("primeite"),
+		"mindvirus_start_tier": maxi(1, 3 - ng_cycle),
+	}
+
+
+func has_singularity_drive() -> bool:
+	return singularity_drive_mk >= 1 or ("singularity_drive" in fitted_modules)
+
+
+## Validate whether the Singularity Drive can initiate a tier/general warp right now (GDD §19.5, §24).
+func can_singularity_warp() -> Dictionary:
+	if not has_singularity_drive():
+		return {"ok": false, "reason": "Singularity Drive is not unlocked or fitted."}
+	if singularity_cd_remaining_s > 0.0:
+		return {"ok": false, "reason": "Singularity Drive cooling down (%.1f s)." % singularity_cd_remaining_s, "cooldown_s": singularity_cd_remaining_s}
+	if in_artifact():
+		if bool(active_artifact.get("is_aleph", false)) or str(active_artifact.get("id", "")).begins_with("aleph"):
+			return {"ok": false, "reason": "Singularity Drive cannot warp out of ALEPH-NULL."}
+		if singularity_drive_mk < 2:
+			return {"ok": false, "reason": "Cannot Singularity-warp out of an Artifact Dive before Mk II."}
+	return {
+		"ok": true,
+		"mk": maxi(1, singularity_drive_mk),
+		"spool_s": 5.0,
+		"cooldown_s": 60.0,
+		"fuel_cost": 0,
+	}
+
+
+## Warp to a discovered Abyss tier (GDD §19.5, §24: discovered_tiers only, 0 fuel, 60 s cooldown).
+func singularity_warp_to_tier(target_tier: int) -> Dictionary:
+	var chk := can_singularity_warp()
+	if not bool(chk.get("ok", false)):
+		return chk
+	if not (target_tier in discovered_tiers):
+		return {"ok": false, "reason": "Tier %d is not discovered in the current cycle." % target_tier}
+	if in_artifact():
+		extract_artifact(false)
+	singularity_spool_remaining_s = 0.0
+	singularity_cd_remaining_s = 60.0
+	pending_tier_warp = target_tier
+	current_tier = target_tier
+	current_sublevel = 0
+	build_disc(target_tier, 0)
+	singularity_warped.emit("tier", target_tier)
+	return {
+		"ok": true,
+		"dest_type": "tier",
+		"target": target_tier,
+		"world_tier": current_tier,
+		"world_sublevel": current_sublevel,
+		"cooldown_s": singularity_cd_remaining_s,
+		"fuel_cost": 0,
+	}
+
+
+## Warp directly to a held/discovered Artifact (banking any active run without returning to station, 60 s cooldown).
+func singularity_warp_to_artifact(art_idx: int) -> Dictionary:
+	if not has_singularity_drive():
+		return {"ok": false, "reason": "Singularity Drive is not unlocked or fitted."}
+	if singularity_cd_remaining_s > 0.0:
+		return {"ok": false, "reason": "Singularity Drive cooling down (%.1f s)." % singularity_cd_remaining_s, "cooldown_s": singularity_cd_remaining_s}
+	if in_artifact() and (bool(active_artifact.get("is_aleph", false)) or str(active_artifact.get("id", "")).begins_with("aleph")):
+		return {"ok": false, "reason": "Singularity Drive cannot jump out of ALEPH-NULL."}
+	if art_idx < 0 or art_idx >= stored_artifacts.size():
+		return {"ok": false, "reason": "Invalid artifact index %d." % art_idx}
+	var ret_pos := station_pos
+	var sub := _sub()
+	if in_artifact():
+		ret_pos = Vector2(
+			float(active_artifact.get("return_pos_x", station_pos.x)),
+			float(active_artifact.get("return_pos_y", station_pos.y))
+		)
+		extract_artifact(false)
+	elif sub != null:
+		ret_pos = sub.position
+	var res := enter_artifact(art_idx, ret_pos, false)
+	if not bool(res.get("ok", false)):
+		return res
+	singularity_spool_remaining_s = 0.0
+	singularity_cd_remaining_s = 60.0
+	singularity_warped.emit("artifact", art_idx)
+	return {
+		"ok": true,
+		"dest_type": "artifact",
+		"target": art_idx,
+		"artifact": active_artifact,
+		"cooldown_s": singularity_cd_remaining_s,
+		"fuel_cost": 0,
 	}
 
 

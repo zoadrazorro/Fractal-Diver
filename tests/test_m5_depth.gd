@@ -69,8 +69,8 @@ func _process(_d: float) -> bool:
 	var retiered: Dictionary = loot_cls.call("re_tier_module", base3, 6)
 	_check("Recursion Forge re-tiers module to T6 preserving sockets", int(retiered.get("tier", 1)) == 6 and (retiered.get("sockets", []) as Array).size() == 3)
 
-	# 5. Deep Bestiary managers + Voidwhale gas siphon
-	_check("All 12 enemy managers wired in main.gd", _main.enemy_nodes.size() == 12)
+	# 5. Deep Bestiary + Boss managers + Voidwhale gas siphon
+	_check("All 12+ enemy managers wired in main.gd", _main.enemy_nodes.size() >= 12)
 	_main.deep_bosses.enemies.clear()
 	_main.deep_bosses.call("spawn_voidwhale_pod", _main.sub.position + Vector2(120, 0), 5)
 	var bh: Dictionary = _main.deep_bosses.call("nearest_blowhole", _main.sub.position, 2200.0)

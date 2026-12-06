@@ -407,6 +407,10 @@ func _record_kill_and_loot(e: Dictionary, tier: int) -> void:
 		loot_drops.call("spawn_module", e.pos, tier, "rare", false, "rare")
 		if loot_drops.has_method("spawn_artifact"):
 			loot_drops.call("spawn_artifact", e.pos + Vector2(24.0, 0.0), tier, true)
+		if loot_drops.has_method("spawn_cryptic_figure"):
+			loot_drops.call("spawn_cryptic_figure", e.pos + Vector2(-28.0, 14.0), "", tier, "bestiary")
+		if loot_drops.has_method("spawn_lore_chip"):
+			loot_drops.call("spawn_lore_chip", e.pos + Vector2(0.0, -28.0), tier)
 		_drop_special_loot(e, tier)
 		return
 	if mini_flag or (eid == "apollonian_grouper" and str(e.get("kind", "")) != "circle_fish"):
@@ -415,6 +419,10 @@ func _record_kill_and_loot(e: Dictionary, tier: int) -> void:
 		loot_drops.call("spawn_module", e.pos, tier, "uncommon", false, "uncommon")
 		if loot_drops.has_method("spawn_artifact"):
 			loot_drops.call("spawn_artifact", e.pos + Vector2(20, 0), tier, false)
+		if loot_drops.has_method("spawn_lore_chip") and randf() < 0.70:
+			loot_drops.call("spawn_lore_chip", e.pos + Vector2(-20.0, 12.0), tier)
+		if loot_drops.has_method("spawn_cryptic_figure") and randf() < 0.55:
+			loot_drops.call("spawn_cryptic_figure", e.pos + Vector2(12.0, -22.0), "", tier, "bestiary")
 		_drop_special_loot(e, tier)
 		return
 	if rarity == "unique":
@@ -480,7 +488,7 @@ func _process(delta: float) -> void:
 			enemies.remove_at(i)
 			continue
 		e.hit = maxf(0.0, float(e.get("hit", 0.0)) - delta)
-		if sub.position.distance_to(e.pos) > DESPAWN_DIST:
+		if not is_boss_entity(e) and not bool(e.get("is_boss", false)) and sub.position.distance_to(e.pos) > DESPAWN_DIST:
 			enemies.remove_at(i)
 			continue
 		var stun_t := float(e.get("stun_t", 0.0))
