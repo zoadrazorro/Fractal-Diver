@@ -672,7 +672,7 @@ func _process(delta: float) -> void:
 					_ascend_up_current()
 
 		# In-flight Module Hotkeys [1..5] & Overdrive [Ctrl + 1..5] (GDD §21.1).
-		var ctrl_held := Input.is_key_pressed(KEY_CTRL)
+		var ctrl_held := Input.is_action_pressed("overdrive_modifier")
 		for hk in range(1, 6):
 			if Input.is_action_just_pressed(StringName("choice_%d" % hk)):
 				Game.activate_module_hotkey(hk, ctrl_held)

@@ -29,6 +29,23 @@ func _init() -> void:
 	_action("plant_beacon", 0.5, [_key(KEY_B)])
 	_action("codex", 0.5, [_key(KEY_K)])
 	_action("atlas", 0.5, [_key(KEY_M)])
+	# Held with choice_1..5 in flight: Overdrive that module slot instead of using it.
+	_action("overdrive_modifier", 0.5, [_key(KEY_CTRL)])
+
+	# Fitting screen views (the screen pauses the tree while open).
+	# S is also menu_down; the fitting screen checks fitting_view_skills first.
+	_action("fitting_view_fitting", 0.5, [_key(KEY_C)])
+	_action("fitting_view_pilot", 0.5, [_key(KEY_P)])
+	_action("fitting_view_skills", 0.5, [_key(KEY_S)])
+	_action("pilot_respec", 0.5, [_key(KEY_R)])
+	# Inventory: toggle the stored-artifact list. A is also menu_left, which the
+	# inventory does not use.
+	_action("inventory_artifacts", 0.5, [_key(KEY_A)])
+	# Abyss Atlas (pauses the tree, so the shoulder buttons can't boost or ping).
+	_action("atlas_zoom_cycle", 0.5, [_key(KEY_Z)])
+	_action("atlas_zoom_in", 0.5, [_key(KEY_EQUAL), _key(KEY_KP_ADD), _key(KEY_BRACKETRIGHT), _button(JOY_BUTTON_RIGHT_SHOULDER)])
+	_action("atlas_zoom_out", 0.5, [_key(KEY_MINUS), _key(KEY_KP_SUBTRACT), _key(KEY_BRACKETLEFT), _button(JOY_BUTTON_LEFT_SHOULDER)])
+	_action("atlas_reset_view", 0.5, [_key(KEY_R), _button(JOY_BUTTON_Y)])
 
 	# Menus and overlays (main menu, dock, fitting, inventory, comms).
 	_action("menu_up", 0.5, [_key(KEY_UP), _key(KEY_W), _button(JOY_BUTTON_DPAD_UP)])

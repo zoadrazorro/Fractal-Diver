@@ -127,6 +127,84 @@ func _process(_d: float) -> bool:
 			game.dock_kind = "pod"
 			check("bank: no teller at a pod", game.withdraw_qbits(100) == 0 and game.qbits == 1000)
 			game.dock_kind = "station"
+			main.dock_screen._undock_now()
+		22:
+			check("undocked for the overlay checks", not game.docked and not main.dock_screen.visible)
+			for a in ["overdrive_modifier", "fitting_view_fitting", "fitting_view_pilot", "fitting_view_skills",
+					"pilot_respec", "inventory_artifacts", "atlas", "atlas_zoom_cycle", "atlas_zoom_in",
+					"atlas_zoom_out", "atlas_reset_view", "codex"]:
+				check("action exists: " + a, InputMap.has_action(a))
+			_key(KEY_TAB)
+		23:
+			check("Tab opens fitting again", main.fitting_screen.visible)
+			_key(KEY_P)
+		24:
+			check("fitting: P shows the pilot sheet", str(main.fitting_screen._view_mode) == "pilot")
+			_key(KEY_S)
+		25:
+			check("fitting: S shows the skill trees", str(main.fitting_screen._view_mode) == "skills")
+			_key(KEY_C)
+		26:
+			check("fitting: C returns to the fitting view", str(main.fitting_screen._view_mode) == "fitting")
+			_key(KEY_ESCAPE)
+		27:
+			check("Esc closes fitting", not main.fitting_screen.visible)
+			_key(KEY_I)
+		28:
+			check("I opens inventory", main.inventory_screen.visible)
+			set_meta("arts", bool(main.inventory_screen.show_artifacts))
+			_key(KEY_A)
+		29:
+			check("inventory: A toggles the artifact list", bool(main.inventory_screen.show_artifacts) != bool(get_meta("arts")))
+			_key(KEY_ESCAPE)
+		30:
+			check("Esc closes inventory", not main.inventory_screen.visible)
+			_key(KEY_M)
+		31:
+			check("M opens the Abyss Atlas", main.atlas_screen.visible)
+			main.atlas_screen.zoom_idx = 0
+			_pad(JOY_BUTTON_RIGHT_SHOULDER)
+		32:
+			check("atlas: pad RB zooms in", int(main.atlas_screen.zoom_idx) == 1)
+			_pad(JOY_BUTTON_LEFT_SHOULDER)
+		33:
+			check("atlas: pad LB zooms out", int(main.atlas_screen.zoom_idx) == 0)
+			_key(KEY_EQUAL)
+		34:
+			check("atlas: = zooms in", int(main.atlas_screen.zoom_idx) == 1)
+			_pad(JOY_BUTTON_Y)
+		35:
+			check("atlas: pad Y resets the view", int(main.atlas_screen.zoom_idx) == 0)
+			_key(KEY_Z)
+		36:
+			check("atlas: Z cycles zoom", int(main.atlas_screen.zoom_idx) == 1)
+			_key(KEY_R)
+		37:
+			check("atlas: R resets the view", int(main.atlas_screen.zoom_idx) == 0)
+			_pad(JOY_BUTTON_B)
+		38:
+			check("atlas: pad B closes", not main.atlas_screen.visible)
+			_key(KEY_K)
+		39:
+			check("K opens the Reliquary / Codex", main.reliquary_screen.visible)
+			_key(KEY_2)
+		40:
+			check("reliquary: 2 jumps to the second tab", int(main.reliquary_screen.active_tab) == 1)
+			_pad(JOY_BUTTON_DPAD_RIGHT)
+		41:
+			check("reliquary: d-pad right moves to the next tab", int(main.reliquary_screen.active_tab) == 2)
+			_key(KEY_ESCAPE)
+		42:
+			check("reliquary: Esc closes", not main.reliquary_screen.visible)
+			var ctrl := InputEventKey.new()
+			ctrl.physical_keycode = KEY_CTRL
+			ctrl.keycode = KEY_CTRL
+			ctrl.pressed = true
+			Input.parse_input_event(ctrl)
+			Input.flush_buffered_events()
+			check("Ctrl holds overdrive_modifier", Input.is_action_pressed("overdrive_modifier"))
+			ctrl.pressed = false
+			Input.parse_input_event(ctrl)
 			print("DONE fails=%d" % fails)
 			quit(1 if fails > 0 else 0)
 	step += 1

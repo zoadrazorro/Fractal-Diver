@@ -120,17 +120,17 @@ func _input(event: InputEvent) -> void:
 		if event.is_action_pressed("menu_back"):
 			close()
 			get_viewport().set_input_as_handled()
-		elif event is InputEventKey and (event as InputEventKey).physical_keycode == KEY_C:
+		elif event.is_action_pressed("fitting_view_fitting"):
 			_view_mode = "fitting"
 			_flash = ""
 			queue_redraw()
 			get_viewport().set_input_as_handled()
-		elif event is InputEventKey and (event as InputEventKey).physical_keycode == KEY_P:
+		elif event.is_action_pressed("fitting_view_pilot"):
 			_view_mode = "pilot" if _view_mode != "pilot" else "fitting"
 			_flash = ""
 			queue_redraw()
 			get_viewport().set_input_as_handled()
-		elif event is InputEventKey and (event as InputEventKey).physical_keycode == KEY_S:
+		elif event.is_action_pressed("fitting_view_skills"):
 			_view_mode = "skills" if _view_mode != "skills" else "fitting"
 			_flash = ""
 			queue_redraw()
@@ -148,7 +148,7 @@ func _input(event: InputEvent) -> void:
 				_try_spend_attr("sync")
 			elif event.is_action_pressed("choice_4"):
 				_try_spend_attr("cognition")
-			elif event is InputEventKey and (event as InputEventKey).physical_keycode == KEY_R:
+			elif event.is_action_pressed("pilot_respec"):
 				_try_respec()
 			queue_redraw()
 		elif event.is_action_pressed("menu_up"):

@@ -180,7 +180,7 @@ func _input(event: InputEvent) -> void:
 		if event.is_action_pressed("fitting"):
 			close()
 			return
-		if event is InputEventKey and ((event as InputEventKey).physical_keycode == KEY_A or (event as InputEventKey).keycode == KEY_A):
+		if event.is_action_pressed("inventory_artifacts"):
 			show_artifacts = not show_artifacts
 			_flash = ""
 		elif event.is_action_pressed("menu_back"):

@@ -431,19 +431,6 @@ func close() -> void:
 	queue_redraw()
 
 
-func _is_key(event: InputEvent, code: Key) -> bool:
-	if not (event is InputEventKey):
-		return false
-	var k := event as InputEventKey
-	return k.physical_keycode == code or k.keycode == code
-
-
-func _action_or_key(event: InputEvent, action: StringName, fallback_key: Key) -> bool:
-	if InputMap.has_action(action):
-		return event.is_action_pressed(action)
-	return _is_key(event, fallback_key)
-
-
 func _gui_input(event: InputEvent) -> void:
 	if not visible:
 		return
@@ -466,7 +453,7 @@ func _gui_input(event: InputEvent) -> void:
 func _input(event: InputEvent) -> void:
 	if not event.is_pressed() or event.is_echo():
 		return
-	if _action_or_key(event, &"codex", KEY_K):
+	if event.is_action_pressed(&"codex"):
 		if visible or not _is_blocked():
 			toggle()
 			var vp := get_viewport()
@@ -477,21 +464,21 @@ func _input(event: InputEvent) -> void:
 		return
 
 	var handled := true
-	if _action_or_key(event, &"menu_back", KEY_ESCAPE):
+	if event.is_action_pressed(&"menu_back"):
 		close()
 	elif _handle_tab_shortcut(event):
 		_flash = ""
-	elif _action_or_key(event, &"menu_left", KEY_LEFT):
+	elif event.is_action_pressed(&"menu_left"):
 		active_tab = wrapi(active_tab - 1, 0, TABS.size())
 		_flash = ""
-	elif _action_or_key(event, &"menu_right", KEY_RIGHT):
+	elif event.is_action_pressed(&"menu_right"):
 		active_tab = (active_tab + 1) % TABS.size()
 		_flash = ""
-	elif _action_or_key(event, &"menu_up", KEY_UP):
+	elif event.is_action_pressed(&"menu_up"):
 		_navigate_list(-1)
-	elif _action_or_key(event, &"menu_down", KEY_DOWN):
+	elif event.is_action_pressed(&"menu_down"):
 		_navigate_list(1)
-	elif _action_or_key(event, &"menu_confirm", KEY_ENTER) or _is_key(event, KEY_KP_ENTER):
+	elif event.is_action_pressed(&"menu_confirm"):
 		_trigger_primary_action()
 	else:
 		handled = false
@@ -506,8 +493,7 @@ func _input(event: InputEvent) -> void:
 func _handle_tab_shortcut(event: InputEvent) -> bool:
 	for i in TABS.size():
 		var act := StringName("choice_%d" % (i + 1))
-		var key_code := (KEY_1 + i) as Key
-		if _action_or_key(event, act, key_code):
+		if event.is_action_pressed(act):
 			active_tab = i
 			return true
 	return false

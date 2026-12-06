@@ -186,19 +186,6 @@ func _clamp_pan(pan: Vector2) -> Vector2:
 	return pan
 
 
-func _is_key(event: InputEvent, code: Key) -> bool:
-	if not (event is InputEventKey):
-		return false
-	var k := event as InputEventKey
-	return k.physical_keycode == code or k.keycode == code
-
-
-func _action_or_key(event: InputEvent, action: StringName, fallback_key: Key) -> bool:
-	if InputMap.has_action(action):
-		return event.is_action_pressed(action)
-	return _is_key(event, fallback_key)
-
-
 func _gui_input(event: InputEvent) -> void:
 	if not visible:
 		return
@@ -253,7 +240,7 @@ func _gui_input(event: InputEvent) -> void:
 func _input(event: InputEvent) -> void:
 	if not event.is_pressed() or event.is_echo():
 		return
-	if _action_or_key(event, &"atlas", KEY_M):
+	if event.is_action_pressed(&"atlas"):
 		if visible or not _is_blocked():
 			toggle()
 			var vp := get_viewport()
@@ -264,38 +251,38 @@ func _input(event: InputEvent) -> void:
 		return
 
 	var handled := true
-	if _action_or_key(event, &"menu_back", KEY_ESCAPE):
+	if event.is_action_pressed(&"menu_back"):
 		close()
-	elif _is_key(event, KEY_Z):
+	elif event.is_action_pressed(&"atlas_zoom_cycle"):
 		set_zoom_index((zoom_idx + 1) % ZOOM_LEVELS.size())
-	elif _is_key(event, KEY_EQUAL) or _is_key(event, KEY_KP_ADD) or _is_key(event, KEY_BRACKETRIGHT):
+	elif event.is_action_pressed(&"atlas_zoom_in"):
 		zoom_in()
-	elif _is_key(event, KEY_MINUS) or _is_key(event, KEY_KP_SUBTRACT) or _is_key(event, KEY_BRACKETLEFT):
+	elif event.is_action_pressed(&"atlas_zoom_out"):
 		zoom_out()
-	elif _action_or_key(event, &"choice_1", KEY_1):
+	elif event.is_action_pressed(&"choice_1"):
 		set_zoom_index(0)
-	elif _action_or_key(event, &"choice_2", KEY_2):
+	elif event.is_action_pressed(&"choice_2"):
 		set_zoom_index(1)
-	elif _action_or_key(event, &"choice_3", KEY_3):
+	elif event.is_action_pressed(&"choice_3"):
 		set_zoom_index(2)
-	elif _is_key(event, KEY_R):
+	elif event.is_action_pressed(&"atlas_reset_view"):
 		reset_view()
-	elif zoom > 1.0 and (_action_or_key(event, &"menu_left", KEY_LEFT) or _action_or_key(event, &"menu_right", KEY_RIGHT)
-			or _action_or_key(event, &"menu_up", KEY_UP) or _action_or_key(event, &"menu_down", KEY_DOWN)):
+	elif zoom > 1.0 and (event.is_action_pressed(&"menu_left") or event.is_action_pressed(&"menu_right")
+			or event.is_action_pressed(&"menu_up") or event.is_action_pressed(&"menu_down")):
 		var pan_step := 180.0 / zoom
 		var delta_m := Vector2.ZERO
-		if _action_or_key(event, &"menu_left", KEY_LEFT):
+		if event.is_action_pressed(&"menu_left"):
 			delta_m.x -= pan_step
-		if _action_or_key(event, &"menu_right", KEY_RIGHT):
+		if event.is_action_pressed(&"menu_right"):
 			delta_m.x += pan_step
-		if _action_or_key(event, &"menu_up", KEY_UP):
+		if event.is_action_pressed(&"menu_up"):
 			delta_m.y -= pan_step
-		if _action_or_key(event, &"menu_down", KEY_DOWN):
+		if event.is_action_pressed(&"menu_down"):
 			delta_m.y += pan_step
 		_pan_m = _clamp_pan(_pan_m + delta_m)
-	elif _action_or_key(event, &"menu_up", KEY_UP):
+	elif event.is_action_pressed(&"menu_up"):
 		_scroll_directory(-1)
-	elif _action_or_key(event, &"menu_down", KEY_DOWN):
+	elif event.is_action_pressed(&"menu_down"):
 		_scroll_directory(1)
 	else:
 		handled = false
@@ -877,5 +864,5 @@ func _draw() -> void:
 	})
 
 	UiText.draw_fit(self, font, Vector2(hx, frame.end.y - 12.0),
-			"[M / ESC] Close  ·  [Wheel / Z / 1-3] Zoom  ·  [Drag / Arrows] Pan  ·  [R] Reset",
+			"[M / ESC·B] Close  ·  [Wheel / Z / 1-3 / LB·RB] Zoom  ·  [Drag / Arrows / D-pad] Pan  ·  [R / Y] Reset",
 			w - 44.0, 12, Color(Palette.TEAL, 0.8), 9)
