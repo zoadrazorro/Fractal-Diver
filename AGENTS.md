@@ -97,6 +97,7 @@ There is no unit-test framework. Verify with headless `SceneTree` scripts and re
 | `test_audio_sfx` | Ambient and turbine SFX, dock fade-out. |
 | `test_ui_scroll` | Mouse-wheel scroll zones in Fitting and comms. |
 | `test_ui_text` | `UiText` wrapping, shrinking and clipping. |
+| `test_station_contracts` | Every station's own 6-agent roster, that each objective can be finished on its tier (checked against the enemy managers' real spawn tiers), contract event matching, and the upgrade of pre-2026-12-05 saved rosters. |
 
 Make a failed check count, never `quit(1)` mid-frame: `quit()` only takes effect at the end of the frame, so a later `quit(0)` overwrites it. Count failures and finish with `quit(0 if fails == 0 else 1)`.
 
@@ -162,7 +163,9 @@ Throwaway checks go in the scratchpad. When one guards something worth keeping, 
   - The script defaults are deliberately 0 or empty, so every real value lives in the data file.
   - `get_hull` / `get_module` return copies.
 - `scripts/economy/`: `MineralDB` and `LootGen`.
-- `scripts/quests/`: agents and contracts.
+- `scripts/quests/`: agents and contracts. `contract_db.gd` holds Primus's agents and builds every chain; `data/station_agents.gd` holds the Fibonacci, Euler, Mandel and Riemann rosters, each tier's objective profile, and their glyph portraits.
+  - Contract progress comes from `AgentSystem.record_event(type, amt, set_max, subject)`. A contract with a `subject` (mineral id, enemy id) only advances on matching events. When adding an objective type, emit it from the gameplay code and add it to `KNOWN_TYPES` in `test_station_contracts`.
+  - Changing saved roster content means bumping `ContractDB.ROSTER_VERSION`; `AgentSystem._upgrade_roster` rebuilds older rosters and keeps progress slot by slot.
 - `scripts/player/`: the sub, weapons, Phase-Lock, sonar and Pilotfish.
 - `scripts/ui/`: screens and the HUD.
 

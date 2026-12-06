@@ -455,6 +455,7 @@ func _on_died() -> void:
 func _on_descent_finished(target_tier: int, target_sublevel: int, lane: int, survivors: int, clean: bool) -> void:
 	Depth.set_sublevel(target_tier, target_sublevel, true)
 	AgentSystemScript.record_event("reach_tier", target_tier, true)
+	AgentSystemScript.record_event("descent", 1)
 	var arrival := Vector2.ZERO
 	if Game.layout != null and not Game.layout.landing_basins.is_empty():
 		var best := Game.layout.landing_basins[0]

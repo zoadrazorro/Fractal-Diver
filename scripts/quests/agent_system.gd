@@ -34,6 +34,7 @@ static func _tier_key(tier: int) -> String:
 
 
 ## Ensure persistent state for all 6 Station Agents + Honor Guard exists for `tier`.
+## Each station staffs its own agents (ContractDB.specialist_defs / generalist_defs).
 static func ensure_station_roster(tier: int) -> Dictionary:
 	var g := _game()
 	var t := maxi(1, tier)
@@ -41,11 +42,23 @@ static func ensure_station_roster(tier: int) -> Dictionary:
 	if g != null:
 		var chains: Dictionary = g.get("agent_chains")
 		if chains.has(key) and chains[key] is Dictionary:
-			return chains[key] as Dictionary
+			var saved := chains[key] as Dictionary
+			if int(saved.get("version", 1)) >= ContractDBScript.ROSTER_VERSION:
+				return saved
+			var upgraded := _upgrade_roster(saved, t)
+			chains[key] = upgraded
+			return upgraded
+	var roster := _build_roster(t)
+	if g != null:
+		(g.get("agent_chains") as Dictionary)[key] = roster
+	return roster
 
+
+static func _build_roster(t: int) -> Dictionary:
+	var g := _game()
 	var w_seed := int(g.get("world_seed")) if g != null else 1337
 	var specs: Array[Dictionary] = []
-	for sd in ContractDBScript.SPECIALIST_DEFS:
+	for sd in ContractDBScript.specialist_defs(t):
 		specs.append({
 			"id": str(sd.id),
 			"name": str(sd.name),
@@ -53,10 +66,10 @@ static func ensure_station_roster(tier: int) -> Dictionary:
 			"kind": "specialist",
 			"step": 0,
 			"completed": false,
-			"missions": ContractDBScript.build_specialist_chain(str(sd.id), t, w_seed),
+			"missions": ContractDBScript.specialist_chain(sd as Dictionary, t, w_seed),
 		})
 	var gens: Array[Dictionary] = []
-	for gd in ContractDBScript.GENERALIST_DEFS:
+	for gd in ContractDBScript.generalist_defs(t):
 		gens.append({
 			"id": str(gd.id),
 			"name": str(gd.name),
@@ -64,10 +77,10 @@ static func ensure_station_roster(tier: int) -> Dictionary:
 			"kind": "generalist",
 			"step": 0,
 			"completed": false,
-			"missions": ContractDBScript.build_generalist_chain(str(gd.id), t),
+			"missions": ContractDBScript.generalist_chain(gd as Dictionary, t),
 		})
-
-	var roster := {
+	return {
+		"version": ContractDBScript.ROSTER_VERSION,
 		"tier": t,
 		"specialists": specs,
 		"generalists": gens,
@@ -81,9 +94,30 @@ static func ensure_station_roster(tier: int) -> Dictionary:
 			"missions": ContractDBScript.build_honor_guard_chain(),
 		},
 	}
-	if g != null:
-		(g.get("agent_chains") as Dictionary)[key] = roster
-	return roster
+
+
+## Rebuild a roster saved before ROSTER_VERSION (deeper stations used to clone Primus's
+## agents). Progress carries over slot by slot: the Nth agent keeps its step and
+## completion, so finished chains, the VIP hub and Honor Guard unlocks survive.
+static func _upgrade_roster(old: Dictionary, t: int) -> Dictionary:
+	var fresh := _build_roster(t)
+	for group in ["specialists", "generalists"]:
+		var old_list: Array = old.get(group, [])
+		var new_list: Array = fresh[group]
+		for i in mini(old_list.size(), new_list.size()):
+			if old_list[i] is Dictionary:
+				var o: Dictionary = old_list[i]
+				var n: Dictionary = new_list[i]
+				var n_total := (n.missions as Array).size()
+				n["completed"] = bool(o.get("completed", false))
+				n["step"] = n_total if bool(n.completed) else clampi(int(o.get("step", 0)), 0, n_total - 1)
+	var old_hg: Variant = old.get("honor_guard", {})
+	if old_hg is Dictionary:
+		var hg: Dictionary = fresh.honor_guard
+		hg["step"] = int((old_hg as Dictionary).get("step", 0))
+		hg["completed"] = bool((old_hg as Dictionary).get("completed", false))
+	fresh["vip_unlocked"] = bool(old.get("vip_unlocked", false))
+	return fresh
 
 
 ## Count completed 5-mission agent chains at `tier` (0..6).
@@ -246,7 +280,10 @@ static func _find_agent(roster: Dictionary, agent_id: String) -> Dictionary:
 
 
 ## Advance all active contracts matching `ev_type` by `amt` (or max-clamp for distance/tier).
-static func record_event(ev_type: String, amt: int = 1, set_max: bool = false) -> Array[Dictionary]:
+## `subject` names what the event was about (mineral id for mine_mineral, enemy id for
+## kill_enemy / kill_miniboss). A contract with a non-empty "subject" only advances on
+## events with that subject; one without a subject advances on any.
+static func record_event(ev_type: String, amt: int = 1, set_max: bool = false, subject: String = "") -> Array[Dictionary]:
 	var newly_ready: Array[Dictionary] = []
 	var g := _game()
 	if g == null:
@@ -257,6 +294,9 @@ static func record_event(ev_type: String, amt: int = 1, set_max: bool = false) -
 	var changed := false
 	for c in ac:
 		if str(c.get("type", "")) != ev_type:
+			continue
+		var want := str(c.get("subject", ""))
+		if want != "" and want != subject:
 			continue
 		var tgt := int(c.get("target", 1))
 		var cur := int(c.get("progress", 0))

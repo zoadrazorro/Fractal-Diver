@@ -35,6 +35,18 @@ const ART_CELL_ASPECT := 0.6   # monospace advance / line height
 
 static var _art_tex := {}   # "role|trim" -> ImageTexture
 
+const StationAgentsScript := preload("res://data/station_agents.gd")
+
+
+## Glyph-face config for a role: ROLE_CONFIG, then the deeper-station agents in
+## data/station_agents.gd, then Vesper.
+static func role_config(role_id: String) -> Dictionary:
+	if ROLE_CONFIG.has(role_id):
+		return ROLE_CONFIG[role_id]
+	var station_cfg := StationAgentsScript.portrait_config(role_id)
+	return station_cfg if not station_cfg.is_empty() else ROLE_CONFIG["vesper"]
+
+
 const ROLE_CONFIG := {
 	"vesper": {
 		"tag": "VESPER",
@@ -222,7 +234,7 @@ static func _color_for(key: String) -> Color:
 
 ## Build 11x19 fixed-width ASCII portrait rows for `role_id`.
 static func portrait_rows(role_id: String) -> Array:
-	var cfg: Dictionary = ROLE_CONFIG.get(role_id, ROLE_CONFIG["vesper"])
+	var cfg := role_config(role_id)
 	var crest: String = str(cfg.get("crest", " .---===---. "))
 	if crest.length() < 13:
 		crest = crest.rpad(13, " ")
@@ -260,7 +272,7 @@ static func draw_portrait(
 		anim_t: float, blink_t: float, is_talking: bool = false
 ) -> void:
 	var font := Palette.mono_font
-	var cfg: Dictionary = ROLE_CONFIG.get(role_id, ROLE_CONFIG["vesper"])
+	var cfg := role_config(role_id)
 	var accent := _color_for(str(cfg.get("accent", "amber")))
 	var trim := _color_for(str(cfg.get("trim", "teal")))
 	var rows := portrait_rows(role_id)

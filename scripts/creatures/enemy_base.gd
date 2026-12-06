@@ -6,6 +6,7 @@ extends Node2D
 
 const WorldLawsScript := preload("res://scripts/world/world_laws.gd")
 const AgentSystemScript := preload("res://scripts/quests/agent_system.gd")
+const StationAgentsScript := preload("res://data/station_agents.gd")
 
 const DESPAWN_DIST := 2650.0
 const DEFAULT_HIT_RADIUS := 16.0
@@ -369,6 +370,20 @@ func _drop_special_loot(_e: Dictionary, _tier: int) -> void:
 	pass
 
 
+## Contract events for a kill (GDD §6.1 station chains). Spawnlings (Grouper circle-fish,
+## minions, Cantor fragments) don't count as the species they came from.
+func _record_contract_kill(e: Dictionary, eid: String, mini_flag: bool) -> void:
+	var spawnling := str(e.get("kind", "")) == "circle_fish" or bool(e.get("is_minion", false)) or bool(e.get("is_fragment", false))
+	if spawnling:
+		return
+	var subject := StationAgentsScript.canonical_enemy(eid)
+	AgentSystemScript.record_event("kill_enemy", 1, false, subject)
+	if mini_flag or subject == "apollonian_grouper":
+		AgentSystemScript.record_event("kill_miniboss", 1, false, subject)
+	if bool(e.get("mindvirus", false)):
+		AgentSystemScript.record_event("kill_mindvirus", 1)
+
+
 func _record_kill_and_loot(e: Dictionary, tier: int) -> void:
 	var eid := enemy_id_for_entity(e)
 	var rarity := str(e.get("rarity", "normal"))
@@ -398,6 +413,7 @@ func _record_kill_and_loot(e: Dictionary, tier: int) -> void:
 		AgentSystemScript.record_event("kill_jelly", 1)
 	elif eid == "apollonian_grouper" and str(e.get("kind", "")) != "circle_fish":
 		AgentSystemScript.record_event("kill_grouper", 1)
+	_record_contract_kill(e, eid, mini_flag)
 	if loot_drops == null or not is_instance_valid(loot_drops):
 		_drop_special_loot(e, tier)
 		return

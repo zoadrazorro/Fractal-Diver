@@ -17,7 +17,6 @@ const WorldLawsScript := preload("res://scripts/world/world_laws.gd")
 const AsciiPortraitScript := preload("res://scripts/ui/ascii_portrait.gd")
 const AgentSystemScript := preload("res://scripts/quests/agent_system.gd")
 const LootGenScript := preload("res://scripts/economy/loot_gen.gd")
-const ArtifactStubScript := preload("res://scripts/world/artifact_dive_stub.gd")
 const ArtifactSystemScript := preload("res://scripts/world/artifact_system.gd")
 
 const FONT_SIZE := 16
@@ -1359,8 +1358,6 @@ func _draw_agents_tab(font: Font, frame: Rect2, x: float, y: float, w: float) ->
 		UiText.draw_fit(self, font, Vector2(dx, cy), "• %s [%d/%d]" % [str(ac.title), prog, tgt],
 				detail_w - 10.0, 12, Palette.AMBER if prog >= tgt else Palette.FOAM)
 		cy += 18.0
-	UiText.draw_fit(self, font, Vector2(dx, frame.end.y - 104.0), ArtifactStubScript.status_banner(),
-			detail_w, 12, Color(Palette.VIOLET.lightened(0.45), 0.9))
 
 
 func _draw_market_tab(font: Font, x: float, y: float, w: float) -> void:

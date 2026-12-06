@@ -445,6 +445,18 @@ There's one per Abyss tier at a fixed depth (see §4.1). They're large, complete
 
 **Discovery:** you start in Tier I without a home base, surfacing at a **Surface Buoy** (respawn point only). Finding Station Primus unlocks Warp Home and the full hub loop.
 
+**Station rosters.** Every station staffs its own agents; nobody transfers between stations. Specialist names are fixed per station and their chains are rolled from the world seed. Generalist chains are hand-written. Every objective uses what that tier's own discs offer: its signature ore, its local fauna and its miniboss. NG+ tiers reuse the roster of their cycle tier (Tier VII gets Fibonacci's), scaled to the absolute tier. *(Built 2026-12-05: `data/station_agents.gd`; Primus in `contract_db.gd`.)*
+
+| Station | Specialists (Extraction · Suppressive · Telemetry · Logistics) | Generalists | Chains target |
+|---|---|---|---|
+| **Primus** (I) | Foreman Kestrel · Tactical Orlova · Surveyor Nori · Salvager Rook | QM Corin (Quartermaster) · Archivist Maren (Cartographer) | Primeite, Koch Krill, Cantor Jellies, the Apollonian Grouper |
+| **Fibonacci** (II) | Foreman Ilse · Tactical Brann · Surveyor Pell · Salvager Yusa | Harbormaster Vance (Spiral Harbormaster) · Curator Aurelia (Golden Ratio Curator) | Fibonite, Sierpiński Mantas, Hilbert Eels, the Apollonian Grouper |
+| **Euler** (III) | Foreman Dace · Tactical Imre · Surveyor Quill · Salvager Moth | Officer Arkwright (Quarantine Officer) · Cartographer Vell (Graph Cartographer) | Eulerium, Dragon-Curve Squid, Julia Anglerfish, Menger Urchins, Mindvirus, the Weierstrass Hammerhead |
+| **Mandel** (IV) | Foreman Greta · Tactical Vasko · Surveyor Lumen · Salvager Corwin | Overseer Brenner (Recursion Overseer) · Archivist Noor (Hall Archivist) | Mandelbrite, Fractal Barracuda, Penrose Crabs, Lorenz Shoals, Mindvirus, any Tier IV miniboss |
+| **Riemann** (V) | Foreman Odile · Tactical Rhys · Surveyor Calla · Salvager Brisk | Void Warden Marr (Hadal Void Warden) · Oracle Teodor (Zeta Oracle) | Zetacite, Fractal Barracuda, Mindvirus Lampreys, Penrose Crabs, Mindvirus, any miniboss |
+
+**Contract objectives:** mine any ore or a named ore, Phase-Locks, perfect Phase-Locks, sonar pings, distance from the station, field-drop pickups, finished Descents, kills (any hostile, a named species, a miniboss, or anything Mindvirus-infected), and reaching a tier (Honor Guard). Deeper-station finales pay Magic loot at Fibonacci and Euler and Rare at Mandel and Riemann.
+
 ### 6.2 Substations (Artifact Dives only)
 Small, randomly placed outposts inside artifact runs. Each Substation rolls **2–3 services** from this pool:
 

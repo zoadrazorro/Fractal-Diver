@@ -98,7 +98,3 @@ static func make_restore_beacon_snapshot(stratum: int, sub_pos: Vector2) -> Dict
 		"note": "M4 STUB: Restore Beacon restores run progress back to this snapshot.",
 	}
 
-
-## M4 STUB: Preview summary displayed on Station Contract Board while M4 is locked.
-static func status_banner() -> String:
-	return "[M4 ARTIFACT DIVES: STUBBED] Substations · Run Modifiers · Jump Gates · Restore Beacons"

@@ -256,15 +256,18 @@ func _finish(result: String) -> void:
 			if perfect:
 				ore = int(ceil(ore * 1.5))
 				Game.note("perfect_locks")
+				AgentSystemScript.record_event("perfect_locks", 1)
 			Game.note("locks_completed")
 			AgentSystemScript.record_event("locks", 1)
 			AgentSystemScript.record_event("mine_ore", ore)
+			AgentSystemScript.record_event("mine_mineral", ore, false, str(dep.get("mineral", "primeite")))
 			deposits.call("mine", dep, ore, perfect)
 		"timed_out":
 			var ore: int = int(floor(dep.amount * yield_v))
 			Game.note("locks_timed_out")
 			if ore > 0:
 				AgentSystemScript.record_event("mine_ore", ore)
+				AgentSystemScript.record_event("mine_mineral", ore, false, str(dep.get("mineral", "primeite")))
 				deposits.call("mine", dep, ore, false)
 		"abandoned":
 			Game.note("locks_abandoned")
