@@ -4,35 +4,31 @@ A tiny pilot in a subatomic submarine dives into an endlessly zooming oceanic fr
 
 ## Current state (2026-12-05)
 
-The code has run ahead of the playtest gate. GDD §23 has the per-milestone build status.
+Every roadmap milestone (GDD §23, M1–M7) is built, and M2–M7 each have a checked-in test. **The human playtest gate (GDD §23.2) still has not passed.** M3.2–M7 were built by an agent swarm on 2026-12-05 in one afternoon (commits `2ce8b62`..`7ad2334`; per-agent logs in `docs/steps/`), so most of it has never been played by a person.
 
 - **M1, Look & Feel:** done.
 - **M2, First Expedition (GDD §23.1):** the loop is built and playable.
   1. Leave Station Primus.
   2. Use sonar to find a deposit.
-  3. Phase-Lock mine it while Koch Krill close in.
+  3. Phase-Lock mine it; Koch Krill and the Bayesian Barracuda come *after* the lock.
   4. Get home with the cargo.
   5. Choose between the Lattice Drill Mk II and the Pilotfish drone.
   6. The Tide turns, and the player flies the route again.
 
-  **The §23.2 playtest gate has not been run yet.**
-- **M3, Widen the loop:** mostly built.
-  - Dive Trenches, the Descent with its shelves and Cryptids, and the Cantor Drop biome.
-  - 5 minerals and Data Crystals.
-  - Fitting by PG, Logic and Engine Charge, the Desperation Curve and pressure damage.
-  - The Pulse Laser alongside the Dart Tube.
-  - Enemies 1–6.
-  - Tier I loot rarity (Standard, Uncommon, Magic) and 2-socket crafting.
-  - Not built yet: pilot stats, and affixes beyond Tier I.
-- **Tier I extras, pulled forward from M4/M5:**
-  - A main menu with 3 save slots.
-  - Agent Vesper's Contract 00 tutorial.
-  - A station contract board, with Honor Guard and the VIP hub.
-  - Tier I Drifter NPCs, the Apollonian Grouper miniboss and Habitation Pods.
-  - The `[I]` inventory screen, and Warp Home.
-  - Artifact Dives exist only as data stubs (`scripts/world/artifact_dive_stub.gd`).
+  **Gate status:** the only human pass (`docs/playtests/2026-12-05_m2_gate.md`) **failed**: 1 of 5 locks completed, the upgrade was never bought, and about 88% of income came from killing krill. The loop was retuned afterwards. GDD §23 marks M2 ✅ on the strength of `tests/test_m2_gate_bot.gd` and `tools/playtest/lock_bot.gd`, but a bot can't answer the §23.2 questions, which are about what a player recognises and feels.
+- **M3, Widen the loop (M3.2):** Dive Trenches, the Descent and the Cantor Drop biome; 5 minerals and Data Crystals; full fitting (PG, Logic, Engine Charge, Desperation Curve); Dart, Pulse Laser and Sonic weapons; enemies 1–6 with Champion and Named Unique variants; Standard to Rare loot with Salvage Find, 2-socket crafting and the Upgrade Bench; pilot level, XP and 4 attributes (`pilot_stats.gd`); the Great Trench **Depth Warden** miniboss.
+- **M4, Artifact Dives:** 10 fractal families, 4 topologies, 16 run modifiers, Substations, Stratum and Jump Gates, Restore Beacons (`artifact_system.gd`, `artifact_layout.gd`, `artifact_controller.gd`). `artifact_dive_stub.gd` is no longer a stub: it still holds the shared data tables (services, modifiers) that the layout and dock read.
+- **M5, Depth & Mastery:** Tiers II–V; Corvette, Frigate and Cruiser hulls with Core and Graft bays; 3×5 skill trees and module mastery (`skill_trees.gd`); 14 weapons and 4 drones; bestiary #7–19; Uniques, Sets and Theorems; Recursion Forge; Corsairs, Warlords, the Outlaw alignment and Mindvirus hull devour.
+- **M6, Endgame:** #20 The Diver Below (3-phase Seed boss), NG+ / Recursion, 89 Lore Archive chips, 100 Cryptic Figures in the 10×10 Reliquary, the secret `ALEPH-NULL` run and its boss, and the Singularity Drive.
+- **M7, Polish:** the `[M]` Abyss Atlas with charting rewards, the Bestiary Codex, `1–5` module hotkeys and `Ctrl+1–5` Overdrive toggles, CRT and accessibility toggles, endgame music and SFX.
+- **Tier I extras:** a main menu with 3 save slots, Agent Vesper's Contract 00 tutorial, the station contract board (Honor Guard, VIP hub), Drifter NPCs, the Apollonian Grouper, Habitation Pods, the `[I]` inventory and Warp Home.
 
-**Next:** run the §23.2 playtest on this build and tune with its levers before adding anything new. Build thin, whole-loop slices before deep systems. Don't open new breadth (Tier II+, more hulls, affixes, Artifact Dives) until the gate passes. Out-of-scope work belongs in the GDD roadmap, not the code.
+**Known issues:**
+- **S is overloaded in the Fitting screen.** `fitting_view_skills` is checked before `menu_down`, so S toggles the skill trees instead of moving the cursor (the down arrow still works).
+- **Gamepad gaps:** opening the Atlas (`M`) or Codex (`K`), Overdrive (`Ctrl`), the Fitting views (`C`/`P`/`S`/`R`) and the inventory artifact list (`A`) are keyboard-only, along with the numbered rows below.
+- **Unverified visuals:** the M4–M7 screenshots show overlap the swarm's checkpoint missed. In `docs/screenshots/m4_m7/16_the_seed_diver_below.png` the boss covers its own phase banner and the player, and the Cruiser draws as a plain `XXXX` glyph grid.
+
+**Next:** the roadmap has nothing left to add, so work is verification, tuning and bug fixes. Run the human §23.2 playtest on this build, covering both the bare M2 loop and the full build, and tune with its levers. Fix the known issues above. New features belong in the GDD roadmap first, not the code.
 
 ## Running
 
@@ -50,10 +46,15 @@ The scene is assembled in code (`scripts/main.gd`), so `main.tscn` looks empty i
   - LMB/RT fires. Space/RMB/RB pings sonar.
   - F/X does Phase-Lock, docks, or hails a Drifter.
   - V/Y toggles Dart/Laser. C/R3 uses a Charge Cell. T/L3 warps home (10 s spool, cancelled by damage).
+  - 1–5 use the module fitted in that slot (slot 1 falls back to a Charge Cell); Ctrl+1–5 toggles Overdrive on the slot.
   - At a trench: Q dives, E rides an up-current. In the Descent, Q plunges and E brakes.
+  - In an Artifact Dive, B plants a Restore Beacon.
   - F1 skips the tutorial.
 - **Panels:**
-  - Tab/Back opens Fitting (read-only away from a dock). I/Start opens Inventory, and U/Y there uses an Analysis Ping.
+  - Tab/Back opens Fitting (read-only away from a dock). In it, P toggles the pilot sheet (1–4 spend attribute points, R respecs at a station), S toggles the skill trees, and C returns to fitting.
+  - I/Start opens Inventory. There, U/Y uses an Analysis Ping and A toggles the stored-artifact list.
+  - M opens the Abyss Atlas: wheel, Z, 1–3, +/− or LB/RB zoom; drag, arrows or d-pad pan; R/Y resets the view.
+  - K opens the Reliquary / Codex (Reliquary, Lore Archive, Bestiary Codex, Singularity / NG+). 1–4 or left/right switch tabs.
   - Inside every menu: arrows/WASD/d-pad move, Enter/Space/A confirm, Esc/B go back, and 1–9 pick numbered rows.
 - **Dock screen:**
   - Station tabs are SUMMARY, AGENTS, MARKET, BANK, FABRICATOR, HANGAR and VIP HUB. Pods have HANGAR and POD BAY. Left/right switches tabs.
@@ -76,12 +77,28 @@ The scene is assembled in code (`scripts/main.gd`), so `main.tscn` looks empty i
 
 There is no unit-test framework. Verify with headless `SceneTree` scripts and rendered frames.
 
-**Checked-in regression tests.** Run both before and after any sprint; both should exit 0. Leak warnings at exit are normal.
-- `$GODOT --headless --path . -s tests/test_world_laws.gd` checks tier/sublevel laws and disc navigability. It should print `failures: 0`.
-- `$GODOT --headless --path . -s tests/test_m3_slice.gd` checks M3 integration: trenches, Descent, enemies, fitting, minerals and audio.
-- `$GODOT --headless --path . -s tests/test_input_actions.gd` sends key and joypad events through the input map and checks the HUD, overlays and dock react. It should print `fails=0`.
-- `$GODOT --headless --path . -s tests/test_krill_noise.gd` checks post-lock krill swarms and the Bayesian Barracuda. It should print `fails=0`.
-- `$GODOT --headless --path . -s tests/test_ui_text.gd` checks `UiText` wrapping, shrinking and clipping. It should print `fails=0`.
+**Checked-in regression tests.** Run them all before and after any sprint; every one should exit 0 and print `fails=0` (`test_world_laws` prints `failures: 0`). Leak warnings at exit are normal. Run each as `$GODOT --headless --path . -s tests/<name>.gd`, or all of them with `for t in tests/test_*.gd; do $GODOT --headless --path . -s $t >/dev/null 2>&1 || echo "FAIL $t"; done`. `test_world_laws` is the slow one (a few minutes).
+
+| Test | Checks |
+|---|---|
+| `test_world_laws` | Tier/sublevel laws and disc navigability across 120 discs. |
+| `test_m2_gate_bot` | Automated M2 pre-gate: landmarks persist across Tides, lock completion, Drill Mk II gap, Pilotfish escort. Not a substitute for the human §23.2 gate. |
+| `test_m3_slice` | M3 integration: trenches, Descent, every enemy manager in `main.enemy_nodes`, fitting, minerals, audio. |
+| `test_m4_artifacts` | Artifact Dives, modifiers, Jump Gates, Beacons, death rollback. |
+| `test_m5_depth` | Hulls, skill trees, arsenal, deep bestiary, Mindvirus, alignment, Warbands. |
+| `test_m6_endgame` | Lore and Figure counts, The Diver Below, NG+, ALEPH-NULL, Singularity Drive, and the endgame music switching. Prints `M6_GATE fails=0`. |
+| `test_m7_polish` | Atlas, Codex, hotkeys, accessibility, endgame audio files. Prints `M7_GATE fails=0`. |
+| `test_input_actions` | Sends key and joypad events through the input map and checks the HUD, Fitting, Inventory, Atlas, Reliquary and dock react. |
+| `test_krill_noise` | Post-lock krill swarms and the Bayesian Barracuda. |
+| `test_descent_boss` | The Depth Warden blocks and then allows the Great Trench breach. |
+| `test_pilot_stats` | Attributes, respec, abyssal resist, derived sheet. |
+| `test_rare_loot` | Named Uniques, guaranteed drops, the Upgrade Bench. |
+| `test_sonic_weapon` | Sonic stun, stunlock, Descent latch break. |
+| `test_audio_sfx` | Ambient and turbine SFX, dock fade-out. |
+| `test_ui_scroll` | Mouse-wheel scroll zones in Fitting and comms. |
+| `test_ui_text` | `UiText` wrapping, shrinking and clipping. |
+
+Make a failed check count, never `quit(1)` mid-frame: `quit()` only takes effect at the end of the frame, so a later `quit(0)` overwrites it. Count failures and finish with `quit(0 if fails == 0 else 1)`.
 
 Throwaway checks go in the scratchpad. When one guards something worth keeping, promote it into `tests/`.
 
@@ -92,6 +109,8 @@ Throwaway checks go in the scratchpad. When one guards something worth keeping, 
 - It stages each feature through real code paths: menu, title card, sonar, krill, Phase-Lock, bestiary, Grouper, comms, fitting, inventory, trench, Descent, three biomes, and the dock tabs.
 - Biome shots use `scenic_spot()`, which picks reef-framed open water from `Depth.density_at`.
 - Rerun it after visual changes and compare the contact sheet.
+- `tools/screenshots/capture_m4_m7_suite.gd` stages M4–M7 features (artifacts, substations, hulls, deep fauna and bosses, Atlas, Reliquary, ALEPH-NULL) into 18 PNGs plus a contact sheet in `docs/screenshots/m4_m7/`.
+- `tools/screenshots/capture_hulls.gd` parks each of the 5 hulls in open water of its tier and writes one PNG each plus a contact sheet to `docs/screenshots/hulls/`.
 - `tools/screenshots/capture_biomes.gd` takes one shot per biome (all 11) into `docs/screenshots/biomes/`, with the sub parked on a channel centreline and its hull overlap checked to be 0. Use it after biome, palette or surface changes.
 
 - **Logic tests:** write a script that `extends SceneTree`, run it with `$GODOT --headless --path . -s path/to/test.gd`, and `print` the results.
@@ -105,11 +124,12 @@ Throwaway checks go in the scratchpad. When one guards something worth keeping, 
 
 **Render stack, bottom to top:**
 1. **Pixel abyss:** a SubViewport at 1/4 resolution, nearest filtering, Bayer-dithered to the palette. Shader: `shaders/abyss.gdshader`.
-2. **Vector layer:** creatures (krill, enemies 1–6, the Grouper, NPC Divers), ribbons, deposits, loot drops, the station, Habitation Pods and trench markers, drawn with `_draw` and usually additive blending.
+2. **Vector layer:** creatures (krill, the bestiary, minibosses and bosses, NPC Divers, Corsairs and Warlords), drones, ribbons, deposits, loot drops, the station, Habitation Pods, trench markers and Artifact Dive structures (Substations, gates, beacons), drawn with `_draw` and usually additive blending.
 3. **ASCII layer:** the sub (glyph grid on a filled vector backing), bubbles and sonar.
 4. **UI CanvasLayer:**
    - HUD (`depth_meter.gd`), radar (`minimap.gd`) and the Phase-Lock panel.
    - The dock screen, fitting screen, inventory, NPC comms and the Contract 00 panel.
+   - The Abyss Atlas (`atlas_screen.gd`) and the Reliquary / Codex (`reliquary_archive_screen.gd`). Both pause the tree while open.
    - The main menu and title cards.
 5. **CRT post pass:** `shaders/crt.gdshader`.
 
@@ -121,17 +141,23 @@ Throwaway checks go in the scratchpad. When one guards something worth keeping, 
   - Bank and wallet Qbits, multi-mineral cargo, Data Crystals and consumables.
   - Hull, fitted and stored modules, and the equipped weapon.
   - The M2 upgrade, contracts and standing.
+  - Pilot level, attributes, skill ranks and module mastery; alignment, grudges and Warlords.
+  - Artifact Dive state (`active_artifact`, `in_artifact()`), charting, lore, Cryptic Figures, NG+ cycle and the Singularity Drive.
+  - Display and accessibility settings (CRT, screen shake, high-contrast HUD), saved per slot.
   - Expedition stats, route memory, JSON logs (`user://expeditions/`) and save slots (`user://saves/slot_N.json`).
 - `Depth`:
   - Zoom and depth state, with `current_tier`, `current_sublevel` and the active `BiomeDef`.
-  - `set_sublevel()`, plus the field queries `density_at`, `flow_at`, `view_rect` and `bloom`.
-- `Audio`: chiptune music states (`explore`, `dock`, `cantor_drop`, `descent`, `silent`) and SFX. The audio files come from `tools/audio/gen_audio.py`.
+  - `set_sublevel()`, `apply_external_biome()` for Artifact Dive strata, plus the field queries `density_at`, `flow_at`, `view_rect` and `bloom`.
+- `Audio`: chiptune music states and SFX. `set_music_state()` accepts any key of `MUSIC_FILES` (`explore`, `dock`, `cantor_drop`, `descent`, `seed_boss`, `aleph_null`) or `silent`. Open-water music follows `_ambient_state_for_biome()`, so disc changes keep `aleph_null` for every ALEPH-NULL stratum and `seed_boss` in the Seed arena until the boss falls. Add a track to `MUSIC_FILES`, not to a separate list. The audio files come from `tools/audio/gen_audio.py`.
 
 **Code map:**
 - `scripts/world/`: the field twin, world laws, discs, channels, biomes, deposits, the station, pods, trenches and loot drops.
-- `scripts/creatures/`: `enemy_base.gd` plus one manager per enemy, NPC Divers and Descent Cryptids.
+  - Artifact Dives: `artifact_system.gd` (families, modifiers, keys), `artifact_layout.gd` (strata), `artifact_controller.gd` (runtime), `aleph_null_run.gd` (the secret run).
+  - `lore_reliquary.gd`: the 89 lore chips and 100 Cryptic Figures.
+- `scripts/creatures/`: `enemy_base.gd` plus one manager per enemy, NPC Divers and Descent Cryptids. Every manager is listed in `main.enemy_nodes`, which weapons and the Pilotfish target.
+  - Tiers III–IV: `tier3_fauna.gd`, `tier4_fauna.gd`, `tier3_4_minibosses.gd`. Bosses: `deep_bosses.gd`, `the_diver_below.gd` (the Seed), `aleph_boss.gd`.
 - `scripts/descent/`: the Descent shoot-'em-up.
-- `scripts/fitting/`: `HullDef`, `ModuleDef` and `Fitting`.
+- `scripts/fitting/`: `HullDef`, `ModuleDef`, `Fitting`, `PilotStats` and `SkillTrees`.
   - Hull and module data are `Resource` files, one per id, in `data/hulls/` and `data/modules/`. Add a hull or module by adding a `.tres`; its `id` field is the lookup key.
   - The script defaults are deliberately 0 or empty, so every real value lives in the data file.
   - `get_hull` / `get_module` return copies.
@@ -143,7 +169,7 @@ Throwaway checks go in the scratchpad. When one guards something worth keeping, 
 **Wiring and docs:**
 - The swarm's file ownership and API contracts are in `docs/M3_CONTRACTS.md` and `docs/SWARM_ORCHESTRATION.md`.
 - Per-agent checkpoint logs are in `docs/steps/`.
-- The latest session recap is `SESSIONSUMMARY.md`.
+- Session recaps are `SESSIONSUMMARY.md` (2026-12-04) and `SUMMARY2.md` (2026-12-05, morning). The afternoon M3.2–M7 work is recorded only in the `docs/steps/CHECKPOINT*` logs and commit messages.
 
 **Wiring:** nodes are wired by `main.gd` through `set("sub", …)`. Gameplay nodes report stats with `Game.note(key)` and `Game.note_damage(amount, source)`.
 
