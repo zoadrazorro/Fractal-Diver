@@ -10,7 +10,7 @@ Mine strange minerals, fit your sub like a warship, and get home before the abys
 [![Godot 4.7](https://img.shields.io/badge/Godot-4.7-478CBF?style=for-the-badge&logo=godotengine&logoColor=white)](https://godotengine.org/)
 [![GDScript](https://img.shields.io/badge/GDScript-only-2de2c4?style=for-the-badge&logo=godotengine&logoColor=060b1f)](https://docs.godotengine.org/en/stable/tutorials/scripting/gdscript/)
 [![Renderer](https://img.shields.io/badge/Renderer-GL_Compatibility-3b1f5c?style=for-the-badge)](https://docs.godotengine.org/en/stable/tutorials/rendering/renderers.html)
-[![Status](https://img.shields.io/badge/Status-Playable_prototype-ffb000?style=for-the-badge)](#-roadmap)
+[![Status](https://img.shields.io/badge/Status-Full_GDD_Complete_(M1--M7)-2de2c4?style=for-the-badge)](#-roadmap)
 [![Gamepad](https://img.shields.io/badge/Gamepad-Supported-d8fff6?style=for-the-badge&logo=steamdeck&logoColor=060b1f)](#-controls)
 
 [![Last commit](https://img.shields.io/github/last-commit/zoadrazorro/Fractal-Diver?style=flat-square&color=2de2c4&labelColor=060b1f)](https://github.com/zoadrazorro/Fractal-Diver/commits/main)
@@ -58,7 +58,7 @@ It looks like a **vintage sonar terminal peering into infinity**. Three art laye
 
 1. **Depth is difficulty.** You are literally going *into* the math.
 2. **Fit your sub like a warship.** Slot fitting under Power Grid, Logic and Engine Charge budgets. Every module is a trade-off.
-3. **Persistent ocean, roguelite pockets.** The Abyss is a fixed world you learn; Artifact Dives *(planned)* are random, high-stakes runs carved out of it.
+3. **Persistent ocean, roguelite pockets.** The Abyss is a fixed world you learn across Tiers I–V (and NG+ Cycles VI–X+); **Artifact Dives** are procedural multi-stratum roguelite runs carved from fractal keys, culminating in the 10-stratum **`ALEPH-NULL`** endgame gauntlet.
 
 ---
 
@@ -92,7 +92,7 @@ It looks like a **vintage sonar terminal peering into infinity**. Three art laye
 </div>
 
 <details>
-<summary><b>📸 Full gallery: all 22 shots</b></summary>
+<summary><b>📸 Full gallery — Core & Biomes (M1–M3, 22 shots)</b></summary>
 <br>
 
 | | |
@@ -111,8 +111,47 @@ It looks like a **vintage sonar terminal peering into infinity**. Three art laye
 
 </details>
 
+### ✨ M4–M7 Showcase: Artifact Dives, Classes, Skill Trees, Deep Bosses & `ALEPH-NULL`
+
+<div align="center">
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/m4_m7/02_artifact_dive_stratum.png" alt="Artifact Dive Stratum"><br><sub><b>Artifact Dives (§5).</b> 10 fractal families, 4 topologies (torus, Klein bottle, Möbius, sphere), 16 modifiers, Substations & Restore Beacons.</sub></td>
+    <td width="50%"><img src="docs/screenshots/m4_m7/05_fitting_core_and_skills.png" alt="Skill Trees & Mastery"><br><sub><b>Skill Trees & Module Mastery (§11).</b> 3×5 specialization trees (Weapons, Armor, Wildcard) + 15 Keystones & NG+ rows.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/m4_m7/11_abyss_atlas_m.png" alt="Abyss Atlas"><br><sub><b>Abyss Atlas [M] (§21.2).</b> Sonar-painted sector charting (50% Blueprint / 100% Rare milestones), landmarks & deposit respawn timers.</sub></td>
+    <td width="50%"><img src="docs/screenshots/m4_m7/12_reliquary_10x10_cabinet.png" alt="10x10 Reliquary Cabinet"><br><sub><b>10×10 Reliquary & 89 Lore Archive (§19).</b> 100 Cryptic Figures (55/21/13/8/3) unlocking <code>ALEPH-NULL</code>, paired with 89 mathematical poems.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/m4_m7/16_the_seed_diver_below.png" alt="The Seed and The Diver Below"><br><sub><b>The Seed (10,000 m) — #20 The Diver Below (§18.1).</b> Mirrors your fitted hull at 2.4× scale across Echo, Mirror & Recursion phases.</sub></td>
+    <td width="50%"><img src="docs/screenshots/m4_m7/18_aleph_null_stratum_9_heart.png" alt="ALEPH-NULL Stratum 9 Heart"><br><sub><b>ALEPH-NULL Stratum 9 — The Metafractal Heart (§19.4).</b> 10-trial endgame run rewarding the Singularity Drive & <i>the Aleph</i> hull skin.</sub></td>
+  </tr>
+</table>
+
+</div>
+
+<details>
+<summary><b>📸 Full gallery — M4–M7 Systems (18 shots)</b></summary>
+<br>
+
+| | |
+|---|---|
+| ![](docs/screenshots/m4_m7/01_artifact_key_inventory.png) **01** Artifact Keys in Inventory `[A]` | ![](docs/screenshots/m4_m7/02_artifact_dive_stratum.png) **02** Artifact Dive Stratum (Klein bottle) |
+| ![](docs/screenshots/m4_m7/03_substation_services.png) **03** Artifact Substation Services | ![](docs/screenshots/m4_m7/04_hull_cruiser_and_drones.png) **04** Cruiser Diver Mk I, Drones & Plasma Lance |
+| ![](docs/screenshots/m4_m7/05_fitting_core_and_skills.png) **05** `[S]` Skill Trees & Mastery | ![](docs/screenshots/m4_m7/06_dock_recursion_forge.png) **06** Fabricator & Recursion Cube / Forge |
+| ![](docs/screenshots/m4_m7/07_tier4_fauna_and_miniboss.png) **07** Tier IV Menger Halls Fauna & Mindvirus | ![](docs/screenshots/m4_m7/08_mandelbrot_leviathan.png) **08** `#18` Mandelbrot Leviathan |
+| ![](docs/screenshots/m4_m7/09_voidwhale_matriarch_pod.png) **09** Warband Escorts & Tier V Encounter | ![](docs/screenshots/m4_m7/10_corsairs_and_warlord.png) **10** Brine Corsair Parley & Black Market |
+| ![](docs/screenshots/m4_m7/11_abyss_atlas_m.png) **11** Abyss Atlas `[M]` | ![](docs/screenshots/m4_m7/12_reliquary_10x10_cabinet.png) **12** `10×10` Reliquary Cabinet |
+| ![](docs/screenshots/m4_m7/13_lore_archive_89_chips.png) **13** `89` Lore Archive Reader | ![](docs/screenshots/m4_m7/14_bestiary_codex.png) **14** Bestiary Codex (`21` Entries) |
+| ![](docs/screenshots/m4_m7/15_singularity_accessibility_ng.png) **15** Singularity Drive, Accessibility & NG+ | ![](docs/screenshots/m4_m7/16_the_seed_diver_below.png) **16** `#20 The Diver Below` at *The Seed* |
+| ![](docs/screenshots/m4_m7/17_aleph_null_stratum_8_old_gods.png) **17** `ALEPH-NULL` Stratum 8: Old Gods | ![](docs/screenshots/m4_m7/18_aleph_null_stratum_9_heart.png) **18** `ALEPH-NULL` Stratum 9: `ALEPH` |
+
+</details>
+
 > [!TIP]
-> Every shot is staged automatically by [`tools/screenshots/capture_suite.gd`](tools/screenshots/capture_suite.gd) through the game's real code paths. See [Screenshot suite](#-screenshot-suite).
+> Every shot is staged automatically through the game's real code paths by [`tools/screenshots/capture_suite.gd`](tools/screenshots/capture_suite.gd) and [`tools/screenshots/capture_m4_m7_suite.gd`](tools/screenshots/capture_m4_m7_suite.gd). See [Screenshot suites](#-screenshot-suites).
 
 ---
 
@@ -167,7 +206,7 @@ It looks like a **vintage sonar terminal peering into infinity**. Three art laye
 
 - **What you see is still what you hit.** Surface textures, caustics and filigree are cosmetic; the reef shapes are computed identically in the shader and on the CPU, so walls are exactly where they're drawn.
 - **Every biome stays readable.** Reef and water keep at least 1.8:1 contrast, amber stays reserved for things you can interact with, and you can always out-swim a current.
-- Each shot shows the sub parked on a channel centreline, clear of the reef. Tiers IV and V generate in full and can be flown; their creatures arrive in later milestones.
+- Each shot shows the sub parked on a channel centreline, clear of the reef. Tiers I–V generate in full across every cycle (`NG+` Cycles VI–X+), complete with native fauna, bosses, Warbands, and *The Seed*.
 
 ---
 
@@ -254,44 +293,42 @@ Phase-Lock is an alignment minigame: hold to raise your drill-phase marker, rele
 
 **Data Crystals** also drop from deposits and fights; they are the currency of blueprints and crafting.
 
-### 🦑 Combat and the bestiary
+### 🦑 Combat, bestiary & endgame bosses
 
-Creatures are thin vector bodies drawn outward from glowing amber fractal cores. **The core is always the weak point.**
+Creatures across Tiers I–V (`#1`–`#20` plus **`ALEPH`**) are thin vector bodies drawn outward from glowing amber fractal cores (**the core is always the weak point**), including Mindvirus-infected variants in deeper waters and NG+. Scan `3×` or defeat `5×` of any species to decode its weaknesses in the **Bestiary Codex (`[K]`)**.
 
-| Creature | Role | Signature |
-|---|---|---|
-| **Koch Krill** | Swarm | Snowflake-edged schools that arrive after you drill |
-| **Bayesian Barracuda** | Hunter | Called by mining; tracks where it *thinks* you are, and a sonar ping gives you away |
-| **Cantor Jelly** | Common | Rides currents, sheds shock rings, splits on death |
-| **Sierpiński Ray** | Glider | Wide swoops, subdividing afterimages, chevron stings |
-| **Menger Cube** | Sentry | Armoured nested squares that block channels and fire 4-way pulses |
-| **Julia Angler** | Ambusher | A bright Julia-set lure, then a sudden lunge |
-| **Hilbert Eel** | Elite | Space-filling segmented body that coils and constricts |
-| **Apollonian Grouper** | **Miniboss** | Circle-packed body that sheds a brood of circle-fish |
-| **Logarithmic Nautilus** | Ambient | A razor-wire spiral shell around a boiling Julia eye |
+- **Tier I–II Fauna & Minibosses (`#1`–`#6`, `#14`):** Koch Krill, Cantor Jelly, Logarithmic Nautilus, Sierpiński Ray, Menger Cube, Julia Angler, Hilbert Eel, Bayesian Barracuda, Apollonian Grouper.
+- **Tier III–V Fauna & Deep Bosses (`#7`–`#19`):** Dragon-Curve Squid, Menger Urchin, Mindvirus Lamprey (`#ff2e88` corruption + hull/fitting devour on death), Lorenz Shoal, Penrose Crab, Weierstrass Hammerhead, Peano Hydra, Collatz Cuttlefish, **`#18` Mandelbrot Leviathan** (gravity wells & cardioid bulbs), and **`#19` Voidwhale Matriarch & Pod** (blowhole Voidic Gas siphoning vs enraged pursuit).
+- **Brine Corsairs, Pirate Havens & Radiant Warbands (§17):** Hail Brine Corsairs for Parley/Black Market trades, push the **Explorer ↔ Outlaw** alignment meter, trigger **Grudge** bounties, and liberate **Recursive Dominion**, **Null Covenant**, and **Voidbound Clans** Warlord territories.
+- **10,000 m Final Boss (`#20` The Diver Below):** Inside Tier V Low₂ (*The Seed*), faces a 2.4× inverted mirror of your fitted hull across **Phase I: Echo** (counter-sonar rings), **Phase II: Mirror** (copies your weapons & drones), and **Phase III: Recursion** (`RECURSION DETECTED` zoom collapse) -> **`OCEANIC FRACTAL ABYSS :: ORDER 2`**, unlocking **NG+ / Recursion** (`1.07^c` scaling, `Primeite²`, Tiers VI–X+).
 
-**Weapons**
+**Arsenal & Drones (14 Weapons + 4 Drones)**
 
-- **Dart Tube** (kinetic): ammo-based torpedoes, restocked at stations.
-- **Pulse Laser** (energy): draws on Engine Charge and follows the **Desperation Curve**, hitting harder as your hull fails.
-- **Charge Cells** refill Engine Charge in a pinch; **Warp Home** spools for 10 s and is cancelled by damage.
+- **Bow & Mount Weapons (§12):** Kinetic Dart Tube, Pulse Laser, Sonic Emitter (stun AoE), Plasma Lance, Julia Projector, Railspike Driver, Harpoon Gun, Depth Charge, Arc Tether, Entropy Ray, Lattice Torpedo, Resonance Cannon, Recursion Cannon, Voidic Siphon — scaling with Engine Charge and the **Desperation Curve**.
+- **Autonomous Drones (§13):** Pilotfish, Remora, Wrasse, and Lantern drones orbiting and assisting in combat/mining/repairs.
+- **Tactical Utility:** In-flight module hotkeys `<kbd>1</kbd>–<kbd>5</kbd>`, `<kbd>Ctrl</kbd>+<kbd>1</kbd>–<kbd>5</kbd>` **Overdrive** surge, Charge Cells (`<kbd>C</kbd>`), and 10 s Warp Home (`<kbd>T</kbd>`).
 
 <p align="center"><img src="docs/screenshots/07_bestiary_and_pulse_laser.png" alt="Bestiary and Pulse Laser" width="80%"></p>
 
-### 🔧 Ship fitting and loot
+### ❖ Artifact Dives, `10×10` Reliquary, `89` Lore & `ALEPH-NULL`
+
+- **Procedural Artifact Dives (§5–6):** Roll and dive Common–Elite re-diveable Artifact Keys from your Inventory (`[I]` → `[A]`) across **10 fractal families**, **4 non-Euclidean topologies** (`torus`, `klein_bottle`, `mobius`, `sphere`), **16 Run Modifiers** (incl. *Silent Running*, *Temporal Fray*, *Mindvirus Bloom*, *Voidic Storm*), mid-run **Substations** (`9` services), **Restore Beacons (`[B]`)**, and nested **Recursive Seeds**.
+- **`89` Lore Archive Chips & `100` Cryptic Figures (§19):** Recover `89` mathematically structured poems (`13` Fibonacci / `13` Pi-ku / `21` Golden Couplets / `21` Sestina / `13` Mirror / `8` Ouroboros) and `100` persistent Cryptic Figures (`55` Abyss / `21` Artifact / `13` Bestiary / `8` Riddle / `3` Seed) inside the `[K]` **Reliquary & Archive Codex**.
+- **Secret Endgame Gauntlet (`ALEPH-NULL`):** Assembling `100/100` Cryptic Figures unlocks **Strata 0–9** (*Strange Currents* through *Old Gods* and `ALEPH`, the Metafractal Heart) — awarding the **Singularity Drive** (`Mk I–III` discovered-Tier & Artifact-to-Artifact warping) and the *Aleph* hull livery.
+
+### 🔧 Ship fitting, skill trees & economy
 
 <table>
 <tr>
-<td width="50%"><img src="docs/screenshots/10_ship_fitting_bay.png" alt="Fitting bay"></td>
-<td width="50%"><img src="docs/screenshots/11_inventory.png" alt="Inventory"></td>
+<td width="50%"><img src="docs/screenshots/m4_m7/05_fitting_core_and_skills.png" alt="Skill Trees and Mastery"></td>
+<td width="50%"><img src="docs/screenshots/m4_m7/11_abyss_atlas_m.png" alt="Abyss Atlas"></td>
 </tr>
 </table>
 
-- **High, Mid and Low slots** constrained by **Power Grid**, **Logic** and **Engine Charge**. Modules in the same stacking group give diminishing returns.
-- **Hulls:** Diver Mk I and Mk II. Each has a **pressure rating**: dive past it and the hull starts to crush.
-- **Modules:** Lattice Drill Mk II, Pulse Laser, Pilotfish Drone, Cavitation Shield Booster, Overdrive Capacitor, Pressure Bulkhead.
-- **Tier I loot:** Standard, Uncommon and Magic rarities with rolled affixes. Magic items drop unidentified (`???`) until you identify them at a market or with an Analysis Ping.
-- **Crafting:** two-socket modules at the station Fabricator.
+- **Hull Classes & Hardpoints:** **Diver (Mk I–II)**, **Corvette**, **Frigate**, and **Cruiser** with **High, Mid, Low, Core Bay, and Graft** slots constrained by **Power Grid**, **Logic**, **Engine Charge**, and diminishing stacking groups. Dive past Pressure Rating and the hull crushes.
+- **3×5 Skill Trees & Module Mastery (§11):** Firing weapons, mining, and surviving hits earns **Module Mastery XP**, yielding **Synapse Points** for **Weapons**, **Armor**, and **Wildcard** trees (`5` branches × `5` rows + `15` Keystones + `NG+` rows `6+`).
+- **Full Loot & Forge:** Standard, Uncommon, Magic, **Rare**, **Set** (`4` sets), **Unique** (`12` named artifacts), and **Corrupted** drops; **24 Axioms → 8 Theorems** (`√`, `2`, `=`, etc.) in Fabricator sockets; plus the **Recursion Cube & Forge** to re-tier gear across cycles (`T` → `T+5` / `T+6`).
+- **Abyss Atlas (`[M]`):** Fullscreen sonar-painted polar disc chart tracking **50% (Blueprint)** and **100% (Rare Tier+1)** exploration milestones plus live deposit respawn timers.
 
 ### 🏛 Stations, pods and people
 
@@ -320,9 +357,11 @@ Docking at a **Benthic Station** opens seven tabs:
 
 <p align="center"><img src="docs/screenshots/09_drifter_comms_peddler.png" alt="Drifter comms" width="80%"></p>
 
-### 🔊 Sound
+### 🔊 Sound & Accessibility
 
-Original chiptune music for exploring, docking, the Cantor Drop and the Descent, plus generated SFX. Everything is produced by [`tools/audio/gen_audio.py`](tools/audio/gen_audio.py).
+Original chiptune music loops for **explore**, **dock**, **Cantor Drop**, **Descent Rush**, **`#20 The Diver Below` (`seed_boss.wav`)**, and **`ALEPH-NULL` (`aleph_null.wav`)**, plus **39** procedural SFX (including Silent Running mute mode, Singularity Warp, and Overdrive burst), generated by [`tools/audio/gen_audio.py`](tools/audio/gen_audio.py).
+
+Inside **`[K]` → Singularity / NG+**, toggle **CRT Post-Pass (`ON/OFF`)**, **CRT Intensity (`0–100%`)**, **Screen Shake (`ON/OFF`)**, and **High-Contrast HUD (`ON/OFF`)** live.
 
 ---
 
@@ -341,11 +380,15 @@ Every binding is an action in [`scripts/autoload/input_setup.gd`](scripts/autolo
 | Fire | <kbd>LMB</kbd> | RT |
 | Sonar ping | <kbd>Space</kbd> / <kbd>RMB</kbd> | RB |
 | Phase-Lock · dock · hail a Drifter | <kbd>F</kbd> | X |
-| Toggle Dart / Laser | <kbd>V</kbd> | Y |
+| Toggle active weapon | <kbd>V</kbd> | Y |
+| Module hotkeys · Overdrive surge | <kbd>1</kbd>–<kbd>5</kbd> · <kbd>Ctrl</kbd>+<kbd>1</kbd>–<kbd>5</kbd> | — |
+| Plant Restore Beacon (in Artifact) | <kbd>B</kbd> | — |
 | Use a Charge Cell | <kbd>C</kbd> | R3 |
 | Warp home (10 s spool) | <kbd>T</kbd> | L3 |
-| Fitting (read-only away from a dock) | <kbd>Tab</kbd> | Back |
-| Inventory | <kbd>I</kbd> | Start |
+| Fitting & Skill Trees (`[S]`) | <kbd>Tab</kbd> | Back |
+| Inventory & Artifact Keys (`[A]`) | <kbd>I</kbd> | Start |
+| Abyss Atlas (Chart & Timers) | <kbd>M</kbd> | — |
+| Reliquary `10×10` · Lore · Bestiary · Singularity | <kbd>K</kbd> | — |
 | Skip the tutorial | <kbd>F1</kbd> | — |
 
 </details>
@@ -395,15 +438,15 @@ Every binding is an action in [`scripts/autoload/input_setup.gd`](scripts/autolo
 | Milestone | Scope | Status |
 |---|---|:---:|
 | **M1** Look & Feel | Render stack, endless zoom, Abyss Disc, ASCII sub, sonar | ✅ Done |
-| **M2** First Expedition | Mining, fitting and extraction in one loop | 🟡 Built; playtest gate pending |
-| **M3** Widen the loop | Trenches, the Descent, 5 minerals, full fitting, enemies 1–6, Tier I loot | 🟡 Mostly built (pilot stats and deeper affixes to come) |
-| **M4** Artifact Dives | Procedural roguelite runs, Substations, Jump Gates | 📝 Data stubs only |
-| **M5** Depth & Mastery | Tiers II–V content, hulls, skill trees, Mindvirus, NPC factions | 🟠 Saves, contracts, Drifters and pods pulled forward |
-| **M6** Endgame | Voidwhales, bosses, NG+, the Diver Below | 📝 Design |
-| **M7** Polish | Audio, accessibility, balancing | 📝 Design |
+| **M2** First Expedition | Mining, fitting, extraction loop & automated bot gate (`tests/test_m2_gate_bot.gd`) | ✅ Done |
+| **M3** Widen the loop | Trenches, Descent, Depth Warden, 5 minerals, fitting, enemies 1–6, loot/crafting, Pilot stats | ✅ Done |
+| **M4** Artifact Dives | 10 fractal families, 4 topologies, 16 modifiers, Substations, Jump Gates, Restore Beacons (`tests/test_m4_artifacts.gd`) | ✅ Done |
+| **M5** Depth & Mastery | Tiers II–V, Corvette/Frigate/Cruiser, 3×5 Skill Trees/Mastery, 14 weapons/4 drones, Bestiary 7–19, Uniques/Sets/Theorems, Corsairs/Warlords/Mindvirus (`tests/test_m5_depth.gd`) | ✅ Done |
+| **M6** Endgame | `#20 The Diver Below` (The Seed), NG+ (`VI–X`), `89` Lore chips, `100` Cryptic Figures, `ALEPH-NULL` (`0–9`), Singularity Drive (`tests/test_m6_endgame.gd`) | ✅ Done |
+| **M7** Polish | `[M]` Abyss Atlas, Bestiary Codex, `[1..5]`/Overdrive hotkeys, CRT & accessibility toggles, endgame audio (`tests/test_m7_polish.gd`) | ✅ Done |
 
-> [!IMPORTANT]
-> The next step is the **M2 playtest gate** ([GDD §23.2](GDD.md#23-roadmap)): play the loop, tune its levers, and only then open new breadth.
+> [!NOTE]
+> All GDD milestones (**M1–M7**) are implemented and gated behind 16 automated headless `SceneTree` test suites and X11 visual inspection captures. See [`docs/steps/`](docs/steps) for milestone checkpoints and [`GDD.md`](GDD.md#23-roadmap) for full specs.
 
 ---
 
@@ -433,21 +476,21 @@ AGENTS.md            Guide for contributors and coding agents: architecture, inv
 project.godot
 scenes/main.tscn     Root node; everything is assembled in scripts/main.gd
 scripts/
-  autoload/          InputSetup, Palette, Game (state, economy, saves), Depth (zoom, field queries), Audio
-  world/             Field twin, world laws, discs, channels, biomes, deposits, station, pods, trenches, loot
-  creatures/         Enemy base + one manager per enemy, NPC Divers, Descent Cryptids
+  autoload/          InputSetup, Palette, Game (state, economy, saves, NG+, charting), Depth (zoom, field), Audio
+  world/             Field twin, world laws, discs, channels, biomes, Artifact System/Layout/Controller, LoreReliquary, AlephNullRun
+  creatures/         Enemy base, Tier I-V Fauna & Minibosses, Leviathan, Voidwhales, The Diver Below, ALEPH, Corsairs/Warlords
   descent/           The Descent shoot-'em-up
-  player/            ASCII sub, weapons, Phase-Lock, sonar, Pilotfish
-  fitting/           HullDef, ModuleDef, Fitting
-  economy/           MineralDB, LootGen
+  player/            ASCII sub, 14 weapons, Phase-Lock, sonar, Pilotfish/Remora/Wrasse/Lantern drones
+  fitting/           HullDef, ModuleDef, Fitting, PilotStats, SkillTrees
+  economy/           MineralDB, LootGen (Standard-Elite, Uniques, Sets, Axioms, Theorems, Recursion Forge)
   quests/            Agents and contracts
-  ui/                HUD, radar, dock, fitting, inventory, comms, menus, title cards
+  ui/                HUD, radar, dock, fitting/skills, inventory/artifacts, Atlas [M], Reliquary/Lore/Bestiary/Singularity [K], comms, menus
 shaders/             Abyss reef, shared field math, CRT
-data/                Hull and module .tres files, ASCII font, zone titles
-audio/               Chiptune music and SFX
-tests/               Headless regression tests
-tools/               Audio generator, screenshot suite
-docs/                Contracts, swarm notes, screenshots
+data/                Hull & Module .tres files, ASCII font, zone titles, portraits
+audio/               6 chiptune music loops & 39 SFX
+tests/               16 headless SceneTree test & gate suites
+tools/               Audio generator, M1-M3 & M4-M7 screenshot suites, portrait importer
+docs/                Contracts, swarm notes, milestone checkpoints, M1-M7 screenshots
 ```
 
 </details>
@@ -456,27 +499,33 @@ docs/                Contracts, swarm notes, screenshots
 
 ## 🧪 Testing
 
-There's no unit-test framework; the game is checked with headless `SceneTree` scripts and rendered frames.
+There's no unit-test framework; the entire game is verified end-to-end across **16 headless `SceneTree` test suites** plus X11 visual verification captures.
 
 ```bash
 GODOT=/path/to/Godot_v4.7.x
-$GODOT --headless --path . --quit-after 120            # smoke test
-$GODOT --headless --path . -s tests/test_world_laws.gd   # tier laws, disc navigability
-$GODOT --headless --path . -s tests/test_m3_slice.gd     # trenches, Descent, enemies, fitting, audio
-$GODOT --headless --path . -s tests/test_input_actions.gd  # keyboard + gamepad through every screen
+for t in tests/test_*.gd; do $GODOT --headless --path . -s "$t" || exit 1; done
 ```
 
-Scripted runs never touch your saves or expedition logs.
+Key milestone gates:
+- `tests/test_m2_gate_bot.gd` — Automated Phase-Lock & haul bot gate (§23.2)
+- `tests/test_m3_slice.gd` — Trenches, Descent, enemies 1–6, fitting, audio
+- `tests/test_m4_artifacts.gd` — Artifact Dives, topologies, 16 modifiers, Substations, Restore Beacons
+- `tests/test_m5_depth.gd` — Corvette/Frigate/Cruiser hulls, Skill Trees, Uniques/Sets/Theorems, Bestiary 7–19, Corsairs/Warlords
+- `tests/test_m6_endgame.gd` — 89 Lore, 100 Figures, `#20 The Diver Below`, NG+ (`VI–X`), `ALEPH-NULL` (`0–9`), Singularity Drive
+- `tests/test_m7_polish.gd` — Abyss Atlas (`[M]`), charting 50%/100%, live CRT/accessibility, hotkeys/Overdrive, Bestiary Codex, audio
 
-### 📸 Screenshot suite
+Scripted runs never touch your saves or expedition logs (`Game.persist_enabled = false`).
+
+### 📸 Screenshot suites
 
 ```bash
 $GODOT --path . -s tools/screenshots/capture_suite.gd [-- --out=/abs/dir]
+$GODOT --path . -s tools/screenshots/capture_m4_m7_suite.gd [-- --out=/abs/dir]
 ```
 
-Needs a display and takes about two minutes. It writes 22 PNGs and a contact sheet to [`docs/screenshots/`](docs/screenshots):
+Needs an active display. [`tools/screenshots/capture_suite.gd`](tools/screenshots/capture_suite.gd) saves 22 core PNGs + contact sheet to [`docs/screenshots/`](docs/screenshots), and [`tools/screenshots/capture_m4_m7_suite.gd`](tools/screenshots/capture_m4_m7_suite.gd) saves 18 M4–M7 showcase PNGs + contact sheet to [`docs/screenshots/m4_m7/`](docs/screenshots/m4_m7):
 
-<p align="center"><img src="docs/screenshots/00_contact_sheet.png" alt="Contact sheet" width="90%"></p>
+<p align="center"><img src="docs/screenshots/m4_m7/00_contact_sheet.png" alt="M4-M7 Contact sheet" width="90%"></p>
 
 The biome tour is a separate tool. It parks the sub on a channel centreline in each of the 11 biomes, checks its hull touches no reef, and writes `docs/screenshots/biomes/`:
 
