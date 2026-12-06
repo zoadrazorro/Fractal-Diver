@@ -3,17 +3,20 @@ extends SceneTree
 ##   - TrenchMarkers portals & Depth.next_biome()
 ##   - DescentMode + DescentShelves + DescentCryptids -> Cantor Drop landing basin
 ##   - Up-current ascent back to Tier I Mid
-##   - All 6 enemy classes + multi-target weapons (Dart + Pulse Laser) & Pilotfish
+##   - Every enemy manager in main.enemy_nodes + multi-target weapons (Dart + Pulse Laser) & Pilotfish
 ##   - FittingScreen + HullDef/ModuleDef/Fitting + Charge/Desperation + 5 Minerals
 
 var _f := 0
+var _fails := 0
 var _main: Node2D
 
 
+## Records a failure and keeps going. `quit()` only takes effect at the end of
+## the frame, so quitting here would let a later `quit(0)` overwrite the code.
 func _assert(cond: bool, msg: String) -> void:
 	if not cond:
 		push_error("ASSERT FAILED: " + msg)
-		quit(1)
+		_fails += 1
 
 
 func _process(delta: float) -> bool:
@@ -60,11 +63,9 @@ func _process(delta: float) -> bool:
 	_assert(_main.enemy_nodes.size() >= 8, ">= 8 enemy managers wired (Krill + Bestiary + Grouper + Barracuda + Deep Tiers)")
 	for emgr in _main.enemy_nodes:
 		emgr.spawn_near(_main.sub.position + Vector2(200.0, 0.0), 1)
-	var hit_cnt := 0
 	for emgr in _main.enemy_nodes:
-		if not emgr.nearest(_main.sub.position, 2500.0).is_empty():
-			hit_cnt += 1
-	_assert(hit_cnt == 8, "All 8 enemy classes spawn & respond to nearest()")
+		var mgr_name: String = (emgr.get_script() as Script).resource_path.get_file()
+		_assert(not emgr.nearest(_main.sub.position, 2500.0).is_empty(), "%s spawns & responds to nearest()" % mgr_name)
 
 	# 4. Sprint C: Charge, Desperation, Pulse Laser, FittingScreen, 5 Minerals & Phase-Lock
 	_main.sub.charge = 10.0
@@ -79,6 +80,8 @@ func _process(delta: float) -> bool:
 	_assert(game.cargo_ore == 25, "Multi-mineral cargo sums to cargo_ore")
 	_assert(game.total_cargo_value() > 100, "Multi-mineral cargo value uses MineralDB")
 
-	print("PASS: M3 Sprint A+B+C full integration verified (Trenches, Descent, Cantor Drop, 6 Enemies, Fitting, Charge/Desperation, 5 Minerals, Audio)")
-	quit(0)
+	if _fails == 0:
+		print("PASS: M3 Sprint A+B+C full integration verified (Trenches, Descent, Cantor Drop, %d enemy managers, Fitting, Charge/Desperation, 5 Minerals, Audio)" % _main.enemy_nodes.size())
+	print("DONE fails=%d" % _fails)
+	quit(0 if _fails == 0 else 1)
 	return true
