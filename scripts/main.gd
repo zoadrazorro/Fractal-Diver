@@ -587,6 +587,7 @@ func _on_seed_boss_defeated() -> void:
 		camera.zoom = Vector2.ONE
 	if Game.has_method("complete_seed_boss"):
 		Game.call("complete_seed_boss")
+	Audio.on_seed_boss_defeated()
 	var order := maxi(2, Game.ng_cycle + 2)
 	if title_card != null:
 		var zid := "seed_victory_%d" % order

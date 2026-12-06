@@ -81,6 +81,8 @@ func _process(_d: float) -> bool:
 	var diver: Node2D = _main.get("the_diver_below")
 	var seed_arena: Dictionary = _main.get("seed_arena")
 	_check("Tier V Low2 builds Seed arena & spawns #20 The Diver Below", not seed_arena.is_empty() and diver != null and bool(diver.call("has_active_seed")))
+	var audio := root.get_node("Audio")
+	_check("Seed arena plays the seed_boss music loop", str(audio.get("music_state")) == "seed_boss")
 
 	_saw_p2 = false
 	_saw_p3 = false
@@ -98,6 +100,7 @@ func _process(_d: float) -> bool:
 	diver.call("take_damage", max_hp * 0.60, "entropy")
 	diver._process(0.05)
 	_check("#20 The Diver Below transitions Phase II Mirror -> Phase III Recursion -> Defeat", _saw_p2 and _saw_p3 and _saw_defeated and bool(game.get("seed_defeated")))
+	_check("Defeating The Diver Below drops the boss loop", str(audio.get("music_state")) == "explore")
 
 	# 4. NG+ / Recursion
 	var old_seed := int(game.get("world_seed"))
@@ -116,6 +119,7 @@ func _process(_d: float) -> bool:
 	var art_ctrl: Node2D = _main.get("artifact_ctrl")
 	var enter_res: Dictionary = art_ctrl.call("begin_aleph_null_run")
 	var active_art: Dictionary = game.get("active_artifact")
+	_check("ALEPH-NULL run plays the aleph_null music loop", str(audio.get("music_state")) == "aleph_null")
 	_check("ALEPH-ONE enters 10-stratum run with 5 mods incl. mindvirus_bloom & max 1 beacon", bool(enter_res.get("ok", false)) and int(active_art.get("strata_count", 0)) == 10 and int(active_art.get("max_beacons", 0)) == 1 and ("mindvirus_bloom" in (active_art.get("modifiers", []) as Array)))
 
 	var s2_data: Dictionary = aleph_run_cls.call("build_trial_stratum", active_art, 2)
@@ -126,6 +130,7 @@ func _process(_d: float) -> bool:
 	_check("Stratum 2 opens Jump Gate after 5/5 perfect locks", int(art_ctrl.get("trial_locks_completed")) == 5)
 
 	art_ctrl.call("load_stratum", 3)
+	_check("aleph_null music survives stratum changes", str(audio.get("music_state")) == "aleph_null")
 	_check("Stratum 3 (Hangar Gate) omits Substations & provides break-in gate", (art_ctrl.get("stratum_data") as Dictionary).get("substations", [1]).is_empty() and not (art_ctrl.get("break_in_gate") as Dictionary).is_empty())
 
 	art_ctrl.call("load_stratum", 9)
@@ -140,6 +145,7 @@ func _process(_d: float) -> bool:
 	var fg_pos: Vector2 = ((art_ctrl.get("stratum_data") as Dictionary).get("final_jump_gate_pos_m", Vector2.ZERO) as Vector2) * px_m
 	_main.sub.position = fg_pos
 	art_ctrl.call("_try_interact_feature")
+	_check("Leaving the ALEPH-NULL run returns to open-water music", str(audio.get("music_state")) in ["explore", "cantor_drop"])
 	_check("Clearing ALEPH-ONE awards Singularity Drive Mk II+, Aleph skin & Primeite^2", int(game.get("aleph_clears")) >= 1 and int(game.get("singularity_drive_mk")) >= 2 and bool(game.get("has_aleph_skin")) and str(game.get("hull_skin")) == "aleph")
 
 	# 6. Singularity Drive discovered-tier warp (§24 default) + UI check

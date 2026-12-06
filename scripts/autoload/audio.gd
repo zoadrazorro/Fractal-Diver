@@ -75,6 +75,11 @@ var silent_running := false:
 		_apply_music_target()
 
 var music_state := "explore"
+## Open-water states that follow the biome / endgame context (see _ambient_state_for_biome).
+const AMBIENT_STATES := ["explore", "cantor_drop", "seed_boss", "aleph_null"]
+## BiomeDef.id of The Seed arena built by AlephNullRun.build_seed_arena.
+const SEED_ARENA_BIOME := "the_seed"
+var _seed_cleared_this_visit := false
 
 var _music_streams: Dictionary = {}
 var _sfx_streams: Dictionary = {}
@@ -408,9 +413,10 @@ func _has_silent_artifact_modifier() -> bool:
 	return false
 
 
-## Switch music between "explore", "dock", "cantor_drop", "descent", and "silent" with smooth crossfading.
+## Switch music to any track in MUSIC_FILES ("explore", "dock", "cantor_drop", "descent",
+## "seed_boss", "aleph_null") or to "silent", with smooth crossfading. Unknown states go silent.
 func set_music_state(state: String) -> void:
-	if state in ["explore", "dock", "cantor_drop", "descent", "silent"]:
+	if state == "silent" or MUSIC_FILES.has(state):
 		music_state = state
 	else:
 		music_state = "silent"
@@ -461,8 +467,8 @@ func bind_world(world: Node) -> void:
 	_last_pilot_level = maxi(1, int(Game.get("pilot_level")))
 	_pilot_level_ready = true
 	_cached_silent_mod = _has_silent_artifact_modifier()
-	if music_state in ["explore", "cantor_drop"] and Depth.biome != null:
-		set_music_state(_explore_state_for_biome(Depth.biome))
+	if music_state in AMBIENT_STATES and Depth.biome != null:
+		set_music_state(_ambient_state_for_biome(Depth.biome))
 	elif _cached_silent_mod or music_state == "silent":
 		_apply_music_target()
 
@@ -513,20 +519,43 @@ func _connect_safe(obj: Object, sig_name: StringName, cb: Callable) -> void:
 		obj.connect(sig_name, cb)
 
 
-func _explore_state_for_biome(biome_ref: Variant) -> String:
+## The open-water track for where the sub is now. Endgame contexts win over the biome:
+## every stratum of an ALEPH-NULL run plays "aleph_null", and the Seed arena plays
+## "seed_boss" until The Diver Below falls on this visit.
+func _ambient_state_for_biome(biome_ref: Variant) -> String:
 	var biome_id := ""
 	if biome_ref is Object:
 		biome_id = str(biome_ref.get("id"))
 	elif biome_ref is Dictionary:
 		biome_id = str(biome_ref.get("id", ""))
+	if _in_aleph_null_run():
+		return "aleph_null"
+	if biome_id == SEED_ARENA_BIOME and not _seed_cleared_this_visit:
+		return "seed_boss"
 	return "cantor_drop" if biome_id == "cantor_drop" else "explore"
 
 
+func _in_aleph_null_run() -> bool:
+	var art: Variant = Game.get("active_artifact")
+	return art is Dictionary and bool((art as Dictionary).get("is_aleph_null", false))
+
+
+## Called by main when The Diver Below is defeated: drop the boss loop for the rest of
+## this visit to the arena. Leaving the arena re-arms it (the boss respawns on re-entry).
+func on_seed_boss_defeated() -> void:
+	_seed_cleared_this_visit = true
+	if music_state == "seed_boss":
+		set_music_state(_ambient_state_for_biome(Depth.biome))
+
+
 func _on_sublevel_changed(_tier: int, _sublevel: int, biome_ref: Variant) -> void:
+	var biome_id := str(biome_ref.get("id")) if biome_ref is Object else ""
+	if biome_id != SEED_ARENA_BIOME:
+		_seed_cleared_this_visit = false
 	if music_state == "silent":
 		_apply_music_target()
 		return
-	var target := _explore_state_for_biome(biome_ref)
+	var target := _ambient_state_for_biome(biome_ref)
 	if silent_running or _has_silent_artifact_modifier():
 		music_state = target
 		_apply_music_target()
@@ -539,7 +568,7 @@ func _on_tide_turned(_tide: int) -> void:
 	if music_state == "silent":
 		_apply_music_target()
 		return
-	set_music_state(_explore_state_for_biome(Depth.biome))
+	set_music_state(_ambient_state_for_biome(Depth.biome))
 
 
 func _on_expedition_finished(_summary: Dictionary) -> void:
@@ -596,7 +625,7 @@ func _on_pod_undocked() -> void:
 	if music_state == "silent":
 		_apply_music_target()
 		return
-	set_music_state(_explore_state_for_biome(Depth.biome))
+	set_music_state(_ambient_state_for_biome(Depth.biome))
 
 
 func _on_artifact_entered(_artifact: Variant = null) -> void:
