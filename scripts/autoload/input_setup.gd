@@ -28,6 +28,7 @@ func _init() -> void:
 	_action("identify", 0.5, [_key(KEY_U), _button(JOY_BUTTON_Y)])
 	_action("plant_beacon", 0.5, [_key(KEY_B)])
 	_action("codex", 0.5, [_key(KEY_K)])
+	_action("atlas", 0.5, [_key(KEY_M)])
 
 	# Menus and overlays (main menu, dock, fitting, inventory, comms).
 	_action("menu_up", 0.5, [_key(KEY_UP), _key(KEY_W), _button(JOY_BUTTON_DPAD_UP)])

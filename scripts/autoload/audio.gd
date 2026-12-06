@@ -17,6 +17,8 @@ const MUSIC_FILES := {
 	"dock": "res://audio/music/primus_dock.wav",
 	"cantor_drop": "res://audio/music/cantor_drop.wav",
 	"descent": "res://audio/music/descent_rush.wav",
+	"seed_boss": "res://audio/music/seed_boss.wav",
+	"aleph_null": "res://audio/music/aleph_null.wav",
 }
 
 const SFX_FILES := {
@@ -57,6 +59,8 @@ const SFX_FILES := {
 	"lore_chime": "res://audio/sfx/lore_chime.wav",
 	"mastery_ding": "res://audio/sfx/mastery_ding.wav",
 	"mindvirus_alert": "res://audio/sfx/mindvirus_alert.wav",
+	"singularity_warp": "res://audio/sfx/singularity_warp.wav",
+	"overdrive_burst": "res://audio/sfx/overdrive_burst.wav",
 }
 
 const LOOPING_SFX := ["ocean_bed", "turbine_hum", "turbine_boost"]

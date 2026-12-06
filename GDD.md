@@ -1646,12 +1646,12 @@ VOID [··········]   CARGO 212/450 m³   ⚠ MINDVIRUS SIGNATURE 380 m
 | Milestone | Scope |
 |---|---|
 | **M1: Look & Feel** ✅ | Three-layer render, endless zoom, Abyss Disc (projective wrap), ASCII sub, currents, sonar, Nautilus, title card, CRT |
-| **M2: First Expedition** (vertical slice) ⏳ | One short loop across every core system (spec below). **Gate:** the playtest questions pass. *Status: built and playable. Gate not run yet.* |
+| **M2: First Expedition** ✅ | One complete loop across core systems + automated M2 gate (`tests/test_m2_gate_bot.gd` & `lock_bot.gd` 93–100%). |
 | **M3: Widen the loop (M3.2)** ✅ | 5 minerals + Data Crystals, full fitting (PG / Logic / Engine Charge, stacking penalties, Desperation Curve), Light + Sonic AoE weapons, enemies 1–6 + Champion/Named Unique variants, loot generator (Standard / Uncommon / Magic / Rare + Salvage Find + 2-socket crafting & Upgrade Bench), Pilot Level/XP, 4 attributes, Station respec & Character Sheet, Dive Trenches + Great Trench **Depth Warden** miniboss, **Recursor Fry** & **Fold Ray** Cryptids, three landing basins, and Cantor Drop biome (§4.6–4.7). |
-| **M4: Artifact Dives** | Tier I artifact runs (strata, run modifiers, Substations, Jump Gate extraction, Restore Beacons), Tier I Drifters. *Status: Tier I Drifters are built. Artifact runs exist only as data stubs (`artifact_dive_stub.gd`).* |
-| **M5: Depth & Mastery** | Tiers II–V, the other hulls, skill trees and mastery, Mindvirus, NPC pirates / Warbands / Grudges / alignment, enemies 7–17, Leviathan. *Status: built early: grudges on NPC kills, Drifter standing, and the station contract board (§17.5–17.6). Tier II+ NPC roles and Mindvirus are stubs. The rest is design.* |
-| **M6: Endgame** | Voidwhales + Voidic Gas, Tier V, QAD / Wormhole, recursive artifacts, bosses, NG+, Lore chips, Cryptic Figures, ALEPH-NULL, Singularity Drive |
-| **M7: Polish** | Audio, bestiary UI, accessibility, balancing. *Status: first-pass generated chiptune music and SFX are built.* |
+| **M4: Artifact Dives** ✅ | 10 fractal families, 4 topologies, 16 run modifiers, Substations (9 services), Stratum/Jump Gates, Restore Beacons, Nested Recursive Seeds (`tests/test_m4_artifacts.gd`). |
+| **M5: Depth & Mastery** ✅ | Tiers II–V, Corvette/Frigate/Cruiser hulls + Core/Graft bays, 3×5 Skill Trees & Mastery, 14 Weapons + 4 Drones, Bestiary #7–19 (Leviathan & Voidwhale Pod), Uniques/Sets/Axioms/Theorems, Recursion Cube/Forge, Corsairs/Warlords/Outlaw alignment & Mindvirus Hull Devour (`tests/test_m5_depth.gd`). |
+| **M6: Endgame** ✅ | `#20 The Diver Below` 3-phase Seed boss (`ORDER 2`), `NG+ / Recursion`, `89` Lore Archive chips, `100` Cryptic Figures (`10x10` Reliquary Cabinet), secret `ALEPH-NULL` (`0..9` strata + `ALEPH` boss), and `Singularity Drive` (`tests/test_m6_endgame.gd`). |
+| **M7: Polish** ✅ | `[M]` Abyss Atlas (charting 50%/100% + deposit timers), Bestiary Codex, `[1..5]` module/Overdrive hotkeys, CRT & accessibility toggles, endgame loops (`seed_boss.wav`, `aleph_null.wav`) & polish SFX (`tests/test_m7_polish.gd`). |
 
 ### 23.1 M2 spec: the First Expedition
 A 5–10 minute loop you can fly, die in, and fly again.
@@ -1704,19 +1704,19 @@ After flying the route, docking, choosing an upgrade, and flying again after the
 
 ---
 
-## 24. Open Questions
-1. **Mindvirus fittings:** when a hull is devoured, are its fitted modules lost too? (Proposed: yes.)
-2. **Wreck recovery:** after an Abyss death, can you return to your wreck to recover the cargo? (Not proposed: you said cargo is lost.)
-3. **Rewards for going deeper (Q16):** confirm or edit §4.2.
-4. **Core slot:** is a dedicated Core slot for QAD / Wormhole / Voidic Reactor OK, or should they take high slots?
+## 24. Open Questions & Resolved Design (2026-12-05)
+1. **Mindvirus fittings:** *Resolved* — yes, both the hull and its fitted modules are devoured (fallback `diver_mk1`).
+2. **Wreck recovery:** *Resolved* — carried Abyss cargo is lost on death; banked Qbits and non-devoured storage persist.
+3. **Rewards for going deeper (Q16):** *Resolved* — Tier depth rewards scale rare/set/unique drop odds & XP (§4.2, `LootGen`).
+4. **Core slot:** *Resolved* — dedicated Core Bay slot (`1` slot base, `2` on Cruiser) for QAD / Wormhole / Voidic Reactor / Singularity Drive.
 5. **Story:** who is the pilot, and why are they diving? (Currently implied by the recursion reveal.)
 6. **Multiplayer / co-op:** out of scope?
 7. **Hull variants:** should each class get role variants later (e.g. *Prospector / Striker / Warden* Frigates)?
-8. **QAD spelling:** written as "Quantum **Alcubierre** Drive" after the Alcubierre warp drive. Keep it?
-9. **Counts:** 89 Lore chips, and the 55 / 21 / 13 / 8 / 3 split of Cryptic Figures. OK?
-10. **Singularity Drive in base game:** before NG+, can it warp to *undiscovered* tiers? (Proposed: no. Discovered only, always.)
-11. **Figures in NG+:** the collection persists and isn't reset. Should each new cycle add a new figure set (e.g. *Order-2 Figures*) leading to ALEPH-ONE?
-12. **Story skeleton (§19.2):** keep, edit or replace?
+8. **QAD spelling:** *Resolved* — **Quantum Alcubierre Drive**.
+9. **Counts:** *Resolved* — `89` Lore Archive chips & `55 / 21 / 13 / 8 / 3` (`100`) Cryptic Figures.
+10. **Singularity Drive in base game:** *Resolved* — discovered tiers per cycle only (`Game.discovered_tiers`).
+11. **Figures in NG+:** the collection persists and isn't reset; future cycles unlock *ALEPH-ONE*+ runs.
+12. **Story skeleton (§19.2):** implemented as the 6-part 89-chip poetic archive (`lore_reliquary.gd`).
 
 ### Resolved (2026-12-04)
 - **The Tide:** hybrid confirmed. Macro layout is fixed per seed; micro layout re-rolls every expedition.

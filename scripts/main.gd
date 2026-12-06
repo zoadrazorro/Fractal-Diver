@@ -49,6 +49,7 @@ const WorldLawsScript := preload("res://scripts/world/world_laws.gd")
 const ArtifactControllerScript := preload("res://scripts/world/artifact_controller.gd")
 const AlephNullRunScript := preload("res://scripts/world/aleph_null_run.gd")
 const ReliquaryArchiveScreenScript := preload("res://scripts/ui/reliquary_archive_screen.gd")
+const AtlasScreenScript := preload("res://scripts/ui/atlas_screen.gd")
 
 const PIXEL_SHRINK := 4   # 1920x1080 -> 480x270 fractal
 const WARP_SPOOL_S := 10.0
@@ -83,6 +84,7 @@ var dock_screen: Control
 var fitting_screen: Control
 var inventory_screen: Control
 var reliquary_screen: Control
+var atlas_screen: Control
 var agent_mission: Control
 var npc_comms: Control
 var main_menu: Control
@@ -90,6 +92,9 @@ var depth_meter: Label
 var prompt_label: Label
 var warp_spool_t := -1.0
 var _warp_dmg_snap := 0.0
+var _chart_sample_t := 0.0
+var _crt_rect: ColorRect
+var _crt_mat: ShaderMaterial
 var seed_arena: Dictionary = {}
 
 
@@ -301,16 +306,23 @@ func _build_ui() -> void:
 			artifact_ctrl.call("begin_artifact_run", idx, false)
 	)
 	reliquary_screen = ReliquaryArchiveScreenScript.new()
-	var rel_blk: Array[Control] = [dock_screen, fitting_screen, inventory_screen, npc_comms, main_menu]
+	atlas_screen = AtlasScreenScript.new()
+	atlas_screen.set("sub", sub)
+	atlas_screen.set("deposits", deposits)
+	var rel_blk: Array[Control] = [dock_screen, fitting_screen, inventory_screen, atlas_screen, npc_comms, main_menu]
 	reliquary_screen.set("blocked_nodes", rel_blk)
+	var atl_blk: Array[Control] = [dock_screen, fitting_screen, inventory_screen, reliquary_screen, npc_comms, main_menu]
+	atlas_screen.set("blocked_nodes", atl_blk)
 	reliquary_screen.connect("aleph_run_requested", func() -> void:
 		if artifact_ctrl != null and artifact_ctrl.has_method("begin_aleph_null_run"):
-			artifact_ctrl.call("begin_aleph_null_run")
+			var res: Dictionary = artifact_ctrl.call("begin_aleph_null_run")
+			if bool(res.get("ok", false)) and Audio.has_method("set_music_state"):
+				Audio.call("set_music_state", "aleph_null")
 	)
 	reliquary_screen.connect("singularity_tier_warp_requested", _on_singularity_tier_warp)
 	reliquary_screen.connect("singularity_artifact_warp_requested", _on_singularity_artifact_warp)
 	reliquary_screen.connect("ng_plus_requested", _on_ng_plus_requested)
-	var blk: Array[Control] = [dock_screen, fitting_screen, npc_comms, main_menu, reliquary_screen]
+	var blk: Array[Control] = [dock_screen, fitting_screen, npc_comms, main_menu, reliquary_screen, atlas_screen]
 	inventory_screen.set("blocked_nodes", blk)
 	depth_meter.set("main_ref", self)
 	depth_meter.set("artifact_ctrl", artifact_ctrl)
@@ -332,6 +344,7 @@ func _build_ui() -> void:
 	layer.add_child(dock_screen)
 	layer.add_child(fitting_screen)
 	layer.add_child(inventory_screen)
+	layer.add_child(atlas_screen)
 	layer.add_child(reliquary_screen)
 	layer.add_child(npc_comms)
 	layer.add_child(main_menu)
@@ -341,13 +354,31 @@ func _build_crt() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 100
 	add_child(layer)
-	var rect := ColorRect.new()
-	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var m := ShaderMaterial.new()
-	m.shader = CrtShader
-	rect.material = m
-	layer.add_child(rect)
+	_crt_rect = ColorRect.new()
+	_crt_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_crt_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_crt_mat = ShaderMaterial.new()
+	_crt_mat.shader = CrtShader
+	_crt_rect.material = _crt_mat
+	layer.add_child(_crt_rect)
+	if Game.has_signal("accessibility_changed") and not Game.is_connected("accessibility_changed", _apply_accessibility):
+		Game.connect("accessibility_changed", _apply_accessibility)
+	_apply_accessibility()
+
+
+func _apply_accessibility() -> void:
+	if _crt_rect != null:
+		_crt_rect.visible = Game.crt_enabled
+	if _crt_mat != null:
+		var k := clampf(Game.crt_intensity, 0.0, 1.0)
+		_crt_mat.set_shader_parameter("curvature", 0.05 * k)
+		_crt_mat.set_shader_parameter("scanline", 0.20 * k)
+		_crt_mat.set_shader_parameter("aberration", 1.40 * k)
+		_crt_mat.set_shader_parameter("bloom", 0.60 * k)
+		_crt_mat.set_shader_parameter("vignette", 0.40 * k)
+	if prompt_label != null:
+		prompt_label.add_theme_color_override("font_color", Palette.FOAM if Game.high_contrast_hud else Palette.AMBER)
+		prompt_label.add_theme_font_size_override("font_size", roundi(20.0 * Game.font_scale))
 
 
 func _on_slot_started(_slot_idx: int, _is_new: bool) -> void:
@@ -533,6 +564,8 @@ func _check_enter_the_seed() -> void:
 	if the_diver_below != null and not bool(the_diver_below.call("has_active_seed")):
 		var altar_px: Vector2 = (seed_arena.get("altar_pos_m", Vector2.ZERO) as Vector2) * AbyssField.PX_PER_M
 		the_diver_below.call("spawn_seed_boss", altar_px, Depth.current_tier)
+	if Audio.has_method("set_music_state"):
+		Audio.call("set_music_state", "seed_boss")
 
 
 func _on_seed_phase_changed(phase: int, _label: String) -> void:
@@ -576,6 +609,7 @@ func _on_singularity_tier_warp(target_tier: int) -> void:
 	if deposits != null and deposits.has_method("regenerate"):
 		deposits.call("regenerate")
 	Audio.play_cue("jump_gate", 0.02, 0.0)
+	Audio.play_sfx("singularity_warp", 0.03, 0.0)
 	if title_card != null and Depth.biome != null:
 		title_card.call("show_zone", Depth.biome.id)
 
@@ -585,6 +619,7 @@ func _on_singularity_artifact_warp(art_idx: int) -> void:
 		return
 	var res: Dictionary = Game.call("singularity_warp_to_artifact", art_idx)
 	if bool(res.get("ok", false)) and artifact_ctrl != null:
+		Audio.play_sfx("singularity_warp", 0.03, 0.0)
 		artifact_ctrl.call("begin_artifact_run", art_idx, false)
 
 
@@ -621,9 +656,13 @@ func _process(delta: float) -> void:
 	for abyss_prop in [station, habitation_pods, trench_markers, npc_divers]:
 		if abyss_prop != null:
 			abyss_prop.visible = not in_art
-	var modal := Game.docked or (fitting_screen != null and fitting_screen.visible) or (inventory_screen != null and inventory_screen.visible) or (reliquary_screen != null and reliquary_screen.visible) or (npc_comms != null and npc_comms.visible) or (main_menu != null and main_menu.visible)
+	var modal := Game.docked or (fitting_screen != null and fitting_screen.visible) or (inventory_screen != null and inventory_screen.visible) or (atlas_screen != null and atlas_screen.visible) or (reliquary_screen != null and reliquary_screen.visible) or (npc_comms != null and npc_comms.visible) or (main_menu != null and main_menu.visible)
 	if not modal and not in_descent and sub and not bool(phase_lock.get("active")):
 		if not in_art:
+			_chart_sample_t += delta
+			if _chart_sample_t >= 0.35:
+				_chart_sample_t = 0.0
+				Game.record_chart_sample(Depth.current_tier, Depth.current_sublevel, sub.position)
 			var portal: Dictionary = trench_markers.call("nearest_portal", sub.position)
 			if not portal.is_empty():
 				var kind := str(portal.get("kind", ""))
@@ -631,6 +670,14 @@ func _process(delta: float) -> void:
 					descent_mode.call("start_descent", portal, Depth.current_tier, Depth.current_sublevel)
 				elif kind == "up" and Input.is_action_just_pressed("ascend"):
 					_ascend_up_current()
+
+		# In-flight Module Hotkeys [1..5] & Overdrive [Ctrl + 1..5] (GDD §21.1).
+		var ctrl_held := Input.is_key_pressed(KEY_CTRL)
+		for hk in range(1, 6):
+			if Input.is_action_just_pressed(StringName("choice_%d" % hk)):
+				Game.activate_module_hotkey(hk, ctrl_held)
+				if ctrl_held:
+					Audio.play_sfx("overdrive_burst", 0.04, 0.0)
 
 		# Charge Cell quick refill ([C]).
 		if Input.is_action_pressed("use_charge_cell") and int(Game.consumables.get("charge_cell", 0)) > 0:

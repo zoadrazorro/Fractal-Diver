@@ -1308,21 +1308,21 @@ func _draw_singularity_tab(body: Rect2) -> void:
 					Color(Palette.VIOLET_DEEP, 0.85) if is_sel else Color(Palette.NAVY, 0.85), 1.5 if is_sel else 1.0)
 		UiText.draw_scrollbar(self, art_rect, a_s0, arts.size(), art_vis, Palette.AMBER)
 
-	# Right pane top: Hull Skin Selector.
-	var skin_h := 196.0
+	# Right pane top: Hull Skin Selector + Display/Accessibility strip.
+	var skin_h := 160.0
 	var skin_box := Rect2(right_x, body.position.y, right_w, skin_h)
 	draw_rect(skin_box, Color(Palette.NAVY_DEEP, 0.82), true)
 	draw_rect(skin_box, Palette.TEAL, false, 1.3)
 	var rx := right_x + 14.0
 	var rw := right_w - 28.0
 	var cur_skin := _g_str("hull_skin", "default")
-	UiText.draw_fit(self, _font, Vector2(rx, skin_box.position.y + 24.0),
+	UiText.draw_fit(self, _font, Vector2(rx, skin_box.position.y + 22.0),
 			"HULL LIVERY / SKIN SELECTOR  ·  ACTIVE: %s" % cur_skin.to_upper(),
-			rw, 15, Palette.TEAL, 11)
+			rw, 14, Palette.TEAL, 11)
 
 	var btn_gap := 8.0
 	var btn_w := (rw - btn_gap) * 0.5
-	var btn_h := 34.0
+	var btn_h := 28.0
 	for si in HULL_SKIN_SPECS.size():
 		var sp := HULL_SKIN_SPECS[si]
 		var sid := str(sp.id)
@@ -1330,7 +1330,7 @@ func _draw_singularity_tab(body: Rect2) -> void:
 		var is_cur := (cur_skin == sid)
 		var col_i := si % 2
 		var row_i := si / 2
-		var br := Rect2(rx + float(col_i) * (btn_w + btn_gap), skin_box.position.y + 42.0 + float(row_i) * (btn_h + 8.0), btn_w, btn_h)
+		var br := Rect2(rx + float(col_i) * (btn_w + btn_gap), skin_box.position.y + 34.0 + float(row_i) * (btn_h + 6.0), btn_w, btn_h)
 		var lbl := "%s%s" % [str(sp.label), " [ACTIVE]" if is_cur else ("" if unl else " [LOCKED]")]
 		var bcol := Palette.AMBER if is_cur else (Palette.TEAL if unl else Color(Palette.FOAM, 0.35))
 		var sid_ref := sid
@@ -1343,11 +1343,55 @@ func _draw_singularity_tab(body: Rect2) -> void:
 		if str(sp.id) == cur_skin:
 			cur_desc = str(sp.desc)
 			break
-	UiText.draw_wrapped(self, _font, Vector2(rx, skin_box.position.y + 142.0),
-			cur_desc, rw, 12, Color(Palette.FOAM, 0.78), 16.0, 2)
+	UiText.draw_wrapped(self, _font, Vector2(rx, skin_box.position.y + 112.0),
+			cur_desc, rw, 11, Color(Palette.FOAM, 0.78), 15.0, 2)
+
+	# Display & Accessibility Strip (M7).
+	var acc_top := skin_box.end.y + 10.0
+	var acc_box := Rect2(right_x, acc_top, right_w, 58.0)
+	draw_rect(acc_box, Color(Palette.NAVY_DEEP, 0.82), true)
+	draw_rect(acc_box, Color(Palette.TEAL, 0.7), false, 1.1)
+	UiText.draw_fit(self, _font, Vector2(rx, acc_top + 17.0),
+			"DISPLAY & ACCESSIBILITY SETTINGS", rw, 12, Palette.TEAL, 10)
+	var crt_on := _g_bool("crt_enabled", true)
+	var shake_on := _g_bool("screen_shake_enabled", true)
+	var hc_on := _g_bool("high_contrast_hud", false)
+	var g_node := _game()
+	var crt_int := float(g_node.get("crt_intensity")) if g_node != null and g_node.get("crt_intensity") != null else 1.0
+	var acc_w := (rw - 18.0) / 4.0
+	_add_button(Rect2(rx, acc_top + 24.0, acc_w, 26.0), "CRT: %s" % ("ON" if crt_on else "OFF"),
+			Palette.TEAL if crt_on else Palette.AMBER, func() -> void:
+				var gn := _game()
+				if gn != null and gn.has_method("set_accessibility"):
+					gn.call("set_accessibility", "crt_enabled", not _g_bool("crt_enabled", true))
+					_flash = "CRT Post-Pass: %s" % ("ON" if _g_bool("crt_enabled", true) else "OFF")
+	)
+	_add_button(Rect2(rx + (acc_w + 6.0), acc_top + 24.0, acc_w, 26.0), "CRT %d%%" % roundi(crt_int * 100.0),
+			Palette.FOAM, func() -> void:
+				var gn := _game()
+				if gn != null and gn.has_method("set_accessibility"):
+					var cur_i := float(gn.get("crt_intensity")) if gn.get("crt_intensity") != null else 1.0
+					var nxt_i := 0.5 if cur_i > 0.75 else (0.0 if cur_i > 0.2 else 1.0)
+					gn.call("set_accessibility", "crt_intensity", nxt_i)
+					_flash = "CRT Intensity: %d%%" % roundi(nxt_i * 100.0)
+	)
+	_add_button(Rect2(rx + (acc_w + 6.0) * 2.0, acc_top + 24.0, acc_w, 26.0), "SHAKE: %s" % ("ON" if shake_on else "OFF"),
+			Palette.TEAL if shake_on else Palette.AMBER, func() -> void:
+				var gn := _game()
+				if gn != null and gn.has_method("set_accessibility"):
+					gn.call("set_accessibility", "screen_shake_enabled", not _g_bool("screen_shake_enabled", true))
+					_flash = "Screen Shake: %s" % ("ON" if _g_bool("screen_shake_enabled", true) else "OFF")
+	)
+	_add_button(Rect2(rx + (acc_w + 6.0) * 3.0, acc_top + 24.0, acc_w, 26.0), "HI-CON: %s" % ("ON" if hc_on else "OFF"),
+			Palette.AMBER if hc_on else Palette.FOAM, func() -> void:
+				var gn := _game()
+				if gn != null and gn.has_method("set_accessibility"):
+					gn.call("set_accessibility", "high_contrast_hud", not _g_bool("high_contrast_hud", false))
+					_flash = "High Contrast HUD: %s" % ("ON" if _g_bool("high_contrast_hud", false) else "OFF")
+	)
 
 	# Right pane bottom: Cycle / NG+ Recursion Panel.
-	var ng_top := skin_box.end.y + 16.0
+	var ng_top := acc_box.end.y + 10.0
 	var ng_box := Rect2(right_x, ng_top, right_w, body.end.y - ng_top)
 	var seed_done := _g_bool("seed_defeated", false)
 	draw_rect(ng_box, Color(Palette.VIOLET_DEEP if seed_done else Palette.NAVY_DEEP, 0.86), true)

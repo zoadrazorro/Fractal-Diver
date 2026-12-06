@@ -514,6 +514,258 @@ def build_descent_rush() -> list[float]:
 	return sl.normalize_peak(mixed, max_peak=0.84)
 
 
+def build_seed_boss() -> list[float]:
+	"""8 bars of 5/4 @ 150 BPM (exact 16.0 s = 352800 samples). Tense recursive D Phrygian boss loop for #20 The Diver Below."""
+	bpm = 150.0
+	spb = SR * 60.0 / bpm  # 8820.0 exact (16th = 2205.0 exact)
+	beats_per_bar = 5.0
+	total_beats = 8 * beats_per_bar  # 40 beats
+	total_samples = int(round(total_beats * spb))  # 352800
+
+	def beat_sample(b: float) -> int:
+		return int(round(b * spb))
+
+	bass_buf = sl.make_silence(total_samples)
+	pad_buf = sl.make_silence(total_samples)
+	arp_buf = sl.make_silence(total_samples)
+	lead_buf = sl.make_silence(total_samples)
+	perc_buf = sl.make_silence(total_samples)
+
+	# D Phrygian / D harmonic-minor tension progression in 5/4 (3+2 / 2+3 recursive pulse)
+	chords = [
+		("D2",  ["D3",  "A3",  "Eb4", "F4"]),
+		("Eb2", ["Eb3", "Bb3", "F4",  "G4"]),
+		("C2",  ["C3",  "G3",  "Eb4", "Bb4"]),
+		("A1",  ["A2",  "E3",  "C#4", "G4"]),
+		("D2",  ["D3",  "F3",  "A3",  "Eb4"]),
+		("Bb1", ["Bb2", "F3",  "D4",  "A4"]),
+		("G1",  ["G2",  "D3",  "Bb3", "F4"]),
+		("A1",  ["A2",  "Eb3", "C#4", "G4"]),
+	]
+
+	# Recursive 3-note cell shifting across 20 sixteenth-notes per 5/4 bar (polyrhythmic 3-over-5)
+	rec_motif = [0, 2, 1, 3, 2, 0]
+
+	for bar, (bass_root, arp_tones) in enumerate(chords):
+		b0 = bar * beats_per_bar
+		root_hz = sl.note_to_hz(bass_root)
+		b2_hz = root_hz * (2.0 ** (1.0 / 12.0))
+		fifth_hz = root_hz * 1.5
+		oct_hz = root_hz * 2.0
+
+		# Driving 5/4 (3+2) 4-bit triangle sub-bass ostinato
+		bass_steps = [
+			(0.00, root_hz,  0.46, 1.00),
+			(0.50, oct_hz,   0.42, 0.80),
+			(1.00, root_hz,  0.46, 0.88),
+			(1.50, fifth_hz, 0.44, 0.84),
+			(2.00, b2_hz if bar % 2 == 1 else oct_hz, 0.44, 0.82),
+			(2.50, root_hz,  0.46, 0.92),
+			(3.00, root_hz,  0.46, 0.96),
+			(3.50, oct_hz,   0.42, 0.82),
+			(4.00, fifth_hz, 0.44, 0.86),
+			(4.50, b2_hz if bar in (3, 7) else oct_hz, 0.44, 0.90),
+		]
+		for off, hz, dur_b, gain in bass_steps:
+			n = int(round(dur_b * spb))
+			w = sl.triangle_4bit(hz, n)
+			e = sl.adsr(n, attack_s=0.002, decay_s=0.06, sustain=0.68, release_s=0.03)
+			sl.place_note(bass_buf, sl.apply_env(w, e), beat_sample(b0 + off), gain=gain, loop=True)
+
+		# Ominous low-mid pressure drone (root + b2 / 5th)
+		n_pad = int(round(4.85 * spb))
+		pe = sl.adsr(n_pad, attack_s=0.14, decay_s=0.40, sustain=0.58, release_s=0.35)
+		for idx_p, p_note in enumerate(arp_tones[:2]):
+			pw = sl.pulse_osc(sl.note_to_hz(p_note), n_pad, duty=0.50 if idx_p == 0 else 0.25)
+			sl.place_note(pad_buf, sl.apply_env(pw, pe), beat_sample(b0), gain=0.16, loop=True)
+
+		# Polyrhythmic 3-over-5 recursive 16th arpeggio across 20 sixteenths per bar
+		for s in range(20):
+			t_idx = rec_motif[(s + bar * 2) % len(rec_motif)]
+			hz = sl.note_to_hz(arp_tones[t_idx]) * (2.0 if (s % 3 == 0 and s % 4 != 0) else 1.0)
+			n = int(round(0.20 * spb))
+			accent = (s % 3 == 0) or (s in (0, 12))
+			w = sl.pulse_osc(hz, n, duty=0.25 if accent else 0.125)
+			e = sl.adsr(n, attack_s=0.002, decay_s=0.045, sustain=0.18, release_s=0.025)
+			sl.place_note(arp_buf, sl.apply_env(w, e), beat_sample(b0 + s * 0.25), gain=0.34 if accent else 0.21, loop=True)
+			if s % 6 == 0:
+				bell = sl.fm_bell(hz * 2.0, 1.5, 1.8, n, mod_decay=6.5)
+				be = sl.adsr(n, attack_s=0.001, decay_s=0.06, sustain=0.0, release_s=0.03)
+				sl.place_note(arp_buf, sl.apply_env(bell, be), beat_sample(b0 + s * 0.25), gain=0.18, loop=True)
+
+	# Urgent D Phrygian boss lead melody in 5/4
+	melody = [
+		(0.0,  "D5",  0.75), (0.75, "Eb5", 0.75), (1.50, "F5",  0.75), (2.25, "A5",  0.75), (3.00, "G5",  1.00), (4.00, "Eb5", 0.75),
+		(5.0,  "Eb5", 0.75), (5.75, "F5",  0.75), (6.50, "G5",  0.75), (7.25, "Bb5", 0.75), (8.00, "A5",  1.00), (9.00, "F5",  0.75),
+		(10.0, "G5",  0.75), (10.75, "Eb5", 0.75), (11.50, "C5", 0.75), (12.25, "D5", 0.75), (13.00, "Eb5", 1.00), (14.00, "G5", 0.75),
+		(15.0, "A5",  1.25), (16.25, "G5",  0.50), (16.75, "E5", 0.75), (17.50, "C#5", 1.00), (18.50, "E5", 0.75), (19.25, "G5", 0.50),
+		(20.0, "D6",  0.75), (20.75, "Eb6", 0.75), (21.50, "D6", 0.75), (22.25, "Bb5", 0.75), (23.00, "A5", 1.00), (24.00, "F5", 0.75),
+		(25.0, "Bb5", 0.75), (25.75, "A5",  0.75), (26.50, "G5", 0.75), (27.25, "F5",  0.75), (28.00, "D5", 1.00), (29.00, "Bb4", 0.75),
+		(30.0, "G5",  0.75), (30.75, "Bb5", 0.75), (31.50, "D6", 0.75), (32.25, "Eb6", 0.75), (33.00, "D6", 1.00), (34.00, "Bb5", 0.75),
+		(35.0, "A5",  0.75), (35.75, "G5",  0.75), (36.50, "Eb5", 0.75), (37.25, "C#5", 1.00), (38.25, "E5", 0.75), (39.00, "A5", 0.75),
+	]
+	for b_start, n_name, b_dur in melody:
+		base_hz = sl.note_to_hz(n_name)
+		n = int(round(b_dur * spb))
+		w = sl.pulse_osc(
+			lambda _i, t, f=base_hz: f * (1.0 + (0.006 if t > 0.08 else 0.0) * math.sin(2.0 * math.pi * 6.4 * t)),
+			n,
+			duty=0.25,
+		)
+		e = sl.adsr(n, attack_s=0.004, decay_s=0.09, sustain=0.66, release_s=0.06)
+		sl.place_note(lead_buf, sl.apply_env(w, e), beat_sample(b_start), gain=0.46, loop=True)
+
+	arp_buf = sl.echo_delay(arp_buf, int(round(0.75 * spb)), feedback=0.24, wet=0.20, loop=True)
+	lead_buf = sl.echo_delay(lead_buf, int(round(0.50 * spb)), feedback=0.24, wet=0.22, loop=True)
+
+	# Asymmetric 5/4 boss percussion (3+2 heavy impact + recursive 3-against-5 rim ticks)
+	kick = _kick_sub(dur_s=0.13, f_start=158.0, f_end=42.0)
+	snare = _snare_brush(dur_s=0.11)
+	hat_c = _shimmer_hat(0.032, 11800.0, 3100.0)
+	hat_o = _shimmer_hat(0.065, 13200.0, 3600.0)
+
+	for bar in range(8):
+		b0 = bar * beats_per_bar
+		for kb in (0.0, 1.5, 3.0, 4.25):
+			sl.place_note(perc_buf, kick, beat_sample(b0 + kb), gain=0.86 if kb in (0.0, 3.0) else 0.64, loop=True)
+		for sb in (1.0, 2.25, 3.5):
+			sl.place_note(perc_buf, snare, beat_sample(b0 + sb), gain=0.58 if sb == 3.5 else 0.48, loop=True)
+		if bar in (3, 7):
+			sl.place_note(perc_buf, snare, beat_sample(b0 + 4.50), gain=0.52, loop=True)
+			sl.place_note(perc_buf, snare, beat_sample(b0 + 4.75), gain=0.62, loop=True)
+		for s in range(20):
+			hat = hat_o if (s % 3 == 0) else hat_c
+			g = 0.24 if (s % 3 == 0) else 0.13
+			sl.place_note(perc_buf, hat, beat_sample(b0 + s * 0.25), gain=g, loop=True)
+
+	bass_f = sl.lpf(bass_buf, 760.0, loop=True)
+	pad_f = sl.lpf(pad_buf, 880.0, loop=True)
+	arp_f = sl.lpf(arp_buf, 2400.0, loop=True)
+	lead_f = sl.lpf(lead_buf, 2650.0, loop=True)
+	perc_f = sl.lpf(perc_buf, 3100.0, loop=True)
+
+	mixed = sl.mix_tracks(
+		[(bass_f, 0.88), (pad_f, 0.45), (arp_f, 0.68), (lead_f, 0.82), (perc_f, 0.74)],
+		target_len=total_samples,
+		loop=True,
+	)
+	mixed = sl.hpf_dc(sl.lpf(mixed, 3700.0, loop=True), 22.0, loop=True)
+	return sl.normalize_peak(mixed, max_peak=0.84)
+
+
+def build_aleph_null() -> list[float]:
+	"""8 bars @ 90 BPM (exact 21.333 s = 470400 samples). Dark crystalline Metafractal chamber loop for ALEPH-NULL / Deep Ruins."""
+	bpm = 90.0
+	spb = SR * 60.0 / bpm  # 14700.0 exact (16th = 3675 exact, triplet = 4900 exact)
+	total_beats = 32  # 8 bars * 4 beats
+	total_samples = int(round(total_beats * spb))  # 470400
+
+	def beat_sample(b: float) -> int:
+		return int(round(b * spb))
+
+	bass_buf = sl.make_silence(total_samples)
+	pad_buf = sl.make_silence(total_samples)
+	crystal_buf = sl.make_silence(total_samples)
+	lead_buf = sl.make_silence(total_samples)
+	perc_buf = sl.make_silence(total_samples)
+
+	# Ancient dark crystalline C# minor / Lydian-diminished Metafractal harmony
+	chords = [
+		("C#1", ["C#3", "G#3", "D#4", "E4",  "B4"]),
+		("A1",  ["A2",  "E3",  "B3",  "D#4", "G#4"]),
+		("F#1", ["F#2", "C#3", "G#3", "A3",  "E4"]),
+		("G#1", ["G#2", "D#3", "A3",  "C#4", "F#4"]),
+		("C#1", ["C#3", "G#3", "E4",  "F#4", "B4"]),
+		("D1",  ["D3",  "A3",  "E4",  "F#4", "C#5"]),
+		("B1",  ["B2",  "F#3", "C#4", "D#4", "G#4"]),
+		("G#1", ["G#2", "D#3", "B3",  "C#4", "G4"]),
+	]
+
+	for bar, (bass_root, tones) in enumerate(chords):
+		b0 = bar * 4.0
+		root_hz = sl.note_to_hz(bass_root)
+		fifth_hz = root_hz * 1.5
+
+		# Deep monolithic sub-bass swell
+		for off, hz, dur_b, gain in [(0.0, root_hz, 2.3, 0.96), (2.5, fifth_hz if bar % 2 == 1 else root_hz, 1.4, 0.78)]:
+			n = int(round(dur_b * spb))
+			w = sl.triangle_4bit(hz, n)
+			e = sl.adsr(n, attack_s=0.05, decay_s=0.35, sustain=0.68, release_s=0.35)
+			sl.place_note(bass_buf, sl.apply_env(w, e), beat_sample(b0 + off), gain=gain, loop=True)
+
+		# Dark vaulted stone-chamber drone pad (50% pulse + pure sine overtone)
+		n_pad = int(round(4.15 * spb))
+		pe = sl.adsr(n_pad, attack_s=0.45, decay_s=0.60, sustain=0.58, release_s=0.70)
+		for idx_p, p_note in enumerate(tones[:3]):
+			hz = sl.note_to_hz(p_note)
+			pw = sl.pulse_osc(hz, n_pad, duty=0.50 if idx_p == 0 else 0.25)
+			sw = sl.sine_osc(hz * 2.0, n_pad)
+			blend = [0.68 * pw[i] + 0.32 * sw[i] for i in range(n_pad)]
+			sl.place_note(pad_buf, sl.apply_env(blend, pe), beat_sample(b0), gain=0.16, loop=True)
+
+		# Crystalline Metafractal bell lattice in sextuplet fractal steps
+		crystal_steps = [0, 2, 3, 5, 6, 8, 10, 12, 15, 18, 20, 22]
+		for idx_c, step in enumerate(crystal_steps):
+			t_name = tones[(idx_c + bar) % len(tones)]
+			hz = sl.note_to_hz(t_name) * (2.0 if idx_c % 3 == 1 else 1.0)
+			n = int(round(0.45 * spb))
+			ratio = 2.41 if idx_c % 4 == 2 else 2.0
+			bell = sl.fm_bell(hz, ratio, 1.6, n, mod_decay=4.8)
+			p = sl.pulse_osc(hz, n, duty=0.125)
+			e = sl.adsr(n, attack_s=0.003, decay_s=0.16, sustain=0.10, release_s=0.14)
+			sig = [(0.74 * bell[i] + 0.26 * p[i]) * e[i] for i in range(n)]
+			sl.place_note(crystal_buf, sig, beat_sample(b0 + step / 6.0), gain=0.28 if idx_c % 3 == 0 else 0.19, loop=True)
+
+		# Distant ruin heartbeat + sparse crystal dust ticks
+		kick = _kick_sub(dur_s=0.22, f_start=92.0, f_end=34.0)
+		sl.place_note(perc_buf, kick, beat_sample(b0 + 0.0), gain=0.72, loop=True)
+		sl.place_note(perc_buf, kick, beat_sample(b0 + 2.5), gain=0.50, loop=True)
+		for dust_step in (0.5, 1.3333, 2.0, 3.3333):
+			tick = _shimmer_hat(0.036, 9400.0, 2100.0)
+			sl.place_note(perc_buf, tick, beat_sample(b0 + dust_step), gain=0.12, loop=True)
+
+	# Solemn ancient Metafractal lead motif
+	melody = [
+		(0.0,  "G#4", 1.50), (1.5,  "D#5", 1.00), (2.5,  "E5",  1.25),
+		(4.0,  "D#5", 1.50), (5.5,  "B4",  1.00), (6.5,  "G#4", 1.25),
+		(8.0,  "A4",  1.50), (9.5,  "C#5", 1.00), (10.5, "E5",  1.25),
+		(12.0, "D#5", 1.75), (14.0, "C#5", 0.75), (14.75, "B4", 0.75),
+		(16.0, "E5",  1.50), (17.5, "F#5", 1.00), (18.5, "B5",  1.25),
+		(20.0, "A5",  1.50), (21.5, "F#5", 1.00), (22.5, "E5",  1.25),
+		(24.0, "D#5", 1.50), (25.5, "C#5", 1.00), (26.5, "G#4", 1.25),
+		(28.0, "B4",  1.50), (29.5, "G4",  1.00), (30.5, "G#4", 1.25),
+	]
+	for b_start, n_name, b_dur in melody:
+		base_hz = sl.note_to_hz(n_name)
+		n = int(round(b_dur * spb))
+		w = sl.pulse_osc(
+			lambda _i, t, f=base_hz: f * (1.0 + (0.0035 if t > 0.20 else 0.0) * math.sin(2.0 * math.pi * 4.2 * t)),
+			n,
+			duty=0.125,
+		)
+		b = sl.fm_bell(base_hz, 2.0, 1.1, n, mod_decay=2.8)
+		e = sl.adsr(n, attack_s=0.025, decay_s=0.25, sustain=0.45, release_s=0.24)
+		sig = [(0.55 * w[i] + 0.45 * b[i]) * e[i] for i in range(n)]
+		sl.place_note(lead_buf, sig, beat_sample(b_start), gain=0.42, loop=True)
+
+	crystal_buf = sl.echo_delay(crystal_buf, int(round((2.0 / 3.0) * spb)), feedback=0.34, wet=0.32, loop=True)
+	lead_buf = sl.echo_delay(lead_buf, int(round(0.75 * spb)), feedback=0.30, wet=0.28, loop=True)
+
+	bass_f = sl.lpf(bass_buf, 380.0, loop=True)
+	pad_f = sl.lpf(pad_buf, 740.0, loop=True)
+	crystal_f = sl.lpf(crystal_buf, 2600.0, loop=True)
+	lead_f = sl.lpf(lead_buf, 2200.0, loop=True)
+	perc_f = sl.lpf(perc_buf, 1800.0, loop=True)
+
+	mixed = sl.mix_tracks(
+		[(bass_f, 0.88), (pad_f, 0.56), (crystal_f, 0.72), (lead_f, 0.76), (perc_f, 0.54)],
+		target_len=total_samples,
+		loop=True,
+	)
+	mixed = sl.hpf_dc(sl.lpf(mixed, 3200.0, loop=True), 20.0, loop=True)
+	return sl.normalize_peak(mixed, max_peak=0.80)
+
+
 # ── Pixel SFX (22050 Hz, 16-bit mono, bitcrushed retro underwater aesthetic) ───
 
 def sfx_sonar_ping() -> list[float]:
@@ -1268,6 +1520,79 @@ def sfx_mindvirus_alert() -> list[float]:
 	return sl.normalize_peak(sl.hpf_dc(sl.lpf(crushed, 3400.0), 32.0), 0.86)
 
 
+def sfx_singularity_warp() -> list[float]:
+	"""Ascending phase-shift harmonic sweep for Singularity Warp / deep fold transition."""
+	n = int(round(0.90 * SR))
+	buf = sl.make_silence(n)
+	tau = 2.0 * math.pi
+
+	# Dual phase-shifted harmonic sweep rising cleanly across 2.5 octaves
+	sweep_a = sl.sine_osc(lambda _i, t: 130.0 * (2.0 ** (2.6 * min(1.0, t / 0.84))), n)
+	sweep_b = sl.fm_bell(
+		lambda _i, t: 260.0 * (2.0 ** (2.5 * min(1.0, t / 0.84))) * (1.0 + 0.025 * math.sin(tau * 11.0 * t)),
+		1.5,
+		2.2,
+		n,
+		mod_decay=1.8,
+	)
+	es = sl.adsr(n, attack_s=0.02, decay_s=0.35, sustain=0.45, release_s=0.28)
+	sl.place_note(buf, [(0.42 * sweep_a[i] + 0.48 * sweep_b[i]) * es[i] for i in range(n)], 0, gain=0.65)
+
+	# Ascending phase-locked crystalline harmonic ladder
+	ladder = [
+		("D4", 0.00, 0.22), ("A4", 0.06, 0.22), ("E5", 0.12, 0.24),
+		("B5", 0.18, 0.26), ("F#6", 0.24, 0.30), ("D6", 0.32, 0.50),
+	]
+	for name, start_s, dur_s in ladder:
+		ln = int(round(dur_s * SR))
+		hz = sl.note_to_hz(name)
+		p = sl.pulse_osc(hz, ln, duty=0.125)
+		b = sl.fm_bell(hz, 2.0, 1.6, ln, mod_decay=3.6)
+		e = sl.adsr(ln, attack_s=0.004, decay_s=dur_s * 0.45, sustain=0.25, release_s=dur_s * 0.38)
+		sl.place_note(buf, [(0.44 * p[i] + 0.56 * b[i]) * e[i] for i in range(ln)], int(round(start_s * SR)), gain=0.42)
+
+	# Upward slipstream noise shimmer
+	shimmer = sl.lfsr_noise(n, rate_hz=lambda _i, t: 2000.0 + 8200.0 * min(1.0, t / 0.78), mode_short=False, seed=0x9A4D)
+	eh = sl.adsr(n, attack_s=0.04, decay_s=0.32, sustain=0.18, release_s=0.30)
+	sl.place_note(buf, sl.lpf(sl.apply_env(shimmer, eh), 3200.0), 0, gain=0.20)
+
+	wet = sl.echo_delay(buf, int(round(0.085 * SR)), feedback=0.28, wet=0.28, loop=False)
+	crushed = sl.bitcrush(wet, hold_samples=2, bits=8)
+	return sl.normalize_peak(sl.hpf_dc(sl.lpf(crushed, 3800.0), 28.0), 0.86)
+
+
+def sfx_overdrive_burst() -> list[float]:
+	"""Punchy thermal/reactor capacitor surge for Overdrive Burst."""
+	n = int(round(0.62 * SR))
+	tau = 2.0 * math.pi
+
+	# Immediate capacitor discharge sub-punch + surging reactor core tone
+	punch = sl.triangle_4bit(lambda _i, t: 48.0 + 190.0 * math.exp(-20.0 * t), n)
+	ep = sl.adsr(n, attack_s=0.001, decay_s=0.14, sustain=0.08, release_s=0.12)
+
+	surge = sl.pulse_osc(
+		lambda _i, t: (105.0 + 360.0 * (1.0 - math.exp(-5.5 * t))) * (1.0 + 0.04 * math.sin(tau * 32.0 * t)),
+		n,
+		duty=0.25,
+	)
+	crunch = sl.fm_bell(lambda _i, t: 165.0 + 290.0 * min(1.0, t / 0.35), 1.5, 3.6, n, mod_decay=3.2)
+	es = sl.adsr(n, attack_s=0.004, decay_s=0.24, sustain=0.32, release_s=0.22)
+
+	plasma = sl.lfsr_noise(n, rate_hz=lambda _i, t: 9400.0 * math.exp(-3.4 * t) + 1400.0, mode_short=True, seed=0xC0DE)
+	epl = sl.adsr(n, attack_s=0.002, decay_s=0.18, sustain=0.12, release_s=0.16)
+
+	mix = [
+		0.72 * punch[i] * ep[i]
+		+ 0.48 * surge[i] * es[i]
+		+ 0.44 * crunch[i] * es[i]
+		+ 0.36 * plasma[i] * epl[i]
+		for i in range(n)
+	]
+	wet = sl.echo_delay(mix, int(round(0.065 * SR)), feedback=0.22, wet=0.20, loop=False)
+	crushed = sl.bitcrush(wet, hold_samples=2, bits=7)
+	return sl.normalize_peak(sl.hpf_dc(sl.lpf(crushed, 3300.0), 26.0), 0.87)
+
+
 def main() -> int:
 	root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 	music_dir = os.path.join(root, "audio", "music")
@@ -1278,6 +1603,8 @@ def main() -> int:
 		("primus_dock.wav", build_primus_dock),
 		("cantor_drop.wav", build_cantor_drop),
 		("descent_rush.wav", build_descent_rush),
+		("seed_boss.wav", build_seed_boss),
+		("aleph_null.wav", build_aleph_null),
 	]
 	sfx_specs = [
 		("sonar_ping.wav", sfx_sonar_ping),
@@ -1317,6 +1644,8 @@ def main() -> int:
 		("lore_chime.wav", sfx_lore_chime),
 		("mastery_ding.wav", sfx_mastery_ding),
 		("mindvirus_alert.wav", sfx_mindvirus_alert),
+		("singularity_warp.wav", sfx_singularity_warp),
+		("overdrive_burst.wav", sfx_overdrive_burst),
 	]
 
 	print("=== Fractal Diver Audio Verification Report ===")

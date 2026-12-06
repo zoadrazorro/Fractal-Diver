@@ -23,6 +23,9 @@ signal figure_collected(fig_id: String, count: int)
 signal lore_unlocked(lore_id: String, count: int)
 signal ng_plus_started(ng_cycle: int)
 signal singularity_warped(dest_type: String, target: Variant)
+signal accessibility_changed
+signal chart_milestone_unlocked(tier: int, pct: int)
+signal module_hotkey_activated(slot_num: int, overdrive: bool, info: Dictionary)
 
 const WorldLawsScript := preload("res://scripts/world/world_laws.gd")
 const BiomeDefScript := preload("res://scripts/world/biome_def.gd")
@@ -139,6 +142,14 @@ var bestiary_riddle_flags: Dictionary = {}
 var singularity_spool_remaining_s: float = 0.0
 var singularity_cd_remaining_s: float = 0.0
 var pending_tier_warp: int = 0
+var charted_sectors: Dictionary = {}
+var chart_rewards_claimed: Dictionary = {}
+var crt_enabled: bool = true
+var crt_intensity: float = 1.0
+var screen_shake_enabled: bool = true
+var high_contrast_hud: bool = false
+var font_scale: float = 1.0
+var overdrive_slots: Dictionary = {}
 
 var world_tier: int:
 	get:
@@ -1294,6 +1305,13 @@ func save_slot(slot_idx: int = -1) -> bool:
 		"singularity_cd_remaining_s": singularity_cd_remaining_s,
 		"faction_standing": faction_standing,
 		"wanted_bounty": wanted_bounty,
+		"charted_sectors": charted_sectors.duplicate(true),
+		"chart_rewards_claimed": chart_rewards_claimed.duplicate(true),
+		"crt_enabled": crt_enabled,
+		"crt_intensity": crt_intensity,
+		"screen_shake_enabled": screen_shake_enabled,
+		"high_contrast_hud": high_contrast_hud,
+		"font_scale": font_scale,
 	}
 	var path := _slot_path(s)
 	var tmp_path := path + ".tmp"
@@ -1451,6 +1469,13 @@ func load_slot(slot_idx: int) -> bool:
 				faction_standing[fk] = clampi(int((fs_raw as Dictionary).get(fk, 0)), -100, 100)
 	faction_standing["drifters"] = drifter_standing
 	wanted_bounty = maxi(0, int(d.get("wanted_bounty", 0)))
+	charted_sectors = (d.get("charted_sectors", {}) as Dictionary).duplicate(true) if d.get("charted_sectors") is Dictionary else {}
+	chart_rewards_claimed = (d.get("chart_rewards_claimed", {}) as Dictionary).duplicate(true) if d.get("chart_rewards_claimed") is Dictionary else {}
+	crt_enabled = bool(d.get("crt_enabled", true))
+	crt_intensity = clampf(float(d.get("crt_intensity", 1.0)), 0.0, 1.0)
+	screen_shake_enabled = bool(d.get("screen_shake_enabled", true))
+	high_contrast_hud = bool(d.get("high_contrast_hud", false))
+	font_scale = clampf(float(d.get("font_scale", 1.0)), 0.85, 1.35)
 	docked = false
 	dock_kind = "station"
 	docked_pod = {}
@@ -1928,6 +1953,118 @@ func singularity_warp_to_artifact(art_idx: int) -> Dictionary:
 		"cooldown_s": singularity_cd_remaining_s,
 		"fuel_cost": 0,
 	}
+
+
+# ── M7 Abyss Charting (50%/100%), Accessibility & Module Hotkeys ─────────────
+
+const CHART_ANGULAR_BINS := 12
+const CHART_RADIAL_BINS := 4
+const CHART_TOTAL_PER_DISC := CHART_ANGULAR_BINS * CHART_RADIAL_BINS
+
+
+func record_chart_sample(tier_i: int, sub_i: int, world_pos: Vector2) -> Dictionary:
+	if in_artifact() or tier_i < 1:
+		return {"pct": tier_chart_pct(tier_i), "milestone": 0}
+	var disc_key := "%d_%d" % [tier_i, sub_i]
+	if not charted_sectors.has(disc_key) or not (charted_sectors[disc_key] is Dictionary):
+		charted_sectors[disc_key] = {}
+	var disc_map := charted_sectors[disc_key] as Dictionary
+	var dist_m := world_pos.length() / PX
+	var r_bin := clampi(int(floor(dist_m / (AbyssField.MAP_RADIUS_M / float(CHART_RADIAL_BINS)))), 0, CHART_RADIAL_BINS - 1)
+	var ang := fposmod(world_pos.angle(), TAU)
+	var a_bin := clampi(int(floor(ang / (TAU / float(CHART_ANGULAR_BINS)))), 0, CHART_ANGULAR_BINS - 1)
+	var cell_key := "%d,%d" % [a_bin, r_bin]
+	# Sonar paint covers current cell + immediate angular neighbor for natural sweep feel.
+	var prev_a := wrapi(a_bin - 1, 0, CHART_ANGULAR_BINS)
+	var next_a := wrapi(a_bin + 1, 0, CHART_ANGULAR_BINS)
+	disc_map[cell_key] = true
+	disc_map["%d,%d" % [prev_a, r_bin]] = true
+	disc_map["%d,%d" % [next_a, r_bin]] = true
+
+	var pct := tier_chart_pct(tier_i)
+	var milestone := 0
+	var k50 := "t%d_50" % tier_i
+	if pct >= 50.0 and not bool(chart_rewards_claimed.get(k50, false)):
+		chart_rewards_claimed[k50] = true
+		milestone = 50
+		var bp_pool := ["plasma_lance", "julia_projector", "sonic_emitter", "pulse_laser", "qad_drive", "wormhole_gen", "neural_firewall"]
+		for bp in bp_pool:
+			if not (bp in bound_blueprints):
+				bound_blueprints.append(bp)
+				blueprint_bound.emit(bp)
+				break
+		chart_milestone_unlocked.emit(tier_i, 50)
+	var k100 := "t%d_100" % tier_i
+	if pct >= 100.0 and not bool(chart_rewards_claimed.get(k100, false)):
+		chart_rewards_claimed[k100] = true
+		milestone = 100
+		var reward := LootGenScript.roll_module(mini(5, tier_i + 1), "rare", true, int(world_seed) + tier_i * 71)
+		grant_module_item(reward)
+		chart_milestone_unlocked.emit(tier_i, 100)
+	return {"pct": pct, "milestone": milestone}
+
+
+func tier_chart_pct(tier_i: int) -> float:
+	var n_sub := WorldLawsScript.sublevel_count(maxi(1, tier_i))
+	var total := n_sub * CHART_TOTAL_PER_DISC
+	if total <= 0:
+		return 0.0
+	var hit := 0
+	for s in n_sub:
+		var disc_key := "%d_%d" % [maxi(1, tier_i), s]
+		var dm: Variant = charted_sectors.get(disc_key, {})
+		if dm is Dictionary:
+			hit += mini(CHART_TOTAL_PER_DISC, (dm as Dictionary).size())
+	return clampf(100.0 * float(hit) / float(total), 0.0, 100.0)
+
+
+func set_accessibility(key: String, val: Variant) -> void:
+	match key:
+		"crt_enabled":
+			crt_enabled = bool(val)
+		"crt_intensity":
+			crt_intensity = clampf(float(val), 0.0, 1.0)
+		"screen_shake_enabled":
+			screen_shake_enabled = bool(val)
+		"high_contrast_hud":
+			high_contrast_hud = bool(val)
+		"font_scale":
+			font_scale = clampf(float(val), 0.85, 1.35)
+		_:
+			return
+	accessibility_changed.emit()
+
+
+func activate_module_hotkey(slot_num: int, toggle_overdrive: bool = false) -> Dictionary:
+	var s := clampi(slot_num, 1, 5)
+	if toggle_overdrive:
+		var nxt := not bool(overdrive_slots.get(s, false))
+		overdrive_slots[s] = nxt
+		var info_od := {"slot": s, "overdrive": nxt, "module": ""}
+		if s - 1 < fitted_modules.size():
+			info_od["module"] = str(fitted_modules[s - 1])
+		module_hotkey_activated.emit(s, true, info_od)
+		return info_od
+	var mod_id := str(fitted_modules[s - 1]) if s - 1 < fitted_modules.size() else ""
+	var sub_n := _sub()
+	if mod_id == "" and s == 1 and int(consumables.get("charge_cell", 0)) > 0 and sub_n != null:
+		consumables["charge_cell"] = int(consumables.get("charge_cell", 0)) - 1
+		sub_n.set("charge", float(sub_n.get("max_charge")))
+		inventory_changed.emit()
+		mod_id = "charge_cell"
+	elif sub_n != null and mod_id in ["nanoweave_repairer", "shield_booster", "overdrive_cap"]:
+		if float(sub_n.get("charge")) >= 10.0:
+			var boost_mult := 1.35 if bool(overdrive_slots.get(s, false)) else 1.0
+			sub_n.set("charge", maxf(0.0, float(sub_n.get("charge")) - 10.0))
+			if mod_id == "shield_booster":
+				var m_sh := float(sub_n.call("_effective_max_shield")) if sub_n.has_method("_effective_max_shield") else 100.0
+				sub_n.set("shield", minf(m_sh, float(sub_n.get("shield")) + 45.0 * boost_mult))
+			else:
+				var m_ar := float(sub_n.call("_effective_max_armor")) if sub_n.has_method("_effective_max_armor") else 100.0
+				sub_n.set("armor", minf(m_ar, float(sub_n.get("armor")) + 35.0 * boost_mult))
+	var info := {"slot": s, "overdrive": bool(overdrive_slots.get(s, false)), "module": mod_id}
+	module_hotkey_activated.emit(s, false, info)
+	return info
 
 
 func _write_log(summary: Dictionary) -> void:
